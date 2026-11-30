@@ -486,20 +486,20 @@ export const PricingPage = () => {
               </div>
               <div className="space-y-2 text-xs">
                 <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-[#22262C]">
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">1. Blower & Impeller</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">1. Blower Compartment</span>
                   <span className="font-mono font-bold">$1,250</span>
                 </div>
                 <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-[#22262C]">
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">2. Evaporator / Core Coil</span>
-                  <span className="font-mono font-bold">$1,650</span>
-                </div>
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-[#22262C]">
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">3. Heating & Valving</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">2. Heating Compartment</span>
                   <span className="font-mono font-bold">$1,400</span>
                 </div>
                 <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-[#22262C]">
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">4. Inverter & Smart Logic</span>
-                  <span className="font-mono font-bold">$2,200</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">3. Evaporator Coil Compartment</span>
+                  <span className="font-mono font-bold">$1,650</span>
+                </div>
+                <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-[#22262C]">
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">4. Filtration Compartment</span>
+                  <span className="font-mono font-bold">$650</span>
                 </div>
               </div>
             </div>

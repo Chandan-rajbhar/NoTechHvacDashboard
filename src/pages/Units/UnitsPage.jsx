@@ -643,7 +643,7 @@ export const UnitsPage = () => {
               <input
                 type="text"
                 required
-                placeholder="e.g. Dual-Stage Inverter Logic"
+                placeholder="e.g. MERV-13 HEPA Filtration Cartridge"
                 value={newCompData.name}
                 onChange={(e) => setNewCompData({ ...newCompData, name: e.target.value })}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/90 dark:bg-[#22262C] text-slate-900 dark:text-white"
@@ -655,7 +655,7 @@ export const UnitsPage = () => {
               </label>
               <input
                 type="text"
-                placeholder="e.g. Smart Inverter"
+                placeholder="e.g. Filtration Compartment"
                 value={newCompData.shortName}
                 onChange={(e) => setNewCompData({ ...newCompData, shortName: e.target.value })}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/90 dark:bg-[#22262C] text-slate-900 dark:text-white"

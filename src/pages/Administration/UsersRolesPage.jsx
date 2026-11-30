@@ -337,7 +337,7 @@ export const UsersRolesPage = () => {
     'Update Compartment Stock': {
       domain: 'Inventory Logistics',
       risk: 'Operational',
-      description: 'Stock management for Blower, Evaporator, Gas/Heat, and Inverter modules.',
+      description: 'Stock management for Blower, Heating, Evaporator Coil, and Filtration compartments.',
     },
     'Customer Communication & Support Notes': {
       domain: 'Customer Operations',

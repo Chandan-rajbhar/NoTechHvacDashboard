@@ -1150,7 +1150,7 @@ export const InquiriesChatbotPage = () => {
             <input
               type="text"
               required
-              placeholder="e.g. Inverter Pin Testing Protocol"
+              placeholder="e.g. Filtration Differential Pressure Check"
               value={newInquiryData.topic}
               onChange={(e) => setNewInquiryData({ ...newInquiryData, topic: e.target.value })}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/90 dark:bg-[#22262C] text-slate-900 dark:text-white"
@@ -1268,7 +1268,7 @@ export const InquiriesChatbotPage = () => {
             <input
               type="text"
               required
-              placeholder="e.g. Inverter Pin Testing Protocol"
+              placeholder="e.g. Filtration Differential Pressure Check"
               value={newFaqData.label}
               onChange={(e) => setNewFaqData({ ...newFaqData, label: e.target.value })}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/90 dark:bg-[#22262C] text-slate-900 dark:text-white"
