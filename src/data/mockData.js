@@ -1,4 +1,4 @@
-// No-Tech HVAC / Local Industries Comprehensive Mock Data Model
+﻿// No-Tech HVAC / Local Industries Comprehensive Mock Data Model
 // Conforms directly to the system architecture and PDF documentation
 
 export const COLOR_SPECTRUM = [
@@ -190,7 +190,7 @@ export const RESERVATIONS_DATA = [
       { step: 'Chassis & Sub-Assembly Initiated', date: '2026-10-05 08:00 AM', completed: true, note: 'Structural frame 2x6 steel verified' },
       { step: 'Confirmation Email Dispatched', date: '2026-10-05 02:45 PM', completed: true, note: 'Sent to d.sterling@gmail.com' },
       { step: 'Pre-Calibration & Quality Inspection', date: '2026-10-18 (Est.)', completed: false, current: true, note: 'NorCal Hub pre-dispatch check' },
-      { step: 'On-Site Installation & RFID Validation', date: '2026-10-24 10 AM', completed: false, note: 'Apex Thermal & Local Mechanical QC' },
+      { step: 'On-Site Installation & RFID Validation', date: '2026-10-24 10 AM', completed: false, note: 'Apex Thermal & No-Tech HVAC Compliance Team QC' },
     ]
   },
   {
@@ -403,10 +403,10 @@ export const CONTRACTORS_DATA = [
     email: 'm.vance@apexclimate.com',
     avatar: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=160&auto=format&fit=crop&q=80',
     verifiedByLocalMechanical: true,
-    localMechanicalCertId: 'LM-CERT-2024-8841',
+    localMechanicalCertId: 'NT-CERT-2024-8841',
     approvalDate: '2024-04-12',
     insuranceVerified: true,
-    insuranceCarrier: 'Hartford Commercial Underwriters (Local Mechanical Listed)',
+    insuranceCarrier: 'Hartford Commercial Underwriters (No-Tech HVAC Systems Listed)',
     status: 'Assigned',
     specialties: ['Modular Compartment Swaps', 'High-Static Duct Balancing', 'Dual-Fuel Verification'],
     recentFeedback: 'Flawless RFID swap and air flow balancing. Very clean work.',
@@ -438,10 +438,10 @@ export const CONTRACTORS_DATA = [
     email: 'elena@vanguardmech.io',
     avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=160&auto=format&fit=crop&q=80',
     verifiedByLocalMechanical: true,
-    localMechanicalCertId: 'LM-CERT-2024-9102',
+    localMechanicalCertId: 'NT-CERT-2024-9102',
     approvalDate: '2024-06-20',
     insuranceVerified: true,
-    insuranceCarrier: 'Travelers Commercial (Local Mechanical Listed)',
+    insuranceCarrier: 'Travelers Commercial (No-Tech HVAC Systems Listed)',
     status: 'Available',
     specialties: ['Airflow Diagnostics', 'Inverter Bus Testing', 'Confined Space Clearances'],
     recentFeedback: 'Thorough gas leak test and explained all return/supply differential temps clearly.',
@@ -466,10 +466,10 @@ export const CONTRACTORS_DATA = [
     email: 'dwashington@precisionair.net',
     avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=160&auto=format&fit=crop&q=80',
     verifiedByLocalMechanical: true,
-    localMechanicalCertId: 'LM-CERT-2024-7734',
+    localMechanicalCertId: 'NT-CERT-2024-7734',
     approvalDate: '2024-08-05',
     insuranceVerified: true,
-    insuranceCarrier: 'Liberty Mutual Commercial (Local Mechanical Listed)',
+    insuranceCarrier: 'Liberty Mutual Commercial (No-Tech HVAC Systems Listed)',
     status: 'Available',
     specialties: ['Blower Calibration', 'Long Refrigerant Line Travel', 'Upflow Installations'],
     recentFeedback: 'Prompt on time, scanned both compartments and submitted photos in minutes.',
@@ -501,10 +501,10 @@ export const CONTRACTORS_DATA = [
     email: 'javier@norcalclimatesys.com',
     avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=160&auto=format&fit=crop&q=80',
     verifiedByLocalMechanical: true,
-    localMechanicalCertId: 'LM-CERT-2025-1049',
+    localMechanicalCertId: 'NT-CERT-2025-1049',
     approvalDate: '2025-01-18',
     insuranceVerified: true,
-    insuranceCarrier: 'Nationwide Commercial (Local Mechanical Listed)',
+    insuranceCarrier: 'Nationwide Commercial (No-Tech HVAC Systems Listed)',
     status: 'Under Review',
     specialties: ['Refrigerant Line Brazing', 'Downflow Plenum Sizing'],
     recentFeedback: 'Airflow differential slightly high on first run; rectified within 24 hours.',
@@ -539,7 +539,7 @@ export const CONTRACTORS_DATA = [
     localMechanicalCertId: null,
     approvalDate: null,
     insuranceVerified: false,
-    insuranceCarrier: 'State Farm Business (Missing Local Mechanical Endorsement)',
+    insuranceCarrier: 'State Farm Business (Missing No-Tech HVAC Contractor Authorization Team Endorsement)',
     status: 'Suspended',
     specialties: ['General Heating', 'Thermostat Wiring'],
     recentFeedback: 'Missed photo documentation step on Job #job-098.',
@@ -569,13 +569,13 @@ export const CONTRACTOR_APPROVALS_QUEUE = [
     region: 'Northern California Regional Hub',
     submittedDate: '2026-10-18',
     status: 'In Review',
-    statusNotes: 'Checking Certificate of Insurance for Local Mechanical endorsement.',
+    statusNotes: 'Checking Certificate of Insurance for No-Tech HVAC Contractor Authorization Team endorsement.',
     documents: [
       { id: 'doc-1', name: 'EPA Certification', type: 'EPA Universal 608', file: 'EPA_Universal_Cert_Sterling.pdf', verified: true, verifiedAt: '2026-10-19' },
       { id: 'doc-2', name: 'State Contractor License', type: 'C-20 HVAC Lic #CA-891022', file: 'CA_License_C20_891022.pdf', verified: true, verifiedAt: '2026-10-19' },
       { id: 'doc-3', name: 'Business Address Verification', type: 'Utility & Commercial Lease', file: 'Business_Premises_Lease_Sacramento.pdf', verified: true, verifiedAt: '2026-10-19' },
       { id: 'doc-4', name: 'Shipping Address (Depot)', type: 'Commercial Warehouse Depot', file: 'Depot_Address_Freight_Dock.pdf', verified: true, verifiedAt: '2026-10-20' },
-      { id: 'doc-5', name: 'Certificate of Insurance', type: '$2M Aggregate Liability (Local Mechanical must be listed)', file: 'COI_Travelers_LocalMechanical_Listed.pdf', verified: false, verifiedAt: null, notes: 'Confirming certificate holder address: Local Mechanical Quality Authority, Suite 400.' },
+      { id: 'doc-5', name: 'Certificate of Insurance', type: '$2M Aggregate Liability (No-Tech HVAC Contractor Authorization Team must be listed)', file: 'COI_Travelers_LocalMechanical_Listed.pdf', verified: false, verifiedAt: null, notes: 'Confirming certificate holder address: No-Tech HVAC Contractor Authorization Team Quality Authority, Suite 400.' },
     ],
     trainingVideoDone: true,
     questionnaireScore: 10,
@@ -590,7 +590,7 @@ export const CONTRACTOR_APPROVALS_QUEUE = [
     region: 'San Francisco Bay Area',
     submittedDate: '2026-10-19',
     status: 'Submitted',
-    statusNotes: 'New submission received. Ready for Local Mechanical reviewer assignment.',
+    statusNotes: 'New submission received. Ready for No-Tech HVAC Contractor Authorization Team reviewer assignment.',
     documents: [
       { id: 'doc-1', name: 'EPA Certification', type: 'EPA Universal 608', file: 'Wu_EPA_Universal.pdf', verified: false },
       { id: 'doc-2', name: 'State Contractor License', type: 'C-20 HVAC Lic #CA-945112', file: 'Wu_State_Lic_C20.pdf', verified: false },
@@ -611,13 +611,13 @@ export const CONTRACTOR_APPROVALS_QUEUE = [
     region: 'Sierra Foothills & Gold Country',
     submittedDate: '2026-10-14',
     status: 'Needs Info',
-    statusNotes: 'COI submitted does not explicitly designate Local Mechanical as additional insured.',
+    statusNotes: 'COI submitted does not explicitly designate No-Tech HVAC Contractor Authorization Team as additional insured.',
     documents: [
       { id: 'doc-1', name: 'EPA Certification', type: 'EPA Universal 608', file: 'Hernandez_EPA.pdf', verified: true },
       { id: 'doc-2', name: 'State Contractor License', type: 'C-20 HVAC Lic #CA-672901', file: 'Hernandez_C20.pdf', verified: true },
       { id: 'doc-3', name: 'Business Address Verification', type: 'Lease Agreement', file: 'Auburn_Office_Lease.pdf', verified: true },
       { id: 'doc-4', name: 'Shipping Address (Depot)', type: 'Depot Address', file: 'Auburn_Depot.pdf', verified: true },
-      { id: 'doc-5', name: 'Certificate of Insurance', type: 'Certificate of Insurance', file: 'COI_Draft.pdf', verified: false, notes: 'Missing Local Mechanical endorsement endorsement page.' },
+      { id: 'doc-5', name: 'Certificate of Insurance', type: 'Certificate of Insurance', file: 'COI_Draft.pdf', verified: false, notes: 'Missing No-Tech HVAC Contractor Authorization Team endorsement endorsement page.' },
     ],
     trainingVideoDone: true,
     questionnaireScore: 8,
@@ -632,14 +632,14 @@ export const CONTRACTOR_APPROVALS_QUEUE = [
     region: 'North Coast & Mendocino',
     submittedDate: '2026-10-12',
     status: 'Approved',
-    statusNotes: 'Approved by Local Mechanical. Certificate LM-CERT-2026-5592 issued.',
-    certificateId: 'LM-CERT-2026-5592',
+    statusNotes: 'Approved by Contractor Authorization Team. Certificate NT-CERT-2026-5592 issued.',
+    certificateId: 'NT-CERT-2026-5592',
     documents: [
       { id: 'doc-1', name: 'EPA Certification', type: 'EPA Universal 608', file: 'EPA_MacIntyre.pdf', verified: true },
       { id: 'doc-2', name: 'State Contractor License', type: 'C-20 HVAC Lic #CA-512099', file: 'CA_Lic_512099.pdf', verified: true },
       { id: 'doc-3', name: 'Business Address Verification', type: 'Property Deed', file: 'SantaRosa_Commercial.pdf', verified: true },
       { id: 'doc-4', name: 'Shipping Address (Depot)', type: 'Freight Dock', file: 'FreightDock_SantaRosa.pdf', verified: true },
-      { id: 'doc-5', name: 'Certificate of Insurance', type: 'COI $2M Policy (Local Mechanical Listed)', file: 'COI_Approved_LocalMech.pdf', verified: true },
+      { id: 'doc-5', name: 'Certificate of Insurance', type: 'COI $2M Policy (No-Tech HVAC Systems Listed)', file: 'COI_Approved_LocalMech.pdf', verified: true },
     ],
     trainingVideoDone: true,
     questionnaireScore: 10,
@@ -778,7 +778,7 @@ export const QUESTIONNAIRE_QUESTIONS = [
       { id: 'd', text: 'Affixing a holographic paper sticker to the ductwork' },
     ],
     correctAnswerId: 'a',
-    explanation: 'Correct answer: RFID scans and completion photos uploaded to the customer’s profile for Local Mechanical review.',
+    explanation: 'Correct answer: RFID scans and completion photos uploaded to the customer’s profile for No-Tech HVAC Contractor Authorization Team review.',
   },
 ];
 
@@ -949,13 +949,13 @@ export const JOBS_QC_DATA = [
     contractorId: 'c1',
     contractorName: 'Marcus Vance',
     compartments: [
-      { id: 1, name: 'Air Delivery Blower Module', rfidTag: 'RFID-NT-9014-BLW', status: 'Validated by Local Mechanical', health: 98 },
+      { id: 1, name: 'Air Delivery Blower Module', rfidTag: 'RFID-NT-9014-BLW', status: 'Validated by Compliance Team', health: 98 },
     ],
     targetCompartment: 1,
     refrigerantLineSpecs: '3/4" x 3/8" Copper',
     codeClearance: 'Verified code clearances and electrical disconnect',
     submittedToLocalMechanical: true,
-    localMechanicalCertId: 'LM-QC-2026-99238',
+    localMechanicalCertId: 'NT-QC-2026-99238',
     completionData: {
       returnTemp: 74.0,
       supplyTemp: 55.2,
@@ -964,7 +964,7 @@ export const JOBS_QC_DATA = [
       targetCfm: 1000,
       gasPpmLeak: 0,
       conductorCheck: 'PASSED - Male and female terminal blocks inspected',
-      notes: 'Completed RFID verification and dual conductor check. Approved by Local Mechanical quality control.',
+      notes: 'Completed RFID verification and dual conductor check. Approved by Contractor Authorization Team quality control.',
       photosUploaded: 3,
       photos: [
         'https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=300&auto=format&fit=crop&q=80',
@@ -979,7 +979,7 @@ export const JOBS_QC_DATA = [
       }
     },
     flagged: false,
-    qcReviewStatus: 'Approved by Local Mechanical'
+    qcReviewStatus: 'Approved by Contractor Authorization Team'
   },
   {
     id: 'job-104',
@@ -1056,7 +1056,7 @@ export const FLAGGED_QC_ISSUES = [
     repeatFailures: 3,
     actionNeeded: 'Contractor placed on 30-day suspension pending re-training on Question 6 & 10 protocols.',
     severity: 'Critical',
-    status: 'Under Local Mechanical Review'
+    status: 'Under Compliance Team Review'
   },
   {
     id: 'flag-303',
@@ -1144,7 +1144,7 @@ export const CUSTOMERS_DATA = [
     installStatus: 'Completed',
     joinedDate: '2026-09-29',
     notes: [
-      { date: '2026-10-22', author: 'Local Mechanical QC', text: 'Installation certified LM-QC-2026-99238. All RFID tags active.' }
+      { date: '2026-10-22', author: 'No-Tech HVAC Compliance Team QC', text: 'Installation certified NT-QC-2026-99238. All RFID tags active.' }
     ],
     unselectHistory: []
   },
@@ -1192,7 +1192,7 @@ export const CUSTOMERS_DATA = [
     installStatus: 'Pending Deposit',
     joinedDate: '2026-10-10',
     notes: [
-      { date: '2026-10-20', author: 'Local Mechanical QC', text: 'QC flagged previous contractor visit. Reassigned to Marcus Vance.' }
+      { date: '2026-10-20', author: 'No-Tech HVAC Compliance Team QC', text: 'QC flagged previous contractor visit. Reassigned to Marcus Vance.' }
     ],
     unselectHistory: [
       {
@@ -1225,13 +1225,13 @@ export const CHATBOT_INQUIRIES = [
     fromEmail: 'travis@sterlingrefrig.com',
     role: 'Contractor',
     topic: 'Insurance Certificate Endorsement',
-    message: 'Uploaded the updated Travelers policy endorsement with Local Mechanical designated as certificate holder. Please confirm approval status.',
+    message: 'Uploaded the updated Travelers policy endorsement with No-Tech HVAC Contractor Authorization Team designated as certificate holder. Please confirm approval status.',
     status: 'In Progress',
     priority: 'High',
     timestamp: '2026-10-20 10:15 AM',
-    assignedTo: 'Local Mechanical Reviewer',
+    assignedTo: 'Contractor Authorization Team Reviewer',
     replies: [
-      { author: 'Local Mechanical Reviewer', text: 'Received. Document #doc-5 is in queue for final verification.', date: '2026-10-20 11:00 AM' }
+      { author: 'Contractor Authorization Team Reviewer', text: 'Received. Document #doc-5 is in queue for final verification.', date: '2026-10-20 11:00 AM' }
     ]
   },
   {
@@ -1279,8 +1279,8 @@ export const CHATBOT_SUGGESTIONS = [
   },
   {
     id: 'local-mech',
-    label: 'What is Local Mechanical’s role?',
-    query: 'What authority does Local Mechanical have in certification and quality control?',
+    label: 'What is Contractor Authorization Team’s role?',
+    query: 'What authority does No-Tech HVAC Contractor Authorization Team have in certification and quality control?',
     role: 'all',
   },
   {
@@ -1292,7 +1292,7 @@ export const CHATBOT_SUGGESTIONS = [
   {
     id: 'contractor-onboarding',
     label: 'How do contractors get approved?',
-    query: 'What documents are required for contractor approval with Local Mechanical?',
+    query: 'What documents are required for contractor approval with No-Tech HVAC Contractor Authorization Team?',
     role: 'contractor',
   },
   {
@@ -1319,19 +1319,19 @@ export const CHATBOT_RESPONSES = {
     navAction: { label: 'View Units & Compartments', path: '/units' },
   },
   'local-mech': {
-    reply: "Local Mechanical serves as the official certification, regulatory compliance, and quality control authority for No-Tech HVAC. They verify contractor EPA licenses, state certifications, insurance, and audit every RFID compartment installation log.",
+    reply: "No-Tech HVAC Contractor Authorization Team serves as the official certification, regulatory compliance, and quality control authority for No-Tech HVAC. They verify contractor EPA licenses, state certifications, insurance, and audit every RFID compartment installation log.",
     navAction: { label: 'View Contractor Approvals', path: '/contractor-approvals' },
   },
   'manage-contractor': {
-    reply: "Yes! In the customer profile under 'Manage My Contractor', users can unselect their current technician with reason feedback. The system then lets them select from other certified contractors approved by Local Mechanical.",
+    reply: "Yes! In the customer profile under 'Manage My Contractor', users can unselect their current technician with reason feedback. The system then lets them select from other certified contractors approved by No-Tech HVAC Contractor Authorization Team.",
     navAction: { label: 'Open Contractors Directory', path: '/contractors' },
   },
   'contractor-onboarding': {
-    reply: "Contractors must submit 5 verification documents to Local Mechanical: EPA Certification, State Contractor License, Business Address, Shipping Address, and Certificate of Insurance (listing Local Mechanical). You must also complete the training video and 10-question assessment.",
+    reply: "Contractors must submit 5 verification documents to No-Tech HVAC Contractor Authorization Team: EPA Certification, State Contractor License, Business Address, Shipping Address, and Certificate of Insurance (listing No-Tech HVAC Contractor Authorization Team). You must also complete the training video and 10-question assessment.",
     navAction: { label: 'View Contractor Queue', path: '/contractor-approvals' },
   },
   'rfid-scanning': {
-    reply: "In the contractor app: Go to Profile > Select Customer > Select Compartment (1, 2, 3, or 4) > Tap 'Scan RFID'. Point your camera to scan the removed unit tag, then the newly inserted compartment tag. Once confirmed, submit the installation to Local Mechanical.",
+    reply: "In the contractor app: Go to Profile > Select Customer > Select Compartment (1, 2, 3, or 4) > Tap 'Scan RFID'. Point your camera to scan the removed unit tag, then the newly inserted compartment tag. Once confirmed, submit the installation to No-Tech HVAC Contractor Authorization Team.",
     navAction: { label: 'View Installations & QC', path: '/installations-qc' },
   },
   'contractor-reschedule': {
@@ -1359,7 +1359,7 @@ export const USERS_AND_ROLES = [
       'Payment Refunds',
       'Batch Overrides',
       'System Config',
-      'Audit Local Mechanical QC Submissions',
+      'Audit No-Tech HVAC Compliance Team QC Submissions',
     ],
     avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=160&auto=format&fit=crop&q=80',
     recentActivity: [
@@ -1416,7 +1416,7 @@ export const USERS_AND_ROLES = [
     avatar: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=160&auto=format&fit=crop&q=80',
     recentActivity: [
       { id: 'act-co1', action: 'Uploaded Delta-T telemetry verification for Jobsite Sterling', timestamp: 'Today at 10:10 AM', type: 'qc', status: 'Passed' },
-      { id: 'act-co2', action: 'Completed zero-refrigerant coupling validation #LM-8841', timestamp: 'Yesterday at 4:00 PM', type: 'install', status: 'Signed' },
+      { id: 'act-co2', action: 'Completed zero-refrigerant coupling validation #NT-8841', timestamp: 'Yesterday at 4:00 PM', type: 'install', status: 'Signed' },
     ],
   },
 
@@ -1589,7 +1589,7 @@ export const USERS_AND_ROLES = [
     ],
     avatar: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=160&auto=format&fit=crop&q=80',
     recentActivity: [
-      { id: 'act-co4', action: 'Passed Local Mechanical annual procedural recertification', timestamp: 'Oct 20, 2026', type: 'cert', status: 'Renewed' },
+      { id: 'act-co4', action: 'Passed No-Tech HVAC Contractor Authorization Team annual procedural recertification', timestamp: 'Oct 20, 2026', type: 'cert', status: 'Renewed' },
     ],
   },
 
@@ -1758,7 +1758,7 @@ export const USERS_AND_ROLES = [
     ],
     avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=160&auto=format&fit=crop&q=80',
     recentActivity: [
-      { id: 'act-i8', action: 'Downloaded Local Mechanical Oversight Charter PDF', timestamp: 'Oct 14, 2026', type: 'dataroom', status: 'Downloaded' },
+      { id: 'act-i8', action: 'Downloaded No-Tech HVAC Compliance Charter PDF', timestamp: 'Oct 14, 2026', type: 'dataroom', status: 'Downloaded' },
     ],
   },
 ];
@@ -1777,7 +1777,7 @@ export const SYSTEM_SETTINGS = {
   brandName: 'No-Tech HVAC',
   parentCompany: 'Local Industries',
   establishedYear: 'EST. 2022',
-  regulatoryAuthority: 'Local Mechanical Quality & Regulatory Office',
+  regulatoryAuthority: 'No-Tech HVAC Compliance Team',
   reservationFeeAmount: 200,
   currency: 'USD',
   regionalHubQuota: 400,
@@ -2021,7 +2021,7 @@ export const DATA_ROOM_DOCUMENTS = [
   },
   {
     id: 'doc-3',
-    title: 'Local Mechanical Oversight Charter',
+    title: 'No-Tech HVAC Compliance Charter',
     description: 'Regulatory and QA framework · Statutory certification standards and EPA 608 protocol.',
     type: 'PDF',
     size: '2.5 MB',

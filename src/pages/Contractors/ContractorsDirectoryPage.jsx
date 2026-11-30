@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import {
   HardHat,
   Star,
@@ -47,7 +47,7 @@ export const ContractorsDirectoryPage = () => {
     experienceYears: '8',
     distanceMiles: '6.5',
     status: 'Available',
-    insuranceCarrier: 'Travelers Commercial (Local Mechanical Listed)',
+    insuranceCarrier: 'Travelers Commercial (No-Tech HVAC Systems Listed)',
     specialties: 'Modular Compartment Swaps, Airflow Diagnostics',
   });
 
@@ -194,7 +194,7 @@ export const ContractorsDirectoryPage = () => {
   };
 
   const handleDeleteContractor = (id) => {
-    if (!window.confirm(`Are you sure you want to remove contractor ${id} from the Local Mechanical roster?`)) return;
+    if (!window.confirm(`Are you sure you want to remove contractor ${id} from the Contractor Authorization Team roster?`)) return;
 
     MockService.deleteContractor(id);
     const updated = MockService.getContractors();
@@ -227,10 +227,10 @@ export const ContractorsDirectoryPage = () => {
       experienceYears: '8',
       distanceMiles: '6.5',
       status: 'Available',
-      insuranceCarrier: 'Travelers Commercial (Local Mechanical Listed)',
+      insuranceCarrier: 'Travelers Commercial (No-Tech HVAC Systems Listed)',
       specialties: 'Modular Compartment Swaps, Airflow Diagnostics',
     });
-    addToast(`Contractor ${created.name} certified and added to Local Mechanical network!`, 'success');
+    addToast(`Contractor ${created.name} certified and added to Contractor Authorization Team network!`, 'success');
   };
 
   const handleSuspend = (id) => {
@@ -244,7 +244,7 @@ export const ContractorsDirectoryPage = () => {
     MockService.updateContractor(id, { status: 'Under Review' });
     setContractors(MockService.getContractors());
     setSelectedContractor(prev => ({ ...prev, status: 'Under Review' }));
-    addToast('Mandatory retraining scheduled with Local Mechanical', 'info');
+    addToast('Mandatory retraining scheduled with Contractor Authorization Team', 'info');
   };
 
   return (
@@ -630,7 +630,7 @@ export const ContractorsDirectoryPage = () => {
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
         title="Certify & Onboard New Contractor"
-        subtitle="Registers licensed technician under Local Mechanical certification authority."
+        subtitle="Registers licensed technician under No-Tech HVAC Contractor Authorization Team."
         footer={
           <>
             <button
@@ -777,7 +777,7 @@ export const ContractorsDirectoryPage = () => {
 
           <div>
             <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Insurance Carrier (Local Mechanical Listed as Additional Insured)
+              Insurance Carrier (No-Tech HVAC Systems Listed as Additional Insured)
             </label>
             <input
               type="text"

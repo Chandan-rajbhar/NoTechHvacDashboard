@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import {
   ClipboardCheck,
   CheckCircle,
@@ -101,12 +101,12 @@ export const InstallationsQcPage = () => {
   const handleMarkReviewed = () => {
     if (!selectedJob) return;
 
-    const certId = `LM-QC-2026-${Math.floor(10000 + Math.random() * 90000)}`;
+    const certId = `NT-QC-2026-${Math.floor(10000 + Math.random() * 90000)}`;
     MockService.updateJob(selectedJob.id, {
       submittedToLocalMechanical: true,
       localMechanicalCertId: certId,
       status: 'Completed',
-      qcReviewStatus: 'Approved by Local Mechanical'
+      qcReviewStatus: 'Approved by Contractor Authorization Team'
     });
 
     setJobs(MockService.getJobs());
@@ -115,9 +115,9 @@ export const InstallationsQcPage = () => {
       submittedToLocalMechanical: true,
       localMechanicalCertId: certId,
       status: 'Completed',
-      qcReviewStatus: 'Approved by Local Mechanical'
+      qcReviewStatus: 'Approved by Contractor Authorization Team'
     }));
-    addToast(`Installation certified under Local Mechanical QC #${certId}!`, 'success');
+    addToast(`Installation certified under No-Tech HVAC Compliance Team QC #${certId}!`, 'success');
   };
 
   const handleFlagIssueSubmit = (e) => {
@@ -169,12 +169,12 @@ export const InstallationsQcPage = () => {
             label: 'Mark QC Approved',
             icon: CheckCircle,
             onClick: () => {
-              const certId = `LM-QC-2026-${Math.floor(10000 + Math.random() * 90000)}`;
+              const certId = `NT-QC-2026-${Math.floor(10000 + Math.random() * 90000)}`;
               MockService.updateJob(row.id, {
                 submittedToLocalMechanical: true,
                 localMechanicalCertId: certId,
                 status: 'Completed',
-                qcReviewStatus: 'Approved by Local Mechanical'
+                qcReviewStatus: 'Approved by Contractor Authorization Team'
               });
               setJobs(MockService.getJobs());
               addToast(`Installation ${row.id} approved under QC #${certId}`, 'success');
@@ -236,7 +236,7 @@ export const InstallationsQcPage = () => {
                 </span>
               </div>
               <p className="text-xs font-bold text-slate-900 dark:text-white">
-                "Installation validated and submitted to Local Mechanical for quality control review."
+                "Installation validated and submitted to Contractor Authorization Team for quality control review."
               </p>
               {selectedJob.localMechanicalCertId && (
                 <div className="font-mono text-xs text-emerald-600 dark:text-emerald-400 font-bold">

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import {
   UserCheck,
   ShieldAlert,
@@ -161,14 +161,14 @@ export const ContractorApprovalsPage = () => {
 
     MockService.updateApproval(selectedApp.id, {
       status: 'Rejected',
-      statusNotes: `Application rejected by Local Mechanical: ${rejectReason.trim()}`,
+      statusNotes: `Application rejected by Contractor Authorization Team: ${rejectReason.trim()}`,
     });
 
     setApprovals(MockService.getApprovals());
     setSelectedApp(prev => ({
       ...prev,
       status: 'Rejected',
-      statusNotes: `Application rejected by Local Mechanical: ${rejectReason.trim()}`,
+      statusNotes: `Application rejected by Contractor Authorization Team: ${rejectReason.trim()}`,
     }));
     setRejectModalOpen(false);
     setRejectReason('');
@@ -219,7 +219,7 @@ export const ContractorApprovalsPage = () => {
             onClick: () => {
               MockService.approveContractor(row.id);
               setApprovals(MockService.getApprovals());
-              addToast(`Contractor ${row.contractorName} approved by Local Mechanical`, 'success');
+              addToast(`Contractor ${row.contractorName} approved by Contractor Authorization Team`, 'success');
             },
           },
           { divider: true },
@@ -262,7 +262,7 @@ export const ContractorApprovalsPage = () => {
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold clean-pill-active shadow-sm transition-all"
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>Approve by Local Mechanical</span>
+                <span>Approve by Contractor Authorization Team</span>
               </button>
             </div>
           </div>
@@ -273,7 +273,7 @@ export const ContractorApprovalsPage = () => {
             <div className="p-4 rounded-xl water-card flex items-center justify-between">
               <div>
                 <span className="text-[10px] font-mono uppercase text-[#465B43] dark:text-[#BFC399] font-bold">
-                  Local Mechanical Review State
+                  Contractor Authorization Team Review State
                 </span>
                 <div className="mt-1 flex items-center gap-2">
                   <StatusPill status={selectedApp.status} size="md" />
@@ -320,7 +320,7 @@ export const ContractorApprovalsPage = () => {
                 <h4 className="text-xs font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
                   5 Mandatory Regulatory Documents
                 </h4>
-                <span className="text-[10.5px] font-mono text-[#A4A77E]">Local Mech Endorsement Required</span>
+                <span className="text-[10.5px] font-mono text-[#A4A77E]">Authorization Team Endorsement Required</span>
               </div>
 
               <div className="space-y-2.5">
@@ -383,7 +383,7 @@ export const ContractorApprovalsPage = () => {
                 Official Document Preview Verified
               </p>
               <p className="text-[11px] text-slate-500">
-                Local Mechanical listed on certificate & aggregate coverage checked.
+                Contractor Authorization Team listed on certificate & aggregate coverage checked.
               </p>
             </div>
 
@@ -407,7 +407,7 @@ export const ContractorApprovalsPage = () => {
               Reject Contractor Application
             </h3>
             <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] mb-3">
-              State the specific compliance deficiency per Local Mechanical rules (e.g. missing COI endorsement or incorrect line sizing score).
+              State the specific compliance deficiency per Contractor Authorization Team rules (e.g. missing COI endorsement or incorrect line sizing score).
             </p>
 
             <form onSubmit={handleRejectSubmit} className="space-y-3 text-xs">

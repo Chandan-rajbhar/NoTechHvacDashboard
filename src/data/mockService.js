@@ -252,13 +252,13 @@ export const MockService = {
       email: newContractor.email || 'contractor@example.com',
       avatar: newContractor.avatar || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=160&auto=format&fit=crop&q=80',
       verifiedByLocalMechanical: true,
-      localMechanicalCertId: `LM-CERT-2026-${certNum}`,
+      localMechanicalCertId: `NT-CERT-2026-${certNum}`,
       approvalDate: new Date().toISOString().split('T')[0],
       insuranceVerified: true,
-      insuranceCarrier: newContractor.insuranceCarrier || 'Travelers Commercial (Local Mechanical Listed)',
+      insuranceCarrier: newContractor.insuranceCarrier || 'Travelers Commercial (No-Tech HVAC Systems Listed)',
       status: newContractor.status || 'Available',
       specialties: newContractor.specialties || ['Modular Compartment Swaps', 'Airflow Diagnostics'],
-      recentFeedback: 'Newly certified by Local Mechanical.',
+      recentFeedback: 'Newly certified by Contractor Authorization Team.',
       unselectCount: 0,
       unselectReports: [],
       videoCompleted: true,
@@ -284,12 +284,12 @@ export const MockService = {
     const app = list.find(a => a.id === appId);
     if (!app) return list;
 
-    const certId = `LM-CERT-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    const certId = `NT-CERT-2026-${Math.floor(1000 + Math.random() * 9000)}`;
     const updatedApprovals = list.map(a => a.id === appId ? {
       ...a,
       status: 'Approved',
       certificateId: certId,
-      statusNotes: `Approved by Local Mechanical. Certificate ${certId} issued.`,
+      statusNotes: `Approved by Contractor Authorization Team. Certificate ${certId} issued.`,
       allVerified: true,
       documents: a.documents.map(d => ({ ...d, verified: true, verifiedAt: new Date().toISOString().split('T')[0] }))
     } : a);
@@ -316,10 +316,10 @@ export const MockService = {
         localMechanicalCertId: certId,
         approvalDate: new Date().toISOString().split('T')[0],
         insuranceVerified: true,
-        insuranceCarrier: 'Travelers Commercial (Local Mechanical Listed)',
+        insuranceCarrier: 'Travelers Commercial (No-Tech HVAC Systems Listed)',
         status: 'Available',
         specialties: ['Modular Compartment Swaps', 'Airflow Diagnostics'],
-        recentFeedback: 'Newly certified by Local Mechanical.',
+        recentFeedback: 'Newly certified by Contractor Authorization Team.',
         unselectCount: 0,
         unselectReports: [],
         videoCompleted: true,

@@ -4,7 +4,7 @@ import { FileText, CheckCircle2, AlertCircle, Eye } from 'lucide-react';
 /**
  * DocumentVerifyRow
  * Used in Contractor Approvals queue slide-in panel:
- * Checks EPA, State Lic, Business Address, Depot Shipping Address, and Certificate of Insurance (listing Local Mechanical)
+ * Checks EPA, State Lic, Business Address, Depot Shipping Address, and Certificate of Insurance (listing No-Tech HVAC Systems)
  */
 export const DocumentVerifyRow = ({
   doc,

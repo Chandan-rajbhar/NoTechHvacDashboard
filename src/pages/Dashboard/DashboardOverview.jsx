@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -153,7 +153,7 @@ export const DashboardOverview = () => {
       <PageHeader
         icon={LayoutDashboard}
         title="Operations & Production Overview"
-        subtitle="Real-time assembly telemetry, contractor network dispatch, and Local Mechanical compliance oversight."
+        subtitle="Real-time assembly telemetry, contractor network dispatch, and No-Tech HVAC Compliance Team oversight."
         actions={
           <div className="flex items-center gap-2">
             <button
@@ -207,7 +207,7 @@ export const DashboardOverview = () => {
         <KpiCard
           title="Pending Approvals"
           value={pendingApprovalsCount}
-          subtext="Local Mech queue"
+          subtext="Authorization queue"
           trend="4 require review"
           trendType="alert"
           icon={UserCheck}
@@ -466,7 +466,7 @@ export const DashboardOverview = () => {
               onClick={() => navigate('/contractor-approvals')}
               className="mt-3 w-full py-2 rounded-xl text-xs font-semibold text-center text-[#555D50] dark:text-[#BFC399] bg-[#EBF1E8] dark:bg-[#1E251E] hover:opacity-90 transition-opacity"
             >
-              Open Local Mechanical Queue →
+              Open Contractor Authorization Queue →
             </button>
           </div>
 
