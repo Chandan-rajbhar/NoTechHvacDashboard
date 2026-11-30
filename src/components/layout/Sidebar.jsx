@@ -33,7 +33,7 @@ import { useApp } from '../../context/AppContext';
 import { MockService } from '../../data/mockService';
 
 export const Sidebar = () => {
-  const { sidebarCollapsed, setSidebarCollapsed, currentUser, mobileMenuOpen, setMobileMenuOpen } = useApp();
+  const { sidebarCollapsed, setSidebarCollapsed, mobileMenuOpen, setMobileMenuOpen } = useApp();
   const location = useLocation();
 
   // Dynamic count of pending allocation requests for active round
@@ -120,7 +120,7 @@ export const Sidebar = () => {
       >
         {/* Top: Logo Header */}
         <div
-          className={`h-[76px] flex items-center border-b border-[#2C3036] bg-gradient-to-b from-[#1E2126] to-[#14161A] flex-shrink-0 transition-all duration-300 ${
+          className={`h-[76px] flex items-center flex-shrink-0 transition-all duration-300 ${
             sidebarCollapsed ? 'justify-center px-3' : 'px-4 sm:px-5'
           }`}
         >
@@ -129,29 +129,25 @@ export const Sidebar = () => {
             onClick={() => {
               if (sidebarCollapsed) setSidebarCollapsed(false);
             }}
-            className="flex items-center gap-3 min-w-0 group"
+            className={`flex items-center min-w-0 group ${sidebarCollapsed ? 'gap-0' : 'gap-3'}`}
             title="No-Tech HVAC Admin Console"
           >
-            {/* Rounded dark square badge without border - increased by 20% */}
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-b from-[#262A31] to-[#181B1F] border-0 flex items-center justify-center p-1.5 shadow-md flex-shrink-0">
-              <img
-                src={notechIcon}
-                alt="No-Tech HVAC"
-                className="h-[29px] w-auto object-contain select-none"
-              />
-            </div>
+            <img
+              src={notechIcon}
+              alt="No-Tech HVAC"
+              className="h-10 w-auto object-contain select-none flex-shrink-0"
+            />
 
             {/* Text Lockup: No-Tech HVAC - gracefully reveals after sidebar expands */}
             <div
               className={`flex flex-col min-w-0 transition-all duration-200 ${
                 sidebarCollapsed
                   ? 'opacity-0 max-w-0 overflow-hidden pointer-events-none'
-                  : 'opacity-100 max-w-[180px] overflow-hidden delay-150'
+                  : 'opacity-100 max-w-[190px] overflow-hidden delay-150'
               }`}
             >
-              <div className="font-display font-bold text-[16px] leading-tight tracking-tight flex items-center whitespace-nowrap">
-                <span className="text-white">No-Tech</span>
-                <span className="bg-gradient-to-r from-[#D8E6AF] via-[#9CB35F] to-[#788A4E] bg-clip-text text-transparent ml-1.5 font-bold">HVAC</span>
+              <div className="font-display font-semibold text-[18px] leading-tight tracking-tight text-[#B8BCC2] whitespace-nowrap">
+                No-Tech HVAC
               </div>
             </div>
           </NavLink>
@@ -209,11 +205,6 @@ export const Sidebar = () => {
                       </span>
                     )}
 
-                    {/* Active item dot */}
-                    {isActive && !sidebarCollapsed && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#9CB35F] shadow-[0_0_10px_rgba(156,179,95,0.95)] flex-shrink-0 animate-pulse-subtle transition-opacity duration-200 delay-100" />
-                    )}
-
                     {/* Numeric badges */}
                     {!sidebarCollapsed && item.countBadge && (
                       <span
@@ -230,46 +221,6 @@ export const Sidebar = () => {
               })}
             </div>
           ))}
-        </div>
-
-        {/* Pinned Bottom: Admin User Card */}
-        <div className="p-3 border-t border-white/10 flex-shrink-0 bg-black/25 overflow-hidden">
-          {sidebarCollapsed ? (
-            <div className="flex items-center justify-center py-1">
-              <NavLink to={`/users-roles?profile=${currentUser?.id || 'usr-1'}`} title={`${currentUser?.name} (${currentUser?.role}) - View Profile`}>
-                <img
-                  src={currentUser?.avatar}
-                  alt={currentUser?.name}
-                  className="w-8 h-8 rounded-full border border-white/30 object-cover hover:ring-2 hover:ring-[#A4A77E] transition-all"
-                />
-              </NavLink>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between gap-2.5 transition-opacity duration-200 delay-100">
-              <NavLink
-                to={`/users-roles?profile=${currentUser?.id || 'usr-1'}`}
-                className="flex items-center gap-2.5 min-w-0 group hover:opacity-90 transition-opacity flex-1"
-                title="View Admin Profile"
-              >
-                <img
-                  src={currentUser?.avatar}
-                  alt={currentUser?.name}
-                  className="w-9 h-9 rounded-full border border-white/30 object-cover flex-shrink-0 group-hover:border-[#A4A77E] transition-colors"
-                />
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-white truncate group-hover:text-[#CCD4BE] transition-colors whitespace-nowrap">
-                    {currentUser?.name}
-                  </div>
-                  <div className="flex items-center gap-1.5 mt-0.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#9CB35F] shadow-[0_0_8px_rgba(156,179,95,0.7)]" />
-                    <span className="text-[10px] font-mono text-[#D8E6AF]/80 truncate whitespace-nowrap">
-                      {currentUser?.role}
-                    </span>
-                  </div>
-                </div>
-              </NavLink>
-            </div>
-          )}
         </div>
       </aside>
     </>

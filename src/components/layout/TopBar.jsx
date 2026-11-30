@@ -59,7 +59,7 @@ export const TopBar = () => {
   }, []);
 
   return (
-    <header className="sticky top-0 z-30 h-16 bg-white/90 dark:bg-[#1A1D21]/90 backdrop-blur-md border-b border-slate-200/90 dark:border-[#383E47] px-4 lg:pl-3 lg:pr-8 transition-colors flex-shrink-0 w-full">
+    <header className="sticky top-0 z-30 h-16 bg-gradient-to-br from-white/[0.96] to-slate-50/90 dark:from-[#1E2228]/[0.94] dark:to-[#161A1F]/90 backdrop-blur-xl border-b border-slate-200/90 dark:border-white/10 px-4 lg:pl-3 lg:pr-8 transition-colors flex-shrink-0 w-full">
       <div className="h-full flex items-center justify-between gap-4">
         {/* Left: Sidebar toggle (Desktop) & Mobile menu */}
         <div className="flex items-center gap-3 min-w-0">
