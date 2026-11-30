@@ -37,6 +37,10 @@ import {
   Upload,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
+import { Button } from '../../components/common/Button';
+import { Avatar } from '../../components/common/Avatar';
+import { BadgePill } from '../../components/common/BadgePill';
+import { SectionCard } from '../../components/common/SectionCard';
 import { DataTable } from '../../components/common/DataTable';
 import { KpiCard } from '../../components/common/KpiCard';
 import { StatusPill } from '../../components/common/StatusPill';
@@ -652,25 +656,7 @@ export const UsersRolesPage = () => {
       key: 'avatar',
       label: 'Avatar',
       width: '7%',
-      render: (val, row) => {
-        const initials = (row.name || 'U')
-          .split(' ')
-          .filter(Boolean)
-          .slice(0, 2)
-          .map((p) => p[0].toUpperCase())
-          .join('');
-        return val ? (
-          <img
-            src={val}
-            alt={row.name}
-            className="w-10 h-10 rounded-full object-cover border-2 border-[#A4A77E]/50 shadow-xs flex-shrink-0"
-          />
-        ) : (
-          <div className="w-10 h-10 rounded-full bg-[#A4A77E]/20 border border-[#A4A77E]/50 flex items-center justify-center font-mono font-bold text-xs text-[#4E5637] dark:text-[#C5CAB0] flex-shrink-0">
-            {initials}
-          </div>
-        );
-      },
+      render: (val, row) => <Avatar src={val} name={row.name} size="sm" />,
     },
     {
       key: 'name',
@@ -689,7 +675,7 @@ export const UsersRolesPage = () => {
       sortable: true,
       width: '26%',
       render: (val) => (
-        <span className="font-mono text-xs text-[#6D6E71] dark:text-[#8D8E92] truncate block">
+        <span className="font-sans text-xs text-[#6D6E71] dark:text-[#8D8E92] truncate block">
           {val}
         </span>
       ),
@@ -700,29 +686,16 @@ export const UsersRolesPage = () => {
       sortable: true,
       width: '15%',
       render: (val) => {
-        const isSuper = val === 'Super Admin';
-        const isCustomer = val === 'Customer';
-        const isContractor = val === 'Contractor';
-        const isInvestor = val === 'Investor';
-
-        const pillStyle = isSuper
-          ? 'bg-[#121417] text-white dark:bg-[#A4A77E] dark:text-[#121417]'
-          : isCustomer
-          ? 'bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900/50'
-          : isContractor
-          ? 'bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900/50'
-          : isInvestor
-          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900/50'
-          : 'bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-900/50';
-
+        const roleVariants = {
+          'Super Admin': 'olive',
+          Customer: 'blue',
+          Contractor: 'amber',
+          Investor: 'purple',
+        };
         return (
-          <div className="flex items-center">
-            <span
-              className={`font-mono text-[10.5px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${pillStyle}`}
-            >
-              {val}
-            </span>
-          </div>
+          <BadgePill variant={roleVariants[val] || 'slate'}>
+            {val || 'User'}
+          </BadgePill>
         );
       },
     },
@@ -734,20 +707,9 @@ export const UsersRolesPage = () => {
       render: (val) => {
         const isActive = (val || 'Active') === 'Active';
         return (
-          <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold font-mono ${
-              isActive
-                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-900/50'
-                : 'bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800/60 dark:text-slate-400 dark:border-slate-700'
-            }`}
-          >
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                isActive ? 'bg-emerald-500' : 'bg-slate-400'
-              }`}
-            />
-            <span>{isActive ? 'Active' : 'Inactive'}</span>
-          </span>
+          <BadgePill variant={isActive ? 'emerald' : 'slate'}>
+            {isActive ? 'Active' : 'Inactive'}
+          </BadgePill>
         );
       },
     },
@@ -757,7 +719,7 @@ export const UsersRolesPage = () => {
       sortable: true,
       width: '15%',
       render: (val) => (
-        <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 font-mono">
+        <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 font-sans">
           <Clock className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
           <span>{val || 'Never'}</span>
         </div>
@@ -769,11 +731,21 @@ export const UsersRolesPage = () => {
     {
       key: 'role',
       label: 'All Roles',
+      exact: true,
       options: [
-        { label: 'Super Admin', value: 'Super Admin' },
         { label: 'Customer', value: 'Customer' },
         { label: 'Contractor', value: 'Contractor' },
         { label: 'Investor', value: 'Investor' },
+        { label: 'Super Admin', value: 'Super Admin' },
+      ],
+    },
+    {
+      key: 'status',
+      label: 'All Statuses',
+      exact: true,
+      options: [
+        { label: 'Active', value: 'Active' },
+        { label: 'Inactive', value: 'Inactive' },
       ],
     },
   ];
@@ -871,77 +843,91 @@ export const UsersRolesPage = () => {
           onError={(msg) => addToast(msg, 'error')}
         />
 
-        <InputField
-          label="Full Name"
-          type="text"
-          required
-          placeholder="e.g. Jessica Miller"
-          value={activeFormData.name}
-          onChange={(e) => updateFormData({ name: e.target.value })}
-          error={!isEditMode ? formErrors.name : undefined}
-        />
+        <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-4">
+          <p className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            User Details
+          </p>
 
-        <InputField
-          label="Email"
-          type="email"
-          required
-          placeholder="e.g. j.miller@calclimate.org"
-          value={activeFormData.email}
-          onChange={(e) => updateFormData({ email: e.target.value })}
-          error={!isEditMode ? formErrors.email : undefined}
-        />
+          <InputField
+            label="Full Name"
+            type="text"
+            required
+            placeholder="e.g. Jessica Miller"
+            value={activeFormData.name}
+            onChange={(e) => updateFormData({ name: e.target.value })}
+            error={!isEditMode ? formErrors.name : undefined}
+          />
 
-        <InputField
-          label={isEditMode ? 'Phone Number / Extension' : 'Phone Number'}
-          type="text"
-          placeholder="(555) 019-4821"
-          value={activeFormData.phone}
-          onChange={(e) => updateFormData({ phone: e.target.value })}
-          className="font-mono"
-          error={!isEditMode ? formErrors.phone : undefined}
-        />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <InputField
+              label="Email"
+              type="email"
+              required
+              placeholder="e.g. j.miller@calclimate.org"
+              value={activeFormData.email}
+              onChange={(e) => updateFormData({ email: e.target.value })}
+              error={!isEditMode ? formErrors.email : undefined}
+            />
 
-        <div>
-          <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-            Role *
-          </label>
-          <CustomSelect
-            value={activeFormData.role}
-            onChange={(e) => updateFormData({ role: e.target.value })}
-            className="w-full font-mono"
-            size="lg"
-          >
-            <option value="Super Admin">Super Admin</option>
-            <option value="Customer">Customer</option>
-            <option value="Contractor">Contractor</option>
-            <option value="Investor">Investor</option>
-          </CustomSelect>
-          {!isEditMode && formErrors.role && (
-            <p className="mt-1 text-[11px] font-medium text-red-600 dark:text-red-400">
-              {formErrors.role}
-            </p>
-          )}
+            <InputField
+              label={isEditMode ? 'Phone Number / Extension' : 'Phone Number'}
+              type="text"
+              placeholder="(555) 019-4821"
+              value={activeFormData.phone}
+              onChange={(e) => updateFormData({ phone: e.target.value })}
+              className="font-mono"
+              error={!isEditMode ? formErrors.phone : undefined}
+            />
+          </div>
+
+          <div className={`grid grid-cols-1 ${isEditMode ? 'sm:grid-cols-2' : ''} gap-3`}>
+            <div>
+              <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Role *
+              </label>
+              <CustomSelect
+                value={activeFormData.role}
+                onChange={(e) => updateFormData({ role: e.target.value })}
+                className="w-full font-mono"
+                size="lg"
+              >
+                <option value="Customer">Customer</option>
+                <option value="Contractor">Contractor</option>
+                <option value="Investor">Investor</option>
+                <option value="Super Admin">Super Admin</option>
+              </CustomSelect>
+              {!isEditMode && formErrors.role && (
+                <p className="mt-1 text-[11px] font-medium text-red-600 dark:text-red-400">
+                  {formErrors.role}
+                </p>
+              )}
+            </div>
+
+            {isEditMode && (
+              <div>
+                <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Status *
+                </label>
+                <CustomSelect
+                  value={editUserData.status}
+                  onChange={(e) => setEditUserData((prev) => ({ ...prev, status: e.target.value }))}
+                  className="w-full font-mono"
+                  size="lg"
+                >
+                  <option value="Active">Active</option>
+                  <option value="Inactive">Inactive</option>
+                </CustomSelect>
+              </div>
+            )}
+          </div>
         </div>
 
-        {isEditMode && (
-          <div>
-            <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Status *
-            </label>
-            <CustomSelect
-              value={editUserData.status}
-              onChange={(e) => setEditUserData((prev) => ({ ...prev, status: e.target.value }))}
-              className="w-full font-mono"
-              size="lg"
-            >
-              <option value="Active">Active</option>
-              <option value="Inactive">Inactive</option>
-            </CustomSelect>
-          </div>
-        )}
-
         {!isEditMode && (
-          <>
+          <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-4">
+            <p className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Account Security
+            </p>
+
             <InputField
               label="Password"
               type={showNewPassword ? 'text' : 'password'}
@@ -985,7 +971,7 @@ export const UsersRolesPage = () => {
                 </button>
               }
             />
-          </>
+          </div>
         )}
       </form>
     </SlideOverPanel>
@@ -1687,43 +1673,50 @@ export const UsersRolesPage = () => {
   // VIEW MODE: TABULAR REGISTRY & PERMISSION MATRIX (DEFAULT VIEW)
   // =========================================================================
   return (
-    <div className="space-y-6 animate-fade-in w-full">
+    <div className="space-y-3.5 animate-fade-in w-full">
       <PageHeader
+        compact
+        icon={ShieldAlert}
         title="User Management"
         subtitle="User directory across platform roles, access scopes, and system permissions."
         actions={
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => setIsAddUserModalOpen(true)}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold clean-pill-active transition-all shadow-water"
-            >
-              <span>Add User</span>
-            </button>
+            <Button onClick={() => setIsAddUserModalOpen(true)}>
+              Add User
+            </Button>
           </div>
         }
       />
 
       {/* 4 Standard KPI Overview Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 w-full">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 w-full">
         <KpiCard
+          compact
+          accent="olive"
           title="Total Users"
           value={users.length}
           icon={Users}
           subtext="Registered platform accounts"
         />
         <KpiCard
+          compact
+          accent="amber"
           title="Contractors"
           value={users.filter((u) => u.role === 'Contractor').length}
           icon={UserCheck}
           subtext="Certified contractor accounts"
         />
         <KpiCard
+          compact
+          accent="blue"
           title="Customers"
           value={users.filter((u) => u.role === 'Customer').length}
           icon={ShieldCheck}
           subtext="Registered customer accounts"
         />
         <KpiCard
+          compact
+          accent="purple"
           title="Investors"
           value={users.filter((u) => u.role === 'Investor').length}
           icon={Key}
@@ -1733,14 +1726,17 @@ export const UsersRolesPage = () => {
 
       {/* Users DataTable */}
       <DataTable
+        compact
         columns={operatorColumns}
         data={users}
         onRowClick={(row) => handleOpenViewProfile(row)}
-        searchPlaceholder="Search by name, email, or role..."
+        searchPlaceholder="Search users..."
+        searchMaxWidthClass="md:max-w-xs"
+        alignFiltersLeft
         filters={operatorFilterOptions}
         activeFilters={userFilters}
         onFilterChange={(k, v) => setUserFilters((prev) => ({ ...prev, [k]: v }))}
-        pageSize={8}
+        pageSize={10}
         rowActions={getOperatorRowActions}
       />
 

@@ -289,6 +289,7 @@ export const ReservationsPage = () => {
   return (
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        icon={Layers}
         title="Reservations"
         subtitle="Manage customer system configurations, batch allocations, and deposit fulfillment timelines."
         actions={

@@ -95,6 +95,7 @@ export const InvestorOverviewPage = () => {
   return (
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        icon={TrendingUp}
         title="Investor Overview"
         subtitle="Funding progress and investor activity."
       />

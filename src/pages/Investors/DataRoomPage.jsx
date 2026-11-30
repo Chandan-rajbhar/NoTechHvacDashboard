@@ -259,6 +259,7 @@ export const DataRoomPage = () => {
   return (
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        icon={Folder}
         title="Data Room"
         subtitle="Documents available to investors."
         actions={

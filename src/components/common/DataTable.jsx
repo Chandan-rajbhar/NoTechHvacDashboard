@@ -5,10 +5,14 @@ import {
   ChevronsUpDown,
   Search,
   Filter,
+  X,
 } from 'lucide-react';
 import { StatusPill } from './StatusPill';
 import { RowActionsMenu } from './RowActionsMenu';
 import { CustomSelect } from './CustomSelect';
+import { IconButton } from './IconButton';
+import { SearchInput } from './SearchInput';
+import { EmptyState } from './EmptyState';
 import {
   Pagination,
   PaginationContent,
@@ -36,11 +40,14 @@ export const DataTable = ({
   onRowClick,
   rowActions,
   searchPlaceholder = 'Search records...',
+  searchMaxWidthClass = 'md:max-w-md',
+  alignFiltersLeft = false,
+  compact = false,
   filters = [],
   activeFilters = {},
   onFilterChange,
   actions,
-  pageSize: initialPageSize = 8,
+  pageSize: initialPageSize = 10,
   emptyTitle = 'No records found',
   emptyMessage = 'No matching data found for the current search and filter criteria.',
 }) => {
@@ -78,7 +85,9 @@ export const DataTable = ({
       for (const [filterKey, filterValue] of Object.entries(activeFilters)) {
         if (!filterValue || filterValue === 'all') continue;
         const rowVal = String(row[filterKey] || '').toLowerCase();
-        if (!rowVal.includes(String(filterValue).toLowerCase())) {
+        const targetVal = String(filterValue).toLowerCase();
+        const filterCfg = filters.find((f) => f.key === filterKey);
+        if (filterCfg?.exact ? rowVal !== targetVal : !rowVal.includes(targetVal)) {
           return false;
         }
       }
@@ -138,63 +147,87 @@ export const DataTable = ({
   const hasRowActions = typeof rowActions === 'function';
 
   return (
-    <div className="water-card rounded-[20px] overflow-hidden shadow-water border border-white/80 dark:border-white/10 w-full bg-white dark:bg-[#1A1D21]">
+    <div className="water-card rounded-[20px] overflow-hidden w-full bg-white dark:bg-[#1A1D21] border border-slate-200/90 border-b-[3px] border-b-slate-300/80 dark:border-white/10 dark:border-b-black/70 ring-1 ring-inset ring-white/90 dark:ring-white/10 shadow-[0_6px_16px_-4px_rgba(15,23,42,0.10),0_2px_6px_-1px_rgba(15,23,42,0.06)] dark:shadow-[0_10px_24px_-6px_rgba(0,0,0,0.55),0_2px_6px_-1px_rgba(0,0,0,0.4)]">
       {/* Toolbar */}
-      <div className="p-3.5 sm:p-5 border-b border-slate-200/70 dark:border-white/5 bg-white/70 dark:bg-[#1A1D21]/70 backdrop-blur-md flex flex-col md:flex-row md:items-center md:justify-between gap-3 sm:gap-3.5">
-        {/* Search */}
-        <div className="relative flex-1 max-w-full md:max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
+      <div
+        className={`${compact ? 'px-3 pt-4 pb-2.5 sm:px-4 sm:pt-4 sm:pb-2.5' : 'p-3.5 sm:p-5'
+          } border-b border-slate-200/70 dark:border-white/5 bg-white/70 dark:bg-[#1A1D21]/70 backdrop-blur-md flex flex-col md:flex-row md:items-center md:justify-between gap-3 sm:gap-3.5`}
+      >
+        <div
+          className={
+            alignFiltersLeft
+              ? 'flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1 min-w-0'
+              : 'contents'
+          }
+        >
+          {/* Search */}
+          <SearchInput
             value={searchTerm}
             onChange={(e) => {
               setSearchTerm(e.target.value);
               setCurrentPage(1);
             }}
+            onClear={() => {
+              setSearchTerm('');
+              setCurrentPage(1);
+            }}
             placeholder={searchPlaceholder}
-            className="w-full pl-9 pr-4 py-2 text-xs md:text-sm bg-white dark:bg-[#22262C] border border-[#CCD4BE]/80 dark:border-[#424A3B] rounded-xl text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#A4A77E] focus:border-transparent transition-all shadow-inner"
+            size={compact ? 'sm' : 'md'}
+            className={`max-w-full ${searchMaxWidthClass}`}
           />
-          {searchTerm && (
-            <button
-              onClick={() => setSearchTerm('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 font-mono font-bold"
-            >
-              CLEAR
-            </button>
-          )}
+
+          {/* Filters and Actions */}
+          <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+            {filters.map((f) => {
+              const filterOptions = [
+                { value: 'all', label: f.label },
+                ...(f.options || []).map((opt) => ({
+                  value: opt.value,
+                  label: opt.label,
+                })),
+              ];
+              return (
+                <div key={f.key} className="relative flex-1 sm:flex-initial min-w-[130px]">
+                  <CustomSelect
+                    value={activeFilters[f.key] || 'all'}
+                    onChange={(e) => {
+                      if (onFilterChange) {
+                        onFilterChange(f.key, e.target.value);
+                        setCurrentPage(1);
+                      }
+                    }}
+                    options={filterOptions}
+                    size={compact ? 'sm' : 'md'}
+                    className={`w-full ${compact ? '!h-9' : ''} text-xs font-medium shadow-2xs`}
+                    minWidth={compact ? 130 : 150}
+                  />
+                </div>
+              );
+            })}
+
+            {Object.values(activeFilters).some((v) => v && v !== 'all') && (
+              <IconButton
+                icon={X}
+                variant="danger"
+                size={compact ? 'md' : 'md'}
+                onClick={() => {
+                  filters.forEach((f) => onFilterChange?.(f.key, 'all'));
+                  setCurrentPage(1);
+                }}
+                title="Clear filters"
+                iconClassName={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'}
+              />
+            )}
+
+            {!alignFiltersLeft && actions && (
+              <div className="w-full sm:w-auto flex-shrink-0">{actions}</div>
+            )}
+          </div>
         </div>
 
-        {/* Filters and Actions */}
-        <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
-          {filters.map((f) => {
-            const filterOptions = [
-              { value: 'all', label: f.label },
-              ...(f.options || []).map((opt) => ({
-                value: opt.value,
-                label: opt.label,
-              })),
-            ];
-            return (
-              <div key={f.key} className="relative flex-1 sm:flex-initial min-w-[130px]">
-                <CustomSelect
-                  value={activeFilters[f.key] || 'all'}
-                  onChange={(e) => {
-                    if (onFilterChange) {
-                      onFilterChange(f.key, e.target.value);
-                      setCurrentPage(1);
-                    }
-                  }}
-                  options={filterOptions}
-                  size="md"
-                  className="w-full text-xs font-medium border-[#CCD4BE]/80 dark:border-[#424A3B] shadow-2xs"
-                  minWidth={150}
-                />
-              </div>
-            );
-          })}
-
-          {actions && <div className="w-full sm:w-auto flex-shrink-0">{actions}</div>}
-        </div>
+        {alignFiltersLeft && actions && (
+          <div className="w-full sm:w-auto flex-shrink-0">{actions}</div>
+        )}
       </div>
 
       {/* Table Element - Responsive scroll container, no layout breaks */}
@@ -206,15 +239,12 @@ export const DataTable = ({
                 <th
                   key={col.key}
                   style={col.width ? { width: col.width } : undefined}
-                  className={`px-4 lg:px-5 py-3.5 select-none font-bold ${
-                    col.hideOnMobile ? 'hidden md:table-cell' : ''
-                  } ${col.hideBelowLg ? 'hidden lg:table-cell' : ''} ${
-                    col.hideBelowXl ? 'hidden xl:table-cell' : ''
-                  } ${
-                    col.sortable
+                  className={`px-4 lg:px-5 ${compact ? 'py-2.5' : 'py-3.5'} select-none font-bold ${col.hideOnMobile ? 'hidden md:table-cell' : ''
+                    } ${col.hideBelowLg ? 'hidden lg:table-cell' : ''} ${col.hideBelowXl ? 'hidden xl:table-cell' : ''
+                    } ${col.sortable
                       ? 'cursor-pointer hover:text-slate-900 dark:hover:text-white transition-colors'
                       : ''
-                  } ${col.className || ''}`}
+                    } ${col.className || ''}`}
                   onClick={() => col.sortable && handleSort(col.key)}
                 >
                   <div className={`flex items-center gap-1.5 ${col.align === 'right' ? 'justify-end' : ''}`}>
@@ -239,7 +269,7 @@ export const DataTable = ({
               {hasRowActions && (
                 <th
                   style={{ width: '92px', minWidth: '92px' }}
-                  className="px-4 py-3.5 text-right font-bold tracking-wider select-none"
+                  className={`px-4 ${compact ? 'py-2.5' : 'py-3.5'} text-right font-bold tracking-wider select-none`}
                 >
                   Actions
                 </th>
@@ -247,7 +277,7 @@ export const DataTable = ({
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-slate-100 dark:divide-[#2E353F] text-xs sm:text-sm">
+          <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06] text-xs">
             {paginatedData.length === 0 ? (
               <tr>
                 <td
@@ -272,9 +302,8 @@ export const DataTable = ({
                 <tr
                   key={row.id || idx}
                   onClick={() => onRowClick && onRowClick(row)}
-                  className={`group h-[68px] transition-colors duration-150 ${
-                    onRowClick ? 'cursor-pointer hover:bg-[#A4A77E]/8 dark:hover:bg-[#A4A77E]/10' : ''
-                  }`}
+                  className={`group ${compact ? 'h-[41px]' : 'h-[44px]'} transition-colors duration-150 ${onRowClick ? 'cursor-pointer hover:bg-[#A4A77E]/8 dark:hover:bg-[#A4A77E]/10' : ''
+                    }`}
                 >
                   {tableColumns.map((col) => {
                     const value = row[col.key];
@@ -282,13 +311,10 @@ export const DataTable = ({
                     return (
                       <td
                         key={col.key}
-                        className={`px-4 lg:px-5 py-3 ${
-                          col.hideOnMobile ? 'hidden md:table-cell' : ''
-                        } ${col.hideBelowLg ? 'hidden lg:table-cell' : ''} ${
-                          col.hideBelowXl ? 'hidden xl:table-cell' : ''
-                        } ${
-                          col.tdClassName || ''
-                        }`}
+                        className={`px-4 lg:px-5 py-1.5 ${col.hideOnMobile ? 'hidden md:table-cell' : ''
+                          } ${col.hideBelowLg ? 'hidden lg:table-cell' : ''} ${col.hideBelowXl ? 'hidden xl:table-cell' : ''
+                          } ${col.tdClassName || ''
+                          }`}
                       >
                         {col.render ? (
                           col.render(value, row)
@@ -310,7 +336,7 @@ export const DataTable = ({
                   {hasRowActions && (
                     <td
                       style={{ width: '92px', minWidth: '92px' }}
-                      className="px-4 py-3 text-right"
+                      className="px-4 py-1.5 text-right"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <div className="flex items-center justify-end">
@@ -326,11 +352,13 @@ export const DataTable = ({
       </div>
 
       {/* Pagination Footer */}
-      <div className="p-3 sm:p-4 border-t border-slate-200/70 dark:border-white/5 bg-white/50 dark:bg-[#1A1D21]/50 backdrop-blur-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-[#6D6E71] dark:text-[#8D8E92]">
+      <div
+        className={`${compact ? 'p-2.5 sm:px-4 sm:py-2.5' : 'p-3 sm:p-4'
+          } border-t border-slate-200/70 dark:border-white/5 bg-white/50 dark:bg-[#1A1D21]/50 backdrop-blur-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-[#6D6E71] dark:text-[#8D8E92]`}
+      >
         <div className="flex items-center flex-wrap sm:flex-nowrap gap-2.5 sm:gap-3 w-full sm:w-auto">
-          {/* Entries Counter Badge */}
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50/90 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 text-[11.5px] sm:text-xs text-slate-600 dark:text-slate-300 shadow-2xs font-sans backdrop-blur-xs">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#A4A77E] flex-shrink-0 animate-pulse-subtle" />
+          {/* Entries Counter */}
+          <div className="inline-flex items-center gap-1.5 text-[11.5px] sm:text-xs text-slate-600 dark:text-slate-300 font-sans">
             <span className="text-slate-400 dark:text-slate-400 font-normal">Showing</span>
             <span className="font-bold text-slate-900 dark:text-white tabular-nums font-mono">
               {sortedData.length > 0 ? (currentPage - 1) * pageSize + 1 : 0}
@@ -344,35 +372,6 @@ export const DataTable = ({
               {sortedData.length}
             </span>
             <span className="text-slate-500 dark:text-slate-400 font-medium">entries</span>
-          </div>
-
-          {/* Elegant Divider */}
-          <div className="hidden sm:block h-4 w-px bg-slate-200 dark:bg-white/10" />
-
-          {/* Premium Rows per page selector */}
-          <div className="inline-flex items-center gap-2">
-            <span className="text-[11px] sm:text-xs font-mono uppercase tracking-wider text-slate-400 dark:text-slate-500 font-medium">
-              Rows:
-            </span>
-            <CustomSelect
-              value={pageSize}
-              onChange={(e) => {
-                setPageSize(Number(e.target.value));
-                setCurrentPage(1);
-              }}
-              options={[
-                { value: 6, label: '6' },
-                { value: 8, label: '8' },
-                { value: 15, label: '15' },
-                { value: 25, label: '25' },
-                { value: 50, label: '50' },
-              ]}
-              size="sm"
-              fontMono
-              placement="top"
-              className="w-[72px] font-bold shadow-2xs"
-              minWidth={72}
-            />
           </div>
         </div>
 

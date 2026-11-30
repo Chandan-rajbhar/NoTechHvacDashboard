@@ -195,6 +195,7 @@ export const AllocationRequestsPage = () => {
   return (
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        icon={Inbox}
         title="Allocation Requests"
         subtitle="Review investment requests from the Investor Hub."
         actions={

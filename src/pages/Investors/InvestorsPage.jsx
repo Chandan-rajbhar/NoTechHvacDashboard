@@ -256,6 +256,7 @@ export const InvestorsPage = () => {
   return (
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        icon={Users}
         title="Investors"
         subtitle="Manage investor profiles and accreditation."
         actions={

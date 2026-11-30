@@ -250,6 +250,7 @@ export const ContractorsDirectoryPage = () => {
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
+        icon={HardHat}
         title="Contractors Directory"
         subtitle="Vetted installer network, licensing credentials, and customer performance ratings."
         actions={

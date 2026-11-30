@@ -179,6 +179,7 @@ export const PaymentsPage = () => {
   return (
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        icon={CreditCard}
         title="Payments & Deposits"
         subtitle="Deposit reconciliation, batch allocations, and refund processing."
         actions={

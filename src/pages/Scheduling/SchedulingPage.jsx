@@ -549,6 +549,7 @@ export const SchedulingPage = () => {
   return (
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        icon={CalendarIcon}
         title="Scheduling & Time Slots"
         subtitle="Manage 8 designated service windows, regional hub capacity, and technician dispatches."
         actions={

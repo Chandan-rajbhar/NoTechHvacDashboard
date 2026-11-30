@@ -238,6 +238,7 @@ export const UnitsPage = () => {
   return (
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        icon={Box}
         title="Units & Compartments"
         subtitle="Modular slide-out hardware registries, RFID tracking, and component replacement cycles."
         actions={

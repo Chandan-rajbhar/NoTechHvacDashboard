@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { MoreVertical, Eye, Edit, Trash2 } from 'lucide-react';
+import { IconButton } from './IconButton';
 
 /**
  * RowActionsMenu
@@ -157,21 +158,18 @@ export const RowActionsMenu = ({
 
   return (
     <div className={`relative inline-block ${className}`} onClick={(e) => e.stopPropagation()}>
-      <button
+      <IconButton
         ref={buttonRef}
-        type="button"
+        icon={MoreVertical}
+        variant="ghost"
+        size="sm"
         onClick={handleToggle}
         aria-label="Row actions"
         aria-haspopup="true"
         aria-expanded={isOpen}
-        className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all duration-150 border ${
-          isOpen
-            ? 'bg-[#1E2227] text-white border-[#1E2227] dark:bg-[#A4A77E] dark:text-[#121417] dark:border-[#A4A77E] shadow-sm ring-2 ring-[#A4A77E]/30'
-            : 'bg-white dark:bg-[#22262C] border-slate-200/90 dark:border-white/10 text-slate-600 dark:text-slate-300 shadow-2xs hover:bg-[#A4A77E]/15 hover:border-[#A4A77E]/50 hover:text-slate-900 dark:hover:text-white hover:shadow-xs group-hover:border-slate-300 dark:group-hover:border-white/20'
-        }`}
-      >
-        <MoreVertical className="w-4 h-4 stroke-[2.4]" />
-      </button>
+        iconClassName="w-4 h-4 stroke-[2.4]"
+        className={isOpen ? 'bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300' : ''}
+      />
 
       {isOpen &&
         createPortal(

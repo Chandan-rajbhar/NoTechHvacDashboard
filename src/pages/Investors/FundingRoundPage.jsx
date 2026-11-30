@@ -251,6 +251,7 @@ export const FundingRoundPage = () => {
   return (
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        icon={Target}
         title="Funding Round"
         subtitle="Round details and unit economics shown in the investor app."
         actions={

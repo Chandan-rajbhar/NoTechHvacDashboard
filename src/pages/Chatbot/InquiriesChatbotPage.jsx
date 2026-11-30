@@ -595,6 +595,7 @@ export const InquiriesChatbotPage = () => {
   return (
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        icon={MessageSquare}
         title="Customer Inquiries & Chatbot"
         subtitle="Customer inquiries, automated FAQ flows, and assistant simulator."
         actions={

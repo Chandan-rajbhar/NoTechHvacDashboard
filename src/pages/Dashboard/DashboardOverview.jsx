@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  LayoutDashboard,
   Layers,
   Box,
   Wrench,
@@ -150,6 +151,7 @@ export const DashboardOverview = () => {
     <div className="space-y-6 animate-fade-in w-full">
       {/* Page Header */}
       <PageHeader
+        icon={LayoutDashboard}
         title="Operations & Production Overview"
         subtitle="Real-time assembly telemetry, contractor network dispatch, and Local Mechanical compliance oversight."
         actions={

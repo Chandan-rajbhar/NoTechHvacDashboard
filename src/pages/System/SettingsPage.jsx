@@ -33,6 +33,7 @@ export const SettingsPage = () => {
   return (
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        icon={Settings}
         title="Settings"
         subtitle="Console configuration, brand tokens, and regional quota limits."
       />

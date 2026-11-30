@@ -249,7 +249,7 @@ export const CustomSelect = ({
     lg: 'h-11 py-2.5 pl-3.5 pr-9 text-sm',
   };
 
-  const isMono = fontMono || size === 'sm';
+  const isMono = fontMono;
 
   return (
     <>
@@ -326,7 +326,9 @@ export const CustomSelect = ({
                     aria-selected={isSelected}
                     onClick={() => handleSelect(opt)}
                     onMouseEnter={() => setHighlightedIndex(idx)}
-                    className={`relative flex items-center justify-between w-full px-2.5 py-1.5 rounded-lg text-xs md:text-sm cursor-pointer select-none outline-none ${
+                    className={`relative flex items-center justify-between w-full px-2.5 py-1.5 rounded-lg ${
+                      size === 'sm' ? 'text-xs' : 'text-xs md:text-sm'
+                    } cursor-pointer select-none outline-none ${
                       isMono ? 'font-mono' : 'font-sans'
                     } ${
                       opt.disabled

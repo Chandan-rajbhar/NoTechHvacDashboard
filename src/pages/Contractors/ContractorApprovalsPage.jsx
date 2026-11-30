@@ -178,6 +178,7 @@ export const ContractorApprovalsPage = () => {
   return (
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        icon={UserCheck}
         title="Contractor Approvals"
         subtitle="Review licensing credentials and verify installer compliance documentation."
         actions={

@@ -147,6 +147,7 @@ export const InstallationsQcPage = () => {
   return (
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        icon={ClipboardCheck}
         title="Installations & Quality Control"
         subtitle="RFID validation logs, temperature differentials, and quality inspection sign-offs."
       />

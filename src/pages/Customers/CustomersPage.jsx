@@ -37,6 +37,12 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
+import { Button } from '../../components/common/Button';
+import { IconButton } from '../../components/common/IconButton';
+import { Avatar } from '../../components/common/Avatar';
+import { BadgePill } from '../../components/common/BadgePill';
+import { DetailField } from '../../components/common/DetailField';
+import { EmptyState } from '../../components/common/EmptyState';
 import { DataTable } from '../../components/common/DataTable';
 import { CustomSelect } from '../../components/common/CustomSelect';
 import { StatusPill } from '../../components/common/StatusPill';
@@ -177,38 +183,28 @@ export const CustomersPage = () => {
       key: 'name',
       label: 'Customer',
       sortable: true,
-      width: '28%',
-      render: (val, row) => {
-        const initials = (val || 'C')
-          .split(' ')
-          .filter(Boolean)
-          .slice(0, 2)
-          .map((p) => p[0].toUpperCase())
-          .join('');
-        return (
-          <div className="flex items-center gap-3 min-w-0">
-            {row.avatar ? (
-              <img
-                src={row.avatar}
-                alt={val}
-                className="w-9 h-9 rounded-full object-cover border border-[#A4A77E]/60 shadow-xs flex-shrink-0"
-              />
-            ) : (
-              <div className="w-9 h-9 rounded-full bg-[#A4A77E]/20 border border-[#A4A77E]/50 flex items-center justify-center font-mono font-bold text-[11px] text-[#4E5637] dark:text-[#C5CAB0] flex-shrink-0">
-                {initials}
-              </div>
-            )}
-            <div className="min-w-0">
-              <div className="font-semibold text-slate-900 dark:text-white text-xs truncate">
-                {val}
-              </div>
-              <div className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] truncate">
-                {row.email}
-              </div>
+      width: '26%',
+      render: (val, row) => (
+        <div className="flex items-center gap-3 min-w-0">
+          <Avatar src={row.avatar} name={val} size="sm" />
+          <div className="min-w-0">
+            <div className="font-semibold text-slate-900 dark:text-white text-xs truncate">
+              {val}
             </div>
           </div>
-        );
-      },
+        </div>
+      ),
+    },
+    {
+      key: 'email',
+      label: 'Email',
+      sortable: true,
+      width: '27%',
+      render: (val) => (
+        <span className="text-xs text-slate-700 dark:text-slate-300 truncate block">
+          {val || '—'}
+        </span>
+      ),
     },
     {
       key: 'phone',
@@ -222,41 +218,25 @@ export const CustomersPage = () => {
       ),
     },
     {
-      key: 'address',
-      label: 'Jobsite Address',
-      sortable: true,
-      width: '27%',
-      render: (val, row) => {
-        const cityStateZip = [row.city, [row.state, row.zip].filter(Boolean).join(' ')]
-          .filter(Boolean)
-          .join(', ');
-        return (
-          <div className="min-w-0">
-            <div className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">
-              {val || '—'}
-            </div>
-            {cityStateZip && (
-              <div className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] truncate">
-                {cityStateZip}
-              </div>
-            )}
-          </div>
-        );
-      },
-    },
-    {
       key: 'userStatus',
       label: 'Status',
       sortable: true,
-      width: '11%',
-      isStatus: true,
+      width: '12%',
+      render: (val) => {
+        const isActive = (val || 'Active') === 'Active';
+        return (
+          <BadgePill variant={isActive ? 'emerald' : 'slate'}>
+            {isActive ? 'Active' : 'Inactive'}
+          </BadgePill>
+        );
+      },
     },
     {
       key: 'joinedDate',
       label: 'Joined',
       sortable: true,
       isMono: true,
-      width: '11%',
+      width: '12%',
       hideBelowXl: true,
     },
   ];
@@ -753,18 +733,19 @@ export const CustomersPage = () => {
           title="Customer Details"
           subtitle="Customer account profile, jobsite address, and activity."
           leading={
-            <button
+            <IconButton
+              icon={ArrowLeft}
+              variant="olive"
+              size="lg"
+              iconClassName="w-5 h-5"
               onClick={() => {
                 setViewMode('list');
                 setSelectedCust(null);
                 setProfileTab('overview');
                 setSearchParams({});
               }}
-              className="w-11 h-11 rounded-xl border border-[#A4A77E]/40 dark:border-[#A4A77E]/30 bg-[#F7F8F3] dark:bg-[#1E2228] text-[#73784F] dark:text-[#A4A77E] hover:bg-[#ECEFE3] dark:hover:bg-[#262B33] flex items-center justify-center transition-colors shadow-2xs"
               title="Back to Customers"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </button>
+            />
           }
           actions={
             <div className="flex items-center gap-2">
@@ -1111,60 +1092,48 @@ export const CustomersPage = () => {
         {/* TAB 2: HVAC SYSTEM & TELEMETRY */}
         {profileTab === 'specs' && (
           <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
-            <div className="p-10 rounded-xl border border-dashed border-slate-200 dark:border-[#383E47] text-center space-y-2">
-              <Layers className="w-7 h-7 mx-auto text-slate-400" />
-              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                No HVAC System & Telemetry Data
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Unit specifications and telemetry records will appear here once linked.
-              </p>
-            </div>
+            <EmptyState
+              dashed
+              icon={Layers}
+              title="No HVAC System & Telemetry Data"
+              message="Unit specifications and telemetry records will appear here once linked."
+            />
           </div>
         )}
 
         {/* TAB 3: PRODUCTION BATCH FLOW */}
         {profileTab === 'batch' && (
           <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
-            <div className="p-10 rounded-xl border border-dashed border-slate-200 dark:border-[#383E47] text-center space-y-2">
-              <Box className="w-7 h-7 mx-auto text-slate-400" />
-              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                No Production Batch Assigned
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Production batch allocations for this customer will appear here once assigned.
-              </p>
-            </div>
+            <EmptyState
+              dashed
+              icon={Box}
+              title="No Production Batch Assigned"
+              message="Production batch allocations for this customer will appear here once assigned."
+            />
           </div>
         )}
 
         {/* TAB 4: INSTALLATION & DISPATCH */}
         {profileTab === 'dispatch' && (
           <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
-            <div className="p-10 rounded-xl border border-dashed border-slate-200 dark:border-[#383E47] text-center space-y-2">
-              <Truck className="w-7 h-7 mx-auto text-slate-400" />
-              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                No Installation & Dispatch Records
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Contractor assignments and installation windows will appear here once scheduled.
-              </p>
-            </div>
+            <EmptyState
+              dashed
+              icon={Truck}
+              title="No Installation & Dispatch Records"
+              message="Contractor assignments and installation windows will appear here once scheduled."
+            />
           </div>
         )}
 
         {/* TAB 5: BILLING & DEPOSITS */}
         {profileTab === 'billing' && (
           <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
-            <div className="p-10 rounded-xl border border-dashed border-slate-200 dark:border-[#383E47] text-center space-y-2">
-              <DollarSign className="w-7 h-7 mx-auto text-slate-400" />
-              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                No Billing & Deposit Records
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Payment and reservation deposit transactions will appear here once recorded.
-              </p>
-            </div>
+            <EmptyState
+              dashed
+              icon={DollarSign}
+              title="No Billing & Deposit Records"
+              message="Payment and reservation deposit transactions will appear here once recorded."
+            />
           </div>
         )}
 
@@ -1237,20 +1206,13 @@ export const CustomersPage = () => {
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
+        icon={Users}
         title="Customers"
         subtitle="Customer accounts, batch associations, and delivery status."
-        leading={
-          <div className="w-11 h-11 rounded-xl border border-[#A4A77E]/40 dark:border-[#A4A77E]/30 bg-[#F7F8F3] dark:bg-[#1E2228] flex items-center justify-center shadow-2xs">
-            <Users className="w-5 h-5 text-[#73784F] dark:text-[#A4A77E]" />
-          </div>
-        }
         actions={
-          <button
-            onClick={() => setIsAddCustModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold clean-pill-active transition-all shadow-water"
-          >
-            <span>Add Customer</span>
-          </button>
+          <Button onClick={() => setIsAddCustModalOpen(true)}>
+            Add Customer
+          </Button>
         }
       />
 
@@ -1264,7 +1226,7 @@ export const CustomersPage = () => {
           setSearchParams({ profile: row.id });
         }}
         searchPlaceholder="Search customer name, email, phone, address..."
-        pageSize={8}
+        pageSize={10}
         rowActions={(row) => [
           {
             label: 'View Profile',

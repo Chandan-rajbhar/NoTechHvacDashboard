@@ -34,7 +34,36 @@ export const AppProvider = ({ children }) => {
     }
   }, [isDark]);
 
-  const toggleDarkMode = () => setIsDark(prev => !prev);
+  const toggleDarkMode = () => {
+    const nextIsDark = !isDark;
+    const root = document.documentElement;
+
+    const applyTheme = () => {
+      if (nextIsDark) {
+        root.classList.add('dark');
+        localStorage.setItem('notech_theme', 'dark');
+      } else {
+        root.classList.remove('dark');
+        localStorage.setItem('notech_theme', 'light');
+      }
+      setIsDark(nextIsDark);
+    };
+
+    if (
+      typeof document.startViewTransition === 'function' &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      document.startViewTransition(applyTheme);
+      return;
+    }
+
+    root.classList.add('theme-transition');
+    window.clearTimeout(window.__notechThemeTimer);
+    window.__notechThemeTimer = window.setTimeout(() => {
+      root.classList.remove('theme-transition');
+    }, 320);
+    applyTheme();
+  };
 
   // Active user (Harrison Gray default, or switchable to Claire Beauchamp LM Reviewer)
   const [currentUser, setCurrentUser] = useState(() => {

@@ -254,6 +254,7 @@ export const PricingPage = () => {
   return (
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        icon={Tags}
         title="Pricing & Options"
         subtitle="Manage system pricing matrices, financing terms, and airflow configurations."
         actions={

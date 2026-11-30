@@ -49,6 +49,7 @@ function PaginationLink({
           variant: isActive ? 'outline' : 'ghost',
           size,
         }),
+        'h-7 min-w-7 px-2 text-[11.5px] sm:text-xs rounded-lg',
         isActive && 'border-slate-200/90 dark:border-white/15 bg-white dark:bg-[#22262C] font-semibold text-slate-900 dark:text-white shadow-2xs',
         disabled && 'opacity-40 cursor-not-allowed pointer-events-none',
         className
@@ -65,11 +66,11 @@ function PaginationPrevious({
   return (
     <PaginationLink
       aria-label="Go to previous page"
-      size="default"
-      className={cn('gap-1 pl-2.5 pr-3 text-xs sm:text-sm font-medium', className)}
+      size="sm"
+      className={cn('gap-1 pl-1.5 pr-2 text-[11.5px] sm:text-xs font-medium', className)}
       {...props}
     >
-      <ChevronLeft className="h-4 w-4" />
+      <ChevronLeft className="h-3.5 w-3.5" />
       <span>Previous</span>
     </PaginationLink>
   );
@@ -82,12 +83,12 @@ function PaginationNext({
   return (
     <PaginationLink
       aria-label="Go to next page"
-      size="default"
-      className={cn('gap-1 pl-3 pr-2.5 text-xs sm:text-sm font-medium', className)}
+      size="sm"
+      className={cn('gap-1 pl-2 pr-1.5 text-[11.5px] sm:text-xs font-medium', className)}
       {...props}
     >
       <span>Next</span>
-      <ChevronRight className="h-4 w-4" />
+      <ChevronRight className="h-3.5 w-3.5" />
     </PaginationLink>
   );
 }
@@ -100,10 +101,10 @@ function PaginationEllipsis({
     <span
       aria-hidden="true"
       data-slot="pagination-ellipsis"
-      className={cn('flex h-9 w-9 items-center justify-center text-slate-400 dark:text-slate-500', className)}
+      className={cn('flex h-7 w-7 items-center justify-center text-slate-400 dark:text-slate-500', className)}
       {...props}
     >
-      <MoreHorizontal className="h-4 w-4" />
+      <MoreHorizontal className="h-3.5 w-3.5" />
       <span className="sr-only">More pages</span>
     </span>
   );
