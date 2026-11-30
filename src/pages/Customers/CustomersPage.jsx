@@ -17,6 +17,7 @@ import {
   Edit2,
   Trash2,
   Eye,
+  EyeOff,
   ArrowLeft,
   Copy,
   Check,
@@ -40,6 +41,8 @@ import { DataTable } from '../../components/common/DataTable';
 import { CustomSelect } from '../../components/common/CustomSelect';
 import { StatusPill } from '../../components/common/StatusPill';
 import { SlideOverPanel } from '../../components/common/SlideOverPanel';
+import { InputField } from '../../components/common/InputField';
+import { AvatarUploadField } from '../../components/common/AvatarUploadField';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { ApprovedByLocalMechanicalSeal } from '../../assets/logos';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
@@ -56,6 +59,9 @@ const mapDbCustomerToUi = (row) => {
     phone: row.user?.phone || '',
     avatar: row.user?.avatar_url || '',
     userStatus: row.user?.status || 'Active',
+    lastLogin: row.user?.last_login
+      ? new Date(row.user.last_login).toISOString().split('T')[0]
+      : null,
     address: row.address || '',
     city: row.city || '',
     state: row.state || '',
@@ -146,19 +152,20 @@ export const CustomersPage = () => {
 
   // Add Customer Drawer State
   const [isAddCustModalOpen, setIsAddCustModalOpen] = useState(false);
+  const [showNewCustPassword, setShowNewCustPassword] = useState(false);
+  const [showConfirmCustPassword, setShowConfirmCustPassword] = useState(false);
+  const [custFormErrors, setCustFormErrors] = useState({});
   const [newCustForm, setNewCustForm] = useState({
+    avatar: '',
     name: '',
     email: '',
     phone: '',
+    password: '',
+    confirmPassword: '',
     address: '',
-    city: 'Sacramento',
-    state: 'CA',
-    zip: '95814',
-    tonnage: '3.0 Ton',
-    configuration: 'Upflow Configuration',
-    panelColor: '#373A3C',
-    panelColorName: 'Dark Gray (Default)',
-    assignedContractor: 'Marcus Vance, Vance Mechanical Services',
+    city: '',
+    state: '',
+    zip: '',
   });
 
   // Edit Customer Drawer State
@@ -170,80 +177,103 @@ export const CustomersPage = () => {
       key: 'name',
       label: 'Customer',
       sortable: true,
-      width: '24%',
-      render: (val, row) => (
-        <div className="truncate">
-          <div className="font-semibold text-slate-900 dark:text-white text-xs truncate">
-            {val}
+      width: '28%',
+      render: (val, row) => {
+        const initials = (val || 'C')
+          .split(' ')
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((p) => p[0].toUpperCase())
+          .join('');
+        return (
+          <div className="flex items-center gap-3 min-w-0">
+            {row.avatar ? (
+              <img
+                src={row.avatar}
+                alt={val}
+                className="w-9 h-9 rounded-full object-cover border border-[#A4A77E]/60 shadow-xs flex-shrink-0"
+              />
+            ) : (
+              <div className="w-9 h-9 rounded-full bg-[#A4A77E]/20 border border-[#A4A77E]/50 flex items-center justify-center font-mono font-bold text-[11px] text-[#4E5637] dark:text-[#C5CAB0] flex-shrink-0">
+                {initials}
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="font-semibold text-slate-900 dark:text-white text-xs truncate">
+                {val}
+              </div>
+              <div className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] truncate">
+                {row.email}
+              </div>
+            </div>
           </div>
-          <div className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] truncate">
-            {row.email}
-          </div>
-        </div>
-      )
+        );
+      },
     },
     {
       key: 'phone',
       label: 'Phone',
-      width: '13%',
-      hideBelowXl: true,
-      render: (val) => (
-        <span className="font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300">
-          {val}
-        </span>
-      )
-    },
-    {
-      key: 'city',
-      label: 'Location',
-      sortable: true,
       width: '15%',
-      render: (val, row) => (
-        <span className="text-xs text-slate-700 dark:text-slate-300 truncate block">
-          {val}, {row.state}
+      hideBelowLg: true,
+      render: (val) => (
+        <span className="font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
+          {val || '—'}
         </span>
-      )
+      ),
     },
     {
-      key: 'batchNumber',
-      label: 'Batch #',
+      key: 'address',
+      label: 'Jobsite Address',
       sortable: true,
-      isMono: true,
-      width: '13%',
+      width: '27%',
+      render: (val, row) => {
+        const cityStateZip = [row.city, [row.state, row.zip].filter(Boolean).join(' ')]
+          .filter(Boolean)
+          .join(', ');
+        return (
+          <div className="min-w-0">
+            <div className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">
+              {val || '—'}
+            </div>
+            {cityStateZip && (
+              <div className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] truncate">
+                {cityStateZip}
+              </div>
+            )}
+          </div>
+        );
+      },
     },
     {
-      key: 'tonnage',
-      label: 'System Spec',
-      width: '14%',
-      render: (val, row) => (
-        <div className="text-xs truncate">
-          <span className="font-semibold text-slate-900 dark:text-white">{val}</span> • {row.configuration.split(' ')[0]}
-        </div>
-      )
-    },
-    {
-      key: 'installStatus',
+      key: 'userStatus',
       label: 'Status',
       sortable: true,
-      width: '12%',
+      width: '11%',
       isStatus: true,
-    }
+    },
+    {
+      key: 'joinedDate',
+      label: 'Joined',
+      sortable: true,
+      isMono: true,
+      width: '11%',
+      hideBelowXl: true,
+    },
   ];
 
   const handleOpenCustEdit = (cust) => {
     setSelectedCust(cust);
+    setCustFormErrors({});
     setCustEditForm({
+      avatar: cust.avatar || '',
       name: cust.name,
       email: cust.email,
       phone: cust.phone,
+      status: cust.userStatus === 'Inactive' ? 'Inactive' : 'Active',
       address: cust.address,
       city: cust.city,
       state: cust.state,
       zip: cust.zip,
-      tonnage: cust.tonnage,
-      configuration: cust.configuration,
-      assignedContractor: cust.assignedContractor,
-      installStatus: cust.installStatus,
     });
     setIsEditingCust(true);
   };
@@ -257,9 +287,11 @@ export const CustomersPage = () => {
         const { error: userErr } = await supabase
           .from('users')
           .update({
+            avatar_url: custEditForm.avatar || null,
             full_name: custEditForm.name.trim(),
             email: custEditForm.email.trim(),
             phone: custEditForm.phone || null,
+            status: custEditForm.status === 'Inactive' ? 'Inactive' : 'Active',
           })
           .eq('id', selectedCust.userId);
         if (userErr) throw userErr;
@@ -272,10 +304,6 @@ export const CustomersPage = () => {
           city: custEditForm.city || null,
           state: custEditForm.state || null,
           zip: custEditForm.zip || null,
-          tonnage: custEditForm.tonnage,
-          configuration: custEditForm.configuration,
-          assigned_contractor_name: custEditForm.assignedContractor || null,
-          install_status: custEditForm.installStatus,
         })
         .eq('id', selectedCust.id);
 
@@ -290,15 +318,18 @@ export const CustomersPage = () => {
     }
   };
 
-  const handleDeleteCustomer = (id, name) => {
-    setDeleteTarget({ id, name: name || 'this customer' });
+  const handleDeleteCustomer = (id, name, userId) => {
+    setDeleteTarget({ id, userId: userId || null, name: name || 'this customer' });
   };
 
   const confirmDeleteCustomer = async () => {
     if (!deleteTarget || !supabase) return;
     setIsDeletingCust(true);
     try {
-      const { error } = await supabase.from('customers').delete().eq('id', deleteTarget.id);
+      // Delete from public.users when linked so cascade deletes public.customers too (two-way sync)
+      const { error } = deleteTarget.userId
+        ? await supabase.from('users').delete().eq('id', deleteTarget.userId)
+        : await supabase.from('customers').delete().eq('id', deleteTarget.id);
       if (error) throw error;
 
       setCustomers((prev) => prev.filter((c) => c.id !== deleteTarget.id));
@@ -317,28 +348,55 @@ export const CustomersPage = () => {
   };
 
   const handleToggleDeactivate = async (cust) => {
-    if (!supabase) return;
-    const newStatus = cust.installStatus === 'Deactivated' ? 'In Production' : 'Deactivated';
+    if (!supabase || !cust?.userId) return;
+    const newStatus = cust.userStatus === 'Inactive' ? 'Active' : 'Inactive';
     try {
       const { error } = await supabase
-        .from('customers')
-        .update({ install_status: newStatus })
-        .eq('id', cust.id);
+        .from('users')
+        .update({ status: newStatus })
+        .eq('id', cust.userId);
       if (error) throw error;
 
       await fetchCustomers();
       if (selectedCust?.id === cust.id) {
-        setSelectedCust((prev) => ({ ...prev, installStatus: newStatus }));
+        setSelectedCust((prev) => ({ ...prev, userStatus: newStatus }));
       }
-      addToast(`Jobsite profile marked as ${newStatus}`, 'info');
+      addToast(`Customer account marked as ${newStatus}`, 'info');
     } catch (err) {
       addToast(err?.message || 'Failed to update status', 'error');
     }
   };
 
+  const validateAddCustomer = () => {
+    const errors = {};
+    if (!newCustForm.name.trim()) {
+      errors.name = 'Full name is required.';
+    }
+    if (!newCustForm.email.trim()) {
+      errors.email = 'Email is required.';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newCustForm.email.trim())) {
+      errors.email = 'Enter a valid email address.';
+    }
+    if (newCustForm.phone.trim() && !/^[+\d\s().-]{7,20}$/.test(newCustForm.phone.trim())) {
+      errors.phone = 'Enter a valid phone number.';
+    }
+    if (!newCustForm.password) {
+      errors.password = 'Password is required.';
+    } else if (newCustForm.password.length < 6) {
+      errors.password = 'Password must be at least 6 characters.';
+    }
+    if (!newCustForm.confirmPassword) {
+      errors.confirmPassword = 'Please confirm your password.';
+    } else if (newCustForm.password !== newCustForm.confirmPassword) {
+      errors.confirmPassword = 'Passwords do not match.';
+    }
+    setCustFormErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
   const handleCreateCustomerSubmit = async (e) => {
     e.preventDefault();
-    if (!newCustForm.name.trim() || !newCustForm.email.trim()) return;
+    if (!validateAddCustomer()) return;
     if (!isSupabaseConfigured || !supabase) {
       addToast('Supabase is not configured', 'error');
       return;
@@ -351,12 +409,14 @@ export const CustomersPage = () => {
         import.meta.env.VITE_SUPABASE_ANON_KEY,
         { auth: { persistSession: false, autoRefreshToken: false } }
       );
-      const tempPassword = `NoTech#${Math.random().toString(36).slice(-8)}A1!`;
       const { data: signUpData, error: signUpError } = await tempClient.auth.signUp({
         email: newCustForm.email.trim(),
-        password: tempPassword,
+        password: newCustForm.password,
         options: {
-          data: { full_name: newCustForm.name.trim() },
+          data: {
+            full_name: newCustForm.name.trim(),
+            avatar_url: newCustForm.avatar || null,
+          },
         },
       });
       if (signUpError) throw signUpError;
@@ -369,6 +429,7 @@ export const CustomersPage = () => {
         .update({
           full_name: newCustForm.name.trim(),
           phone: newCustForm.phone || null,
+          avatar_url: newCustForm.avatar || null,
           role: 'Customer',
           status: 'Active',
         })
@@ -385,11 +446,6 @@ export const CustomersPage = () => {
             city: newCustForm.city || null,
             state: newCustForm.state || null,
             zip: newCustForm.zip || null,
-            tonnage: newCustForm.tonnage,
-            configuration: newCustForm.configuration,
-            panel_color: newCustForm.panelColor || '#373A3C',
-            panel_color_name: newCustForm.panelColorName || 'Dark Gray (Default)',
-            assigned_contractor_name: newCustForm.assignedContractor || null,
             install_status: 'Pending',
           },
           { onConflict: 'user_id' }
@@ -398,19 +454,20 @@ export const CustomersPage = () => {
 
       await fetchCustomers();
       setIsAddCustModalOpen(false);
+      setCustFormErrors({});
+      setShowNewCustPassword(false);
+      setShowConfirmCustPassword(false);
       setNewCustForm({
+        avatar: '',
         name: '',
         email: '',
         phone: '',
+        password: '',
+        confirmPassword: '',
         address: '',
-        city: 'Sacramento',
-        state: 'CA',
-        zip: '95814',
-        tonnage: '3.0 Ton',
-        configuration: 'Upflow Configuration',
-        panelColor: '#373A3C',
-        panelColorName: 'Dark Gray (Default)',
-        assignedContractor: 'Marcus Vance, Vance Mechanical Services',
+        city: '',
+        state: '',
+        zip: '',
       });
       addToast(`Customer "${newCustForm.name.trim()}" created successfully`, 'success');
     } catch (err) {
@@ -460,17 +517,242 @@ export const CustomersPage = () => {
     return (name.slice(0, 2) || 'CU').toUpperCase();
   };
 
+  // Unified Add / Edit Customer Slide-Over Sheet
+  const isCustEditMode = isEditingCust && !!custEditForm;
+  const isCustSheetOpen = isAddCustModalOpen || isCustEditMode;
+  const activeCustForm = isCustEditMode ? custEditForm : newCustForm;
+  const updateCustForm = (patch) => {
+    if (isCustEditMode) {
+      setCustEditForm((prev) => ({ ...prev, ...patch }));
+    } else {
+      setNewCustForm((prev) => ({ ...prev, ...patch }));
+      const keys = Object.keys(patch);
+      setCustFormErrors((prev) => {
+        if (!keys.some((k) => prev[k])) return prev;
+        const next = { ...prev };
+        keys.forEach((k) => delete next[k]);
+        return next;
+      });
+    }
+  };
+  const closeCustSheet = () => {
+    setIsAddCustModalOpen(false);
+    setIsEditingCust(false);
+    setCustFormErrors({});
+  };
+
+  const customerFormSheet = (
+    <SlideOverPanel
+      isOpen={isCustSheetOpen}
+      onClose={closeCustSheet}
+      title={isCustEditMode ? 'Edit Customer' : 'Add Customer'}
+      subtitle={
+        isCustEditMode
+          ? 'Update customer account and jobsite address.'
+          : 'Create a customer account with jobsite address.'
+      }
+      icon={isCustEditMode ? Edit2 : Plus}
+      footer={
+        <div className="flex items-center justify-end gap-2.5 w-full">
+          <button
+            type="button"
+            onClick={closeCustSheet}
+            className="px-4 py-2 rounded-xl water-pill text-slate-600 dark:text-slate-300 font-semibold text-xs"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            form="unified-customer-form"
+            className="px-5 py-2 rounded-xl clean-pill-active font-semibold shadow-sm text-xs"
+          >
+            {isCustEditMode ? 'Save Changes' : 'Create Customer'}
+          </button>
+        </div>
+      }
+    >
+      <form
+        id="unified-customer-form"
+        noValidate={!isCustEditMode}
+        onSubmit={isCustEditMode ? handleSaveCustEdit : handleCreateCustomerSubmit}
+        className="space-y-4 text-xs"
+      >
+        <AvatarUploadField
+          value={activeCustForm?.avatar || ''}
+          name={activeCustForm?.name || ''}
+          onChange={(avatar) => updateCustForm({ avatar })}
+          onError={(msg) => addToast(msg, 'error')}
+        />
+
+        <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-4">
+          <p className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Customer Details
+          </p>
+
+          <InputField
+            label="Full Name"
+            type="text"
+            required
+            placeholder="e.g. Jessica Palmer"
+            value={activeCustForm?.name || ''}
+            error={!isCustEditMode ? custFormErrors.name : undefined}
+            onChange={(e) => updateCustForm({ name: e.target.value })}
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <InputField
+              label="Email"
+              type="email"
+              required
+              placeholder="j.palmer@example.com"
+              value={activeCustForm?.email || ''}
+              error={!isCustEditMode ? custFormErrors.email : undefined}
+              onChange={(e) => updateCustForm({ email: e.target.value })}
+            />
+
+            <InputField
+              label="Phone Number"
+              type="text"
+              placeholder="(555) 789-0123"
+              value={activeCustForm?.phone || ''}
+              error={!isCustEditMode ? custFormErrors.phone : undefined}
+              onChange={(e) => updateCustForm({ phone: e.target.value })}
+              className="font-mono"
+            />
+          </div>
+
+          {isCustEditMode && (
+            <div>
+              <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Status *
+              </label>
+              <CustomSelect
+                value={custEditForm.status}
+                onChange={(e) => setCustEditForm((prev) => ({ ...prev, status: e.target.value }))}
+                className="w-full font-mono"
+                size="lg"
+              >
+                <option value="Active">Active</option>
+                <option value="Inactive">Inactive</option>
+              </CustomSelect>
+            </div>
+          )}
+        </div>
+
+        <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-4">
+          <p className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Jobsite Address
+          </p>
+
+          <InputField
+            label="Address"
+            type="text"
+            placeholder="1204 Oak Ridge Dr"
+            value={activeCustForm?.address || ''}
+            onChange={(e) => updateCustForm({ address: e.target.value })}
+          />
+
+          <div className="grid grid-cols-3 gap-3">
+            <InputField
+              label="City"
+              type="text"
+              placeholder="Sacramento"
+              value={activeCustForm?.city || ''}
+              onChange={(e) => updateCustForm({ city: e.target.value })}
+            />
+            <InputField
+              label="State"
+              type="text"
+              placeholder="CA"
+              value={activeCustForm?.state || ''}
+              onChange={(e) => updateCustForm({ state: e.target.value })}
+            />
+            <InputField
+              label="ZIP"
+              type="text"
+              placeholder="95814"
+              value={activeCustForm?.zip || ''}
+              onChange={(e) => updateCustForm({ zip: e.target.value })}
+              className="font-mono"
+            />
+          </div>
+        </div>
+
+        {!isCustEditMode && (
+          <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-4">
+            <p className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Account Security
+            </p>
+
+            <InputField
+              label="Password"
+              type={showNewCustPassword ? 'text' : 'password'}
+              required
+              minLength={6}
+              placeholder="Minimum 6 characters"
+              value={newCustForm.password}
+              error={custFormErrors.password}
+              onChange={(e) => updateCustForm({ password: e.target.value })}
+              className="font-mono"
+              rightElement={
+                <button
+                  type="button"
+                  onClick={() => setShowNewCustPassword((prev) => !prev)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  title={showNewCustPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showNewCustPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              }
+            />
+
+            <InputField
+              label="Confirm Password"
+              type={showConfirmCustPassword ? 'text' : 'password'}
+              required
+              minLength={6}
+              placeholder="Re-enter password"
+              value={newCustForm.confirmPassword}
+              error={custFormErrors.confirmPassword}
+              onChange={(e) => updateCustForm({ confirmPassword: e.target.value })}
+              className="font-mono"
+              rightElement={
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmCustPassword((prev) => !prev)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  title={showConfirmCustPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showConfirmCustPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              }
+            />
+          </div>
+        )}
+      </form>
+    </SlideOverPanel>
+  );
+
   // ==========================================
   // VIEW MODE: BEAUTY OASIS STYLE PROFILE VIEW
   // ==========================================
   if (viewMode === 'profile' && selectedCust) {
     const initials = getInitials(selectedCust.name);
+    const fullAddress = [
+      selectedCust.address,
+      selectedCust.city,
+      [selectedCust.state, selectedCust.zip].filter(Boolean).join(' '),
+    ]
+      .filter(Boolean)
+      .join(', ');
 
     return (
       <div className="space-y-6 animate-fade-in w-full">
-        {/* Top Breadcrumb & Action Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-3">
+        {/* Page Header with Back Arrow */}
+        <PageHeader
+          title="Customer Details"
+          subtitle="Customer account profile, jobsite address, and activity."
+          leading={
             <button
               onClick={() => {
                 setViewMode('list');
@@ -478,139 +760,139 @@ export const CustomersPage = () => {
                 setProfileTab('overview');
                 setSearchParams({});
               }}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1A1D21] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#252A30] transition-colors shadow-2xs"
+              className="w-11 h-11 rounded-xl border border-[#A4A77E]/40 dark:border-[#A4A77E]/30 bg-[#F7F8F3] dark:bg-[#1E2228] text-[#73784F] dark:text-[#A4A77E] hover:bg-[#ECEFE3] dark:hover:bg-[#262B33] flex items-center justify-center transition-colors shadow-2xs"
+              title="Back to Customers"
             >
-              <ArrowLeft className="w-4 h-4 text-slate-500" />
-              <span>Back to Customers</span>
+              <ArrowLeft className="w-5 h-5" />
             </button>
-            <div className="text-xs font-mono text-[#6D6E71] dark:text-[#8D8E92] hidden md:flex items-center gap-1.5">
-              <span>Dashboard</span>
-              <span>/</span>
-              <span>Customers</span>
-              <span>/</span>
-              <span className="text-slate-900 dark:text-white font-bold">{selectedCust.name}</span>
+          }
+          actions={
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => handleToggleDeactivate(selectedCust)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1A1D21] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-red-50 dark:hover:bg-red-950/30 hover:text-red-600 transition-colors"
+              >
+                <UserX className="w-3.5 h-3.5 text-slate-400" />
+                <span>{selectedCust.userStatus === 'Inactive' ? 'Reactivate' : 'Deactivate'}</span>
+              </button>
+
+              <button
+                onClick={() => handleOpenCustEdit(selectedCust)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold clean-pill-active shadow-sm"
+              >
+                <Edit2 className="w-3.5 h-3.5" />
+                <span>Edit Profile</span>
+              </button>
             </div>
-          </div>
+          }
+        />
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={async () => {
-                await fetchCustomers();
-                addToast('Customer profile synchronized', 'info');
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1A1D21] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#252A30] transition-colors"
-              title="Sync Customer Data"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Sync</span>
-            </button>
-
-            <button
-              onClick={() => handleToggleDeactivate(selectedCust)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1A1D21] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-red-50 dark:hover:bg-red-950/30 hover:text-red-600 transition-colors"
-            >
-              <UserX className="w-3.5 h-3.5 text-slate-400" />
-              <span>{selectedCust.installStatus === 'Deactivated' ? 'Reactivate' : 'Deactivate Jobsite'}</span>
-            </button>
-
-            <button
-              onClick={() => handleOpenCustEdit(selectedCust)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold clean-pill-active shadow-sm"
-            >
-              <Edit2 className="w-3.5 h-3.5" />
-              <span>Edit Profile</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Hero Header Card (Matching BeautyOasisRx layout) */}
-        <div className="water-card rounded-2xl p-6 sm:p-7 border border-white/80 dark:border-white/10 shadow-water relative overflow-hidden">
+        {/* Hero Header Card */}
+        <div className="water-card rounded-2xl p-6 sm:p-7 border border-slate-200/80 dark:border-white/10 shadow-water relative overflow-hidden">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#A4A77E] via-[#73784F] to-transparent opacity-80" />
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
             {/* Left: Avatar + Details */}
-            <div className="flex items-start sm:items-center gap-4 sm:gap-5">
-              <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-2xl bg-gradient-to-br from-[#2E6B47] to-[#1E251E] text-white flex items-center justify-center font-bold text-2xl tracking-wider shadow-md flex-shrink-0 border-2 border-white/20">
-                {initials}
-              </div>
+            <div className="flex items-start sm:items-center gap-4 sm:gap-5 min-w-0">
+              {selectedCust.avatar ? (
+                <img
+                  src={selectedCust.avatar}
+                  alt={selectedCust.name}
+                  className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover ring-2 ring-[#A4A77E]/60 shadow-md flex-shrink-0"
+                />
+              ) : (
+                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-[#2E6B47] to-[#1E251E] text-white flex items-center justify-center font-bold text-2xl tracking-wider shadow-md flex-shrink-0 ring-2 ring-[#A4A77E]/40">
+                  {initials}
+                </div>
+              )}
 
-              <div className="space-y-1.5 min-w-0">
+              <div className="space-y-2 min-w-0">
                 <div className="flex items-center gap-2.5 flex-wrap">
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
                     {selectedCust.name}
                   </h2>
-                  <StatusPill status={selectedCust.installStatus} size="sm" />
-                  <span className="font-mono text-[10.5px] font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border border-blue-200 dark:border-blue-900/40">
-                    Role: Residential Jobsite
+                  <StatusPill status={selectedCust.userStatus} size="sm" />
+                  <span className="font-mono text-[10.5px] font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border border-blue-200/80 dark:border-blue-900/40">
+                    Role: Customer
                   </span>
                 </div>
 
                 <div className="flex items-center gap-2 text-xs font-mono text-[#6D6E71] dark:text-[#8D8E92] flex-wrap">
-                  <span>ID: {selectedCust.id}</span>
-                  <button
-                    onClick={() => copyToClipboard(selectedCust.id)}
-                    className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
-                    title="Copy Customer ID"
-                  >
-                    {copiedId ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                  </button>
-                  <span>•</span>
-                  <span>Batch: <strong className="text-slate-800 dark:text-slate-200">{selectedCust.batchNumber}</strong></span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100/80 dark:bg-[#22262C] border border-slate-200/70 dark:border-[#383E47] text-[11px]">
+                    <span>ID: {selectedCust.id}</span>
+                    <button
+                      onClick={() => copyToClipboard(selectedCust.id)}
+                      className="p-0.5 rounded hover:bg-slate-200/70 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+                      title="Copy Customer ID"
+                    >
+                      {copiedId ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    </button>
+                  </span>
+                  <span className="text-slate-300 dark:text-slate-600">•</span>
+                  <span>
+                    Joined: <strong className="text-slate-800 dark:text-slate-200">{selectedCust.joinedDate}</strong>
+                  </span>
                 </div>
 
                 <div className="flex items-center gap-4 text-xs text-slate-600 dark:text-slate-300 flex-wrap pt-0.5">
-                  <span className="flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1.5">
                     <Mail className="w-3.5 h-3.5 text-[#A4A77E]" />
-                    <span>{selectedCust.email}</span>
+                    <span>{selectedCust.email || '—'}</span>
                   </span>
-                  <span>•</span>
-                  <span className="flex items-center gap-1.5">
+                  <span className="text-slate-300 dark:text-slate-600">•</span>
+                  <span className="inline-flex items-center gap-1.5">
                     <Phone className="w-3.5 h-3.5 text-[#A4A77E]" />
-                    <span>{selectedCust.phone}</span>
+                    <span className="font-mono">{selectedCust.phone || '—'}</span>
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Right: 3 Metric Counters (Matching BeautyOasisRx layout) */}
-            <div className="grid grid-cols-3 gap-3 sm:gap-4 lg:w-auto w-full pt-4 lg:pt-0 border-t lg:border-t-0 border-slate-100 dark:border-[#2B3037]">
-              <div className="p-3.5 rounded-xl border border-slate-200/90 dark:border-[#383E47] bg-white/60 dark:bg-[#1E2227]/60 text-center min-w-[100px]">
-                <span className="text-[10px] font-mono uppercase font-bold text-slate-500 block">
-                  TOTAL DEPOSIT
+            {/* Right: 3 Real Metric Counters */}
+            <div className="grid grid-cols-3 gap-3 sm:gap-3.5 lg:w-auto w-full pt-4 lg:pt-0 border-t lg:border-t-0 border-slate-200/70 dark:border-[#2B3037]">
+              <div className="px-4 py-3.5 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-white/80 dark:bg-[#1E2227]/80 text-center min-w-[110px] shadow-2xs">
+                <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-slate-500 block">
+                  STATUS
                 </span>
-                <span className="text-base sm:text-lg font-extrabold text-emerald-600 dark:text-emerald-400 font-mono mt-0.5 block">
-                  $200.00
-                </span>
-              </div>
-
-              <div className="p-3.5 rounded-xl border border-slate-200/90 dark:border-[#383E47] bg-white/60 dark:bg-[#1E2227]/60 text-center min-w-[100px]">
-                <span className="text-[10px] font-mono uppercase font-bold text-slate-500 block">
-                  BATCH ID
-                </span>
-                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white font-mono mt-1 block truncate">
-                  {selectedCust.batchNumber.split('-').pop()}
+                <span
+                  className={`text-sm sm:text-base font-extrabold font-mono mt-1 block ${
+                    selectedCust.userStatus === 'Active'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {selectedCust.userStatus}
                 </span>
               </div>
 
-              <div className="p-3.5 rounded-xl border border-slate-200/90 dark:border-[#383E47] bg-white/60 dark:bg-[#1E2227]/60 text-center min-w-[100px]">
-                <span className="text-[10px] font-mono uppercase font-bold text-slate-500 block">
-                  SYSTEM SPEC
+              <div className="px-4 py-3.5 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-white/80 dark:bg-[#1E2227]/80 text-center min-w-[110px] shadow-2xs">
+                <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-slate-500 block">
+                  CLIENT SINCE
                 </span>
-                <span className="text-xs sm:text-sm font-bold text-[#4E5637] dark:text-[#C5CAB0] font-mono mt-1 block truncate">
-                  {selectedCust.tonnage.split(' ')[0]} Ton
+                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white font-mono mt-1.5 block truncate">
+                  {selectedCust.joinedDate}
+                </span>
+              </div>
+
+              <div className="px-4 py-3.5 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-white/80 dark:bg-[#1E2227]/80 text-center min-w-[110px] shadow-2xs">
+                <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-slate-500 block">
+                  STAFF NOTES
+                </span>
+                <span className="text-sm sm:text-base font-bold text-[#4E5637] dark:text-[#C5CAB0] font-mono mt-1 block">
+                  {selectedCust.notes?.length || 0}
                 </span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Sub-Tabs Navigation Bar (Matching BeautyOasisRx) */}
-        {/* Premium Segmented Sub-Tabs Navigation Bar */}
+        {/* Segmented Sub-Tabs Navigation Bar */}
         <div className="p-1.5 bg-slate-200/70 dark:bg-[#181B1F] border border-slate-300/60 dark:border-white/10 rounded-2xl inline-flex items-center gap-1.5 overflow-x-auto scrollbar-none max-w-full shadow-inner backdrop-blur-md">
           {[
             { id: 'overview', title: 'Overview', icon: Eye },
             { id: 'specs', title: 'HVAC System & Telemetry', icon: Layers },
-            { id: 'batch', title: 'Production Batch Flow', badge: '1 Batch', icon: Box },
-            { id: 'dispatch', title: 'Installation & Dispatch', badge: '1 Job', icon: Truck },
-            { id: 'billing', title: 'Billing & Deposits', badge: '$200 Paid', icon: DollarSign },
+            { id: 'batch', title: 'Production Batch Flow', icon: Box },
+            { id: 'dispatch', title: 'Installation & Dispatch', icon: Truck },
+            { id: 'billing', title: 'Billing & Deposits', icon: DollarSign },
             { id: 'notes', title: 'Staff Activity Log', badge: `${selectedCust.notes?.length || 0}`, icon: FileText },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -649,186 +931,176 @@ export const CustomersPage = () => {
           })}
         </div>
 
-        {/* TAB 1: OVERVIEW (Matching BeautyOasisRx layout) */}
+        {/* TAB 1: OVERVIEW */}
         {profileTab === 'overview' && (
           <div className="space-y-6">
-            {/* Top 3 KPI Cards */}
+            {/* Top 3 KPI Cards (Real Data) */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="water-card p-5 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-1">
+              <div className="water-card p-5 rounded-2xl border border-slate-200/80 dark:border-white/10 hover:border-[#A4A77E]/60 transition-colors shadow-water space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono text-[#6D6E71] dark:text-[#8D8E92]">Lifetime Deposit Spend</span>
-                  <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center">
-                    <DollarSign className="w-4 h-4" />
+                  <span className="text-[11px] font-mono uppercase tracking-wider font-bold text-[#6D6E71] dark:text-[#8D8E92]">Account Status</span>
+                  <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center">
+                    <ShieldCheck className="w-4 h-4" />
                   </div>
                 </div>
                 <div className="text-2xl font-extrabold text-slate-900 dark:text-white font-mono">
-                  $200.00
+                  {selectedCust.userStatus}
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Settled via Stripe · NorCal Assembly Line Quota
+                  {selectedCust.lastLogin ? `Last sign-in: ${selectedCust.lastLogin}` : 'No sign-in recorded yet'}
                 </p>
               </div>
 
-              <div className="water-card p-5 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-1">
+              <div className="water-card p-5 rounded-2xl border border-slate-200/80 dark:border-white/10 hover:border-[#A4A77E]/60 transition-colors shadow-water space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono text-[#6D6E71] dark:text-[#8D8E92]">HVAC System Spec</span>
-                  <div className="w-8 h-8 rounded-xl bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0] flex items-center justify-center">
-                    <Wrench className="w-4 h-4" />
+                  <span className="text-[11px] font-mono uppercase tracking-wider font-bold text-[#6D6E71] dark:text-[#8D8E92]">Jobsite Location</span>
+                  <div className="w-9 h-9 rounded-xl bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0] flex items-center justify-center">
+                    <MapPin className="w-4 h-4" />
                   </div>
                 </div>
-                <div className="text-2xl font-extrabold text-slate-900 dark:text-white">
-                  {selectedCust.tonnage}
+                <div className="text-xl font-extrabold text-slate-900 dark:text-white truncate">
+                  {[selectedCust.city, selectedCust.state].filter(Boolean).join(', ') || '—'}
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {selectedCust.configuration} • {selectedCust.panelColorName}
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  {selectedCust.address || 'No street address on file'}
                 </p>
               </div>
 
-              <div className="water-card p-5 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-1">
+              <div className="water-card p-5 rounded-2xl border border-slate-200/80 dark:border-white/10 hover:border-[#A4A77E]/60 transition-colors shadow-water space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono text-[#6D6E71] dark:text-[#8D8E92]">Production Batch</span>
-                  <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center">
-                    <Box className="w-4 h-4" />
+                  <span className="text-[11px] font-mono uppercase tracking-wider font-bold text-[#6D6E71] dark:text-[#8D8E92]">Customer Since</span>
+                  <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center">
+                    <Calendar className="w-4 h-4" />
                   </div>
                 </div>
                 <div className="text-xl font-extrabold text-slate-900 dark:text-white font-mono truncate">
-                  {selectedCust.batchNumber}
+                  {selectedCust.joinedDate}
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                  Contractor: {selectedCust.assignedContractor?.split(',')[0]}
+                  {selectedCust.customerCode ? `Code: ${selectedCust.customerCode}` : 'Synced with Supabase Auth'}
                 </p>
               </div>
             </div>
 
-            {/* 2 Large Side-by-Side Cards (Matching BeautyOasisRx layout) */}
+            {/* 2 Side-by-Side Real Data Cards */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Left Card: Confidential Jobsite Details */}
-              <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-4">
-                <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-[#2B3037]">
-                  <ShieldCheck className="w-4 h-4 text-[#A4A77E]" />
-                  <h3 className="text-sm font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
-                    Jobsite & Customer Profile Details
-                  </h3>
+              {/* Left Card: Customer & Account Details */}
+              <div className="water-card p-6 rounded-2xl border border-slate-200/80 dark:border-white/10 shadow-water space-y-4">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0] flex items-center justify-center">
+                      <ShieldCheck className="w-4 h-4" />
+                    </div>
+                    <h3 className="text-xs sm:text-sm font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
+                      Account & Contact Details
+                    </h3>
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                  <div>
-                    <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[11px] mb-0.5">Email Address</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
+                    <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">Full Name</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">
+                      {selectedCust.name}
+                    </span>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
+                    <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">Account Status</span>
+                    <StatusPill status={selectedCust.userStatus} size="xs" />
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
+                    <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">Email Address</span>
                     <span className="font-semibold text-slate-900 dark:text-white break-all">
-                      {selectedCust.email}
+                      {selectedCust.email || '—'}
                     </span>
                   </div>
 
-                  <div>
-                    <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[11px] mb-0.5">Phone Number</span>
+                  <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
+                    <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">Phone Number</span>
                     <span className="font-semibold text-slate-900 dark:text-white font-mono">
-                      {selectedCust.phone}
+                      {selectedCust.phone || '—'}
                     </span>
                   </div>
 
-                  <div>
-                    <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[11px] mb-0.5">Client Since</span>
+                  <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
+                    <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">Client Since</span>
                     <span className="font-semibold text-slate-900 dark:text-white font-mono">
                       {selectedCust.joinedDate}
                     </span>
                   </div>
 
-                  <div>
-                    <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[11px] mb-0.5">Assigned Role</span>
-                    <span className="font-semibold text-slate-900 dark:text-white">
-                      Residential Jobsite Client
-                    </span>
-                  </div>
-                </div>
-
-                <div className="pt-3 border-t border-slate-100 dark:border-[#2B3037] text-xs">
-                  <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[11px] mb-0.5">Jobsite Street Address</span>
-                  <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                    <span>{selectedCust.address}, {selectedCust.city}, {selectedCust.state} {selectedCust.zip}</span>
-                  </div>
-                </div>
-
-                <div className="pt-3 border-t border-slate-100 dark:border-[#2B3037] grid grid-cols-2 gap-4 text-xs">
-                  <div>
-                    <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[11px] mb-0.5">Architectural Color Choice</span>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <span
-                        className="w-4 h-4 rounded-md border border-black/10 shadow-xs"
-                        style={{ backgroundColor: selectedCust.panelColor }}
-                      />
-                      <span className="font-semibold text-slate-900 dark:text-white">
-                        {selectedCust.panelColorName}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div>
-                    <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[11px] mb-0.5">Assigned HVAC Contractor</span>
-                    <span className="font-semibold text-slate-900 dark:text-white block truncate">
-                      {selectedCust.assignedContractor}
+                  <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
+                    <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">Last Login</span>
+                    <span className="font-semibold text-slate-900 dark:text-white font-mono">
+                      {selectedCust.lastLogin || 'Never'}
                     </span>
                   </div>
                 </div>
               </div>
 
-              {/* Right Card: Next Scheduled Procedure */}
-              <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-4 flex flex-col justify-between">
+              {/* Right Card: Jobsite Address */}
+              <div className="water-card p-6 rounded-2xl border border-slate-200/80 dark:border-white/10 shadow-water space-y-4 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
                     <div className="flex items-center gap-2">
-                      <Calendar className="w-4 h-4 text-emerald-600" />
-                      <h3 className="text-sm font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
-                        Next Scheduled Installation Procedure
+                      <div className="w-7 h-7 rounded-lg bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0] flex items-center justify-center">
+                        <MapPin className="w-4 h-4" />
+                      </div>
+                      <h3 className="text-xs sm:text-sm font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
+                        Jobsite Address
                       </h3>
                     </div>
                     <button
-                      onClick={() => setProfileTab('dispatch')}
-                      className="text-xs font-mono text-[#73784F] dark:text-[#A4A77E] hover:underline"
+                      onClick={() => handleOpenCustEdit(selectedCust)}
+                      className="text-xs font-mono font-semibold text-[#73784F] dark:text-[#A4A77E] hover:underline"
                     >
-                      View all (1)
+                      Edit
                     </button>
                   </div>
 
-                  <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#1E2227]/70 border border-slate-100 dark:border-[#2B3037] mt-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-xs text-slate-900 dark:text-white">
-                        On-Site Modular Installation & Telemetry Handover
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs mt-4">
+                    <div className="sm:col-span-2 p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
+                      <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">Street Address</span>
+                      <span className="font-semibold text-slate-900 dark:text-white">
+                        {selectedCust.address || '—'}
                       </span>
-                      <StatusPill status={selectedCust.installStatus} size="xs" />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3 text-xs">
-                      <div>
-                        <span className="text-slate-400 block text-[11px]">Target Window:</span>
-                        <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                          October 16, 2026 (10 AM – 1 PM)
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-slate-400 block text-[11px]">Assigned Tech:</span>
-                        <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block">
-                          {selectedCust.assignedContractor}
-                        </span>
-                      </div>
+                    <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
+                      <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">City</span>
+                      <span className="font-semibold text-slate-900 dark:text-white">
+                        {selectedCust.city || '—'}
+                      </span>
                     </div>
 
-                    <div className="pt-2 border-t border-slate-200/60 dark:border-[#383E47] flex items-center justify-between text-[11px]">
-                      <span className="text-slate-500">Chassis RFID Linkage:</span>
-                      <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                        RFID-NT-8841-A2 (Locked)
-                      </span>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
+                        <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">State</span>
+                        <span className="font-semibold text-slate-900 dark:text-white">
+                          {selectedCust.state || '—'}
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
+                        <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">ZIP</span>
+                        <span className="font-semibold text-slate-900 dark:text-white font-mono">
+                          {selectedCust.zip || '—'}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-slate-100 dark:border-[#2B3037] flex items-center justify-between">
-                  <span className="text-xs font-mono text-[#6D6E71]">Local Mechanical Certified ✓</span>
+                <div className="pt-4 border-t border-slate-100 dark:border-[#2B3037] flex items-center justify-between gap-3">
+                  <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    {fullAddress || 'No jobsite address saved yet'}
+                  </span>
                   <button
                     onClick={() => handleOpenCustEdit(selectedCust)}
-                    className="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-[#383E47] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100"
+                    className="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-[#383E47] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#252A30] flex-shrink-0 transition-colors"
                   >
-                    Adjust Window
+                    Update Address
                   </button>
                 </div>
               </div>
@@ -838,170 +1110,60 @@ export const CustomersPage = () => {
 
         {/* TAB 2: HVAC SYSTEM & TELEMETRY */}
         {profileTab === 'specs' && (
-          <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-6">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
-              <div>
-                <h3 className="text-sm font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
-                  HVAC Hardware Architecture & Telemetry Targets
-                </h3>
-                <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
-                  Standardized 2x6 framing specs, airflow orientation, and powder-coat exterior panels.
-                </p>
-              </div>
-              <ApprovedByLocalMechanicalSeal size="sm" />
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-              <div className="p-4 rounded-xl water-card space-y-1">
-                <span className="font-mono text-slate-500 uppercase text-[10.5px]">Tonnage Rating</span>
-                <div className="font-bold text-base text-slate-900 dark:text-white">{selectedCust.tonnage}</div>
-                <p className="text-[11px] text-slate-500">Optimized for 1,500 – 1,900 sq ft residential footprints</p>
-              </div>
-
-              <div className="p-4 rounded-xl water-card space-y-1">
-                <span className="font-mono text-slate-500 uppercase text-[10.5px]">Airflow Orientation</span>
-                <div className="font-bold text-base text-slate-900 dark:text-white">{selectedCust.configuration}</div>
-                <p className="text-[11px] text-slate-500">Standard vertical attic/closet plenum connection</p>
-              </div>
-
-              <div className="p-4 rounded-xl water-card space-y-1">
-                <span className="font-mono text-slate-500 uppercase text-[10.5px]">Architectural Panel</span>
-                <div className="font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
-                  <span
-                    className="w-4 h-4 rounded-md border border-black/10 shadow-xs"
-                    style={{ backgroundColor: selectedCust.panelColor }}
-                  />
-                  <span>{selectedCust.panelColorName}</span>
-                </div>
-                <p className="text-[11px] text-slate-500 font-mono">Hex: {selectedCust.panelColor}</p>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-[#383E47] space-y-2 text-xs">
-              <span className="font-mono uppercase font-bold text-slate-800 dark:text-slate-200 block">
-                Quality Control Verification Benchmarks
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                <div>
-                  <span className="text-slate-500 block text-[11px]">Expected Delta-T:</span>
-                  <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">18.0°F – 22.0°F</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block text-[11px]">Airflow Static Pressure:</span>
-                  <span className="font-mono font-bold text-slate-800 dark:text-slate-200">0.50 in. w.g.</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block text-[11px]">Electrical Interface:</span>
-                  <span className="font-mono font-bold text-slate-800 dark:text-slate-200">208/230V 1-Phase 30A</span>
-                </div>
-              </div>
+          <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
+            <div className="p-10 rounded-xl border border-dashed border-slate-200 dark:border-[#383E47] text-center space-y-2">
+              <Layers className="w-7 h-7 mx-auto text-slate-400" />
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                No HVAC System & Telemetry Data
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Unit specifications and telemetry records will appear here once linked.
+              </p>
             </div>
           </div>
         )}
 
         {/* TAB 3: PRODUCTION BATCH FLOW */}
         {profileTab === 'batch' && (
-          <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-6">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
-              <div>
-                <h3 className="text-sm font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
-                  Manufacturing & Assembly Queue Status
-                </h3>
-                <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
-                  Chassis line telemetry linked to Batch #{selectedCust.batchNumber}.
-                </p>
-              </div>
-              <span className="font-mono text-xs font-bold text-[#4E5637] dark:text-[#C5CAB0]">
-                {selectedCust.batchNumber}
-              </span>
-            </div>
-
-            {/* Funnel Progress Step */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#1E2227]/70 border border-slate-100 dark:border-[#2B3037] space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-slate-900 dark:text-white">Batch Funnel Stage: Assembly & Pre-Calibration (65%)</span>
-                <span className="font-mono text-emerald-600 font-bold">On Schedule</span>
-              </div>
-              <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-                <div className="h-full bg-[#A4A77E] rounded-full transition-all" style={{ width: '65%' }} />
-              </div>
-              <div className="grid grid-cols-4 text-[10px] font-mono text-slate-500 pt-1">
-                <span>1. Deposit Locked (20%)</span>
-                <span>2. Chassis Assembly (65%)</span>
-                <span>3. Quality Pre-Check (85%)</span>
-                <span>4. Verified Dispatch (100%)</span>
-              </div>
+          <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
+            <div className="p-10 rounded-xl border border-dashed border-slate-200 dark:border-[#383E47] text-center space-y-2">
+              <Box className="w-7 h-7 mx-auto text-slate-400" />
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                No Production Batch Assigned
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Production batch allocations for this customer will appear here once assigned.
+              </p>
             </div>
           </div>
         )}
 
         {/* TAB 4: INSTALLATION & DISPATCH */}
         {profileTab === 'dispatch' && (
-          <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-6">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
-              <div>
-                <h3 className="text-sm font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
-                  Contractor Network Dispatch & Jobsite Logistics
-                </h3>
-                <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
-                  Assigned technician credentials, appointment windows, and customer unselect history.
-                </p>
-              </div>
-              <StatusPill status={selectedCust.installStatus} size="sm" />
-            </div>
-
-            {/* Contractor Profile snippet */}
-            <div className="p-4 rounded-xl water-card flex items-center justify-between text-xs">
-              <div>
-                <span className="text-[10px] font-mono uppercase text-[#6D6E71] font-bold">Assigned Certified Contractor</span>
-                <div className="font-bold text-sm text-slate-900 dark:text-white mt-0.5">
-                  {selectedCust.assignedContractor}
-                </div>
-                <p className="text-[11px] text-slate-500">Local Mechanical Quality & Oversight Verified</p>
-              </div>
-              <button
-                onClick={() => addToast('Contractor reassignment requested', 'info')}
-                className="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-[#383E47] text-xs font-semibold hover:bg-slate-100"
-              >
-                Reassign Contractor
-              </button>
+          <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
+            <div className="p-10 rounded-xl border border-dashed border-slate-200 dark:border-[#383E47] text-center space-y-2">
+              <Truck className="w-7 h-7 mx-auto text-slate-400" />
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                No Installation & Dispatch Records
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Contractor assignments and installation windows will appear here once scheduled.
+              </p>
             </div>
           </div>
         )}
 
         {/* TAB 5: BILLING & DEPOSITS */}
         {profileTab === 'billing' && (
-          <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-6">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
-              <div>
-                <h3 className="text-sm font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
-                  Payment Ledger & $200 Production Reservation Deposit
-                </h3>
-                <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
-                  Stripe automated escrow, fee lock confirmation, and invoice audit receipts.
-                </p>
-              </div>
-              <span className="font-mono text-emerald-600 font-bold text-sm">$200.00 PAID</span>
-            </div>
-
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-[#383E47] space-y-3 text-xs">
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="font-bold text-slate-900 dark:text-white block">
-                    $200 Batch Reservation Deposit
-                  </span>
-                  <span className="font-mono text-slate-500 text-[11px]">
-                    Transaction: tx_stripe_{selectedCust.id}_prod
-                  </span>
-                </div>
-                <span className="px-2.5 py-0.5 rounded-full font-mono text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  Settled ✓
-                </span>
-              </div>
-              <div className="pt-2 border-t border-slate-100 dark:border-[#2B3037] flex items-center justify-between text-[11px] text-slate-500">
-                <span>Date: {selectedCust.joinedDate}</span>
-                <span>Payment Method: Visa ending in 4242</span>
-              </div>
+          <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
+            <div className="p-10 rounded-xl border border-dashed border-slate-200 dark:border-[#383E47] text-center space-y-2">
+              <DollarSign className="w-7 h-7 mx-auto text-slate-400" />
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                No Billing & Deposit Records
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Payment and reservation deposit transactions will appear here once recorded.
+              </p>
             </div>
           </div>
         )}
@@ -1038,162 +1200,33 @@ export const CustomersPage = () => {
             </form>
 
             {/* Notes List */}
-            <div className="space-y-2.5">
-              {(selectedCust.notes || []).map((n, i) => (
-                <div
-                  key={i}
-                  className="p-4 rounded-xl water-card text-xs space-y-1"
-                >
-                  <div className="flex items-center justify-between font-mono text-[10.5px] text-[#6D6E71]">
-                    <span className="font-bold text-slate-900 dark:text-white">{n.author}</span>
-                    <span>{n.date}</span>
+            {(selectedCust.notes || []).length === 0 ? (
+              <div className="p-8 rounded-xl border border-dashed border-slate-200 dark:border-[#383E47] text-center text-xs text-slate-500 dark:text-slate-400">
+                No notes recorded for this customer yet.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {(selectedCust.notes || []).map((n, i) => (
+                  <div
+                    key={i}
+                    className="p-4 rounded-xl water-card text-xs space-y-1"
+                  >
+                    <div className="flex items-center justify-between font-mono text-[10.5px] text-[#6D6E71]">
+                      <span className="font-bold text-slate-900 dark:text-white">{n.author}</span>
+                      <span>{n.date}</span>
+                    </div>
+                    <p className="text-slate-700 dark:text-slate-300">
+                      {n.text}
+                    </p>
                   </div>
-                  <p className="text-slate-700 dark:text-slate-300">
-                    {n.text}
-                  </p>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
-        {/* Slide-In Edit Drawer (When clicking Edit Profile from within Profile View) */}
-        <SlideOverPanel
-          isOpen={isEditingCust}
-          onClose={() => setIsEditingCust(false)}
-          title={`Edit Customer: ${selectedCust.name}`}
-          subtitle="Update customer profile, address, and equipment specification."
-          idChip={selectedCust.id}
-          icon={Edit2}
-          footer={
-            <div className="flex items-center justify-end gap-2 w-full">
-              <button
-                type="button"
-                onClick={() => setIsEditingCust(false)}
-                className="px-4 py-2 rounded-xl water-pill text-xs font-semibold text-slate-700 dark:text-slate-300"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                form="edit-cust-form"
-                className="px-5 py-2 rounded-xl clean-pill-active text-xs font-bold shadow-sm"
-              >
-                Save Changes
-              </button>
-            </div>
-          }
-        >
-          {custEditForm && (
-            <form id="edit-cust-form" onSubmit={handleSaveCustEdit} className="space-y-4 text-xs">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Customer Full Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={custEditForm.name}
-                  onChange={(e) => setCustEditForm(prev => ({ ...prev, name: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/90 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Email Address *</label>
-                  <input
-                    type="email"
-                    required
-                    value={custEditForm.email}
-                    onChange={(e) => setCustEditForm(prev => ({ ...prev, email: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/90 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Phone Number</label>
-                  <input
-                    type="text"
-                    value={custEditForm.phone}
-                    onChange={(e) => setCustEditForm(prev => ({ ...prev, phone: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/90 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Street Address</label>
-                <input
-                  type="text"
-                  value={custEditForm.address}
-                  onChange={(e) => setCustEditForm(prev => ({ ...prev, address: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/90 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">City</label>
-                  <input
-                    type="text"
-                    value={custEditForm.city}
-                    onChange={(e) => setCustEditForm(prev => ({ ...prev, city: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/90 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">State</label>
-                  <input
-                    type="text"
-                    value={custEditForm.state}
-                    onChange={(e) => setCustEditForm(prev => ({ ...prev, state: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/90 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Zip</label>
-                  <input
-                    type="text"
-                    value={custEditForm.zip}
-                    onChange={(e) => setCustEditForm(prev => ({ ...prev, zip: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/90 dark:bg-[#22262C] font-mono text-slate-900 dark:text-white"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Tonnage</label>
-                  <CustomSelect
-                    value={custEditForm.tonnage}
-                    onChange={(e) => setCustEditForm(prev => ({ ...prev, tonnage: e.target.value }))}
-                    className="w-full"
-                    size="lg"
-                  >
-                    <option value="2.0 Ton">2.0 Ton</option>
-                    <option value="2.5 Ton">2.5 Ton</option>
-                    <option value="3.0 Ton">3.0 Ton</option>
-                    <option value="4.0 Ton">4.0 Ton</option>
-                    <option value="5.0 Ton">5.0 Ton</option>
-                  </CustomSelect>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Status</label>
-                  <CustomSelect
-                    value={custEditForm.installStatus}
-                    onChange={(e) => setCustEditForm(prev => ({ ...prev, installStatus: e.target.value }))}
-                    className="w-full"
-                    size="lg"
-                  >
-                    <option value="In Production">In Production</option>
-                    <option value="Scheduled">Scheduled</option>
-                    <option value="Completed">Completed</option>
-                    <option value="Pending Deposit">Pending Deposit</option>
-                    <option value="Deactivated">Deactivated</option>
-                  </CustomSelect>
-                </div>
-              </div>
-            </form>
-          )}
-        </SlideOverPanel>
+        {/* Unified Add / Edit Customer Sheet */}
+        {customerFormSheet}
       </div>
     );
   }
@@ -1206,22 +1239,18 @@ export const CustomersPage = () => {
       <PageHeader
         title="Customers"
         subtitle="Customer accounts, batch associations, and delivery status."
-        actions={
-          <div className="flex items-center gap-2.5">
-            <button
-              onClick={() => setIsAddCustModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold clean-pill-active transition-all shadow-water"
-            >
-              <span>Add Customer</span>
-            </button>
-            <button
-              onClick={() => fetchCustomers({ showToast: true })}
-              className="p-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1A1D21] text-slate-600 dark:text-slate-300"
-              title="Refresh"
-            >
-              <RefreshCw className={`w-4 h-4 ${loadingCustomers ? 'animate-spin' : ''}`} />
-            </button>
+        leading={
+          <div className="w-11 h-11 rounded-xl border border-[#A4A77E]/40 dark:border-[#A4A77E]/30 bg-[#F7F8F3] dark:bg-[#1E2228] flex items-center justify-center shadow-2xs">
+            <Users className="w-5 h-5 text-[#73784F] dark:text-[#A4A77E]" />
           </div>
+        }
+        actions={
+          <button
+            onClick={() => setIsAddCustModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold clean-pill-active transition-all shadow-water"
+          >
+            <span>Add Customer</span>
+          </button>
         }
       />
 
@@ -1234,7 +1263,7 @@ export const CustomersPage = () => {
           setProfileTab('overview');
           setSearchParams({ profile: row.id });
         }}
-        searchPlaceholder="Search customer name, email, city, batch #..."
+        searchPlaceholder="Search customer name, email, phone, address..."
         pageSize={8}
         rowActions={(row) => [
           {
@@ -1252,140 +1281,18 @@ export const CustomersPage = () => {
             icon: Edit,
             onClick: () => handleOpenCustEdit(row),
           },
-          {
-            label: row.installStatus === 'Deactivated' ? 'Reactivate' : 'Deactivate',
-            icon: UserX,
-            onClick: () => handleToggleDeactivate(row),
-          },
           { divider: true },
           {
             label: 'Delete Customer',
             icon: Trash2,
             variant: 'danger',
-            onClick: () => handleDeleteCustomer(row.id, row.name),
+            onClick: () => handleDeleteCustomer(row.id, row.name, row.userId),
           },
         ]}
       />
 
-      {/* Slide-In Add Customer Panel */}
-      <SlideOverPanel
-        isOpen={isAddCustModalOpen}
-        onClose={() => setIsAddCustModalOpen(false)}
-        title="Create Customer Jobsite Profile"
-        subtitle="Establish jobsite address, airflow configuration, and assign regional hub."
-        idChip="NEW ACCOUNT"
-        icon={Plus}
-        footer={
-          <div className="flex items-center justify-end gap-2.5 w-full">
-            <button
-              type="button"
-              onClick={() => setIsAddCustModalOpen(false)}
-              className="px-4 py-2 rounded-xl water-pill text-slate-600 dark:text-slate-300 font-semibold text-xs"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              form="add-customer-form"
-              className="px-5 py-2 rounded-xl clean-pill-active font-semibold shadow-sm text-xs"
-            >
-              Create Customer
-            </button>
-          </div>
-        }
-      >
-        <form id="add-customer-form" onSubmit={handleCreateCustomerSubmit} className="space-y-4 text-xs">
-          <div>
-            <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Full Name *
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. Jessica Palmer"
-              value={newCustForm.name}
-              onChange={(e) => setNewCustForm({ ...newCustForm, name: e.target.value })}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#A4A77E]"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Email *
-              </label>
-              <input
-                type="email"
-                required
-                placeholder="j.palmer@example.com"
-                value={newCustForm.email}
-                onChange={(e) => setNewCustForm({ ...newCustForm, email: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#A4A77E]"
-              />
-            </div>
-            <div>
-              <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Phone Number
-              </label>
-              <input
-                type="text"
-                placeholder="(555) 789-0123"
-                value={newCustForm.phone}
-                onChange={(e) => setNewCustForm({ ...newCustForm, phone: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#A4A77E]"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Address
-            </label>
-            <input
-              type="text"
-              placeholder="1204 Oak Ridge Dr, Roseville CA"
-              value={newCustForm.address}
-              onChange={(e) => setNewCustForm({ ...newCustForm, address: e.target.value })}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#A4A77E]"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Tonnage
-              </label>
-              <CustomSelect
-                value={newCustForm.tonnage}
-                onChange={(e) => setNewCustForm({ ...newCustForm, tonnage: e.target.value })}
-                className="w-full"
-                size="lg"
-              >
-                <option value="2.0 Ton">2.0 Ton (900 – 1,200 sq ft)</option>
-                <option value="2.5 Ton">2.5 Ton (1,200 – 1,500 sq ft)</option>
-                <option value="3.0 Ton">3.0 Ton (1,500 – 1,900 sq ft)</option>
-                <option value="4.0 Ton">4.0 Ton (1,900 – 2,500 sq ft)</option>
-                <option value="5.0 Ton">5.0 Ton (2,500 – 3,200 sq ft)</option>
-              </CustomSelect>
-            </div>
-            <div>
-              <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Configuration
-              </label>
-              <CustomSelect
-                value={newCustForm.configuration}
-                onChange={(e) => setNewCustForm({ ...newCustForm, configuration: e.target.value })}
-                className="w-full"
-                size="lg"
-              >
-                <option value="Upflow Configuration">Upflow Configuration</option>
-                <option value="Downflow Configuration">Downflow Configuration</option>
-                <option value="Horizontal Configuration">Horizontal Configuration</option>
-              </CustomSelect>
-            </div>
-          </div>
-        </form>
-      </SlideOverPanel>
+      {/* Unified Add / Edit Customer Sheet */}
+      {customerFormSheet}
 
       {/* Delete Customer Confirmation Modal */}
       <ConfirmModal

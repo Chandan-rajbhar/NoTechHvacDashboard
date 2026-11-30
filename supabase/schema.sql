@@ -106,6 +106,24 @@ create trigger on_auth_user_last_login
   when (new.last_sign_in_at is not null)
   execute function public.sync_user_last_login();
 
+-- Cascade-delete auth.users when a public.users row is deleted
+create or replace function public.handle_public_user_deleted()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+begin
+  delete from auth.users where id = old.id;
+  return old;
+end;
+$$;
+
+drop trigger if exists on_public_user_deleted on public.users;
+create trigger on_public_user_deleted
+  after delete on public.users
+  for each row execute function public.handle_public_user_deleted();
+
 -- ==============================================================================
 -- 3. Customers (Linked 1:1 with public.users via user_id)
 -- ==============================================================================
@@ -144,7 +162,7 @@ create trigger trg_customers_updated_at
   before update on public.customers
   for each row execute function public.set_updated_at();
 
--- Auto-create linked customer row whenever a user has role = 'Customer'
+-- Auto-sync linked customer row whenever a user's role is 'Customer'
 create or replace function public.sync_customer_user_role()
 returns trigger
 language plpgsql
@@ -159,6 +177,8 @@ begin
       'CUST-' || upper(substr(replace(new.id::text, '-', ''), 1, 6))
     )
     on conflict (user_id) do nothing;
+  elsif tg_op = 'UPDATE' and old.role = 'Customer' and new.role <> 'Customer' then
+    delete from public.customers where user_id = new.id;
   end if;
   return new;
 end;
@@ -168,6 +188,24 @@ drop trigger if exists on_user_customer_role_sync on public.users;
 create trigger on_user_customer_role_sync
   after insert or update of role on public.users
   for each row execute function public.sync_customer_user_role();
+
+-- Cascade-delete public.users (and auth.users via on_public_user_deleted) when a customer row is deleted directly
+create or replace function public.handle_customer_deleted()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  delete from public.users where id = old.user_id;
+  return old;
+end;
+$$;
+
+drop trigger if exists on_customer_deleted on public.customers;
+create trigger on_customer_deleted
+  after delete on public.customers
+  for each row execute function public.handle_customer_deleted();
 
 -- ==============================================================================
 -- 4. Contractors
