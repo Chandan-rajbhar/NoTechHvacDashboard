@@ -62,21 +62,42 @@ export const ReservationsPage = () => {
   const [editForm, setEditForm] = useState(null);
 
   // Table Columns with clean non-wrapping formatting (Configuration & Panel Color in Slide-Over Panel)
+  const isEarlyStage = (res) =>
+    !res || res.productionStage === 'Reservation' || res.status === 'Pending Deposit';
+
+  const isMilestoneReady = (res) =>
+    !!res && (res.productionProgressPercent >= 65 || res.status === 'Scheduled' || res.status === 'Completed');
+
   const columns = [
     {
-      key: 'batchNumber',
-      label: 'Batch #',
+      key: 'queuePosition',
+      label: 'Queue',
       sortable: true,
-      width: '14%',
+      width: '8%',
+      isMono: true,
+      render: (val) => (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-bold bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0] border border-[#A4A77E]/30">
+          #{val || '—'}
+        </span>
+      )
+    },
+    {
+      key: 'batchNumber',
+      label: 'Batch',
+      sortable: true,
+      width: '15%',
       isMono: true,
       render: (val, row) => (
         <div className="truncate">
-          <span className="font-mono font-bold text-slate-900 dark:text-white text-xs block truncate">
-            {val}
-          </span>
-          <span className="font-mono text-[10px] text-[#6D6E71] dark:text-[#8D8E92] block mt-0.5 truncate">
-            {row.id}
-          </span>
+          {isEarlyStage(row) ? (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-slate-100 text-slate-500 dark:bg-white/5 dark:text-slate-400 border border-slate-200/80 dark:border-white/10">
+              Not Batched
+            </span>
+          ) : (
+            <span className="font-mono font-bold text-slate-900 dark:text-white text-xs block truncate">
+              {val}
+            </span>
+          )}
         </div>
       )
     },
@@ -84,7 +105,7 @@ export const ReservationsPage = () => {
       key: 'customerName',
       label: 'Customer',
       sortable: true,
-      width: '20%',
+      width: '18%',
       render: (val, row) => (
         <div className="truncate">
           <div className="font-semibold text-slate-900 dark:text-white text-xs truncate">
@@ -100,7 +121,7 @@ export const ReservationsPage = () => {
       key: 'tonnage',
       label: 'Tonnage',
       sortable: true,
-      width: '9%',
+      width: '8%',
       render: (val) => (
         <span className="font-semibold text-xs text-slate-800 dark:text-slate-200">
           {val}
@@ -109,16 +130,23 @@ export const ReservationsPage = () => {
     },
     {
       key: 'reservationFee',
-      label: 'Deposit ($200)',
+      label: 'Payment Status',
       sortable: true,
-      width: '13%',
+      width: '12%',
       render: (val, row) => (
         <div className="font-mono text-xs truncate">
-          <span className="font-bold text-slate-900 dark:text-white">${val}</span>
-          <span className={`ml-1.5 text-[10px] font-bold ${row.feeStatus === 'Paid' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
-            }`}>
-            {row.feeStatus}
-          </span>
+          {row.feeStatus === 'Paid' && !isEarlyStage(row) ? (
+            <div className="inline-flex items-center gap-1.5">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/40">
+                {row.feeStatus}
+              </span>
+              <span className="font-bold text-slate-900 dark:text-white">${val}</span>
+            </div>
+          ) : (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border border-amber-200/70 dark:border-amber-800/40">
+              Pending
+            </span>
+          )}
         </div>
       )
     },
@@ -148,9 +176,9 @@ export const ReservationsPage = () => {
       sortable: true,
       width: '12%',
       hideBelowXl: true,
-      render: (val) => (
+      render: (val, row) => (
         <span className="font-mono text-xs text-slate-700 dark:text-slate-300 truncate block">
-          {val}
+          {isMilestoneReady(row) ? val : 'Pending Milestone'}
         </span>
       )
     },
@@ -317,6 +345,65 @@ export const ReservationsPage = () => {
         }
       />
 
+      {/* Compact Pipeline Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="water-card rounded-2xl p-4 border border-slate-200/80 dark:border-white/10 flex items-center justify-between">
+          <div>
+            <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-slate-500 block">
+              Active Queue
+            </span>
+            <span className="text-xl font-extrabold font-mono text-slate-900 dark:text-white mt-0.5 block">
+              {reservations.length}
+            </span>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0] flex items-center justify-center">
+            <Layers className="w-4 h-4" />
+          </div>
+        </div>
+
+        <div className="water-card rounded-2xl p-4 border border-slate-200/80 dark:border-white/10 flex items-center justify-between">
+          <div>
+            <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-slate-500 block">
+              In Production
+            </span>
+            <span className="text-xl font-extrabold font-mono text-slate-900 dark:text-white mt-0.5 block">
+              {reservations.filter(r => !isEarlyStage(r) && r.status !== 'Completed').length}
+            </span>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+            <Clock className="w-4 h-4" />
+          </div>
+        </div>
+
+        <div className="water-card rounded-2xl p-4 border border-slate-200/80 dark:border-white/10 flex items-center justify-between">
+          <div>
+            <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-slate-500 block">
+              Milestone Ready
+            </span>
+            <span className="text-xl font-extrabold font-mono text-emerald-600 dark:text-emerald-400 mt-0.5 block">
+              {reservations.filter(isMilestoneReady).length}
+            </span>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <CheckCircle className="w-4 h-4" />
+          </div>
+        </div>
+
+        <div className="water-card rounded-2xl p-4 border border-slate-200/80 dark:border-white/10 flex items-center justify-between">
+          <div>
+            <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-slate-500 block">
+              Pending Checkout
+            </span>
+            <span className="text-xl font-extrabold font-mono text-slate-900 dark:text-white mt-0.5 block">
+              {reservations.filter(r => r.feeStatus !== 'Paid').length}
+            </span>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-slate-200/60 dark:bg-white/10 text-slate-600 dark:text-slate-300 flex items-center justify-center">
+            <ShieldCheck className="w-4 h-4" />
+          </div>
+        </div>
+      </div>
+
       {/* Main Table with Filters & Search (Spans Full Width Fluidly) */}
       <DataTable
         columns={columns}
@@ -366,27 +453,37 @@ export const ReservationsPage = () => {
           setSelectedRes(null);
           setIsEditingRes(false);
         }}
-        title={selectedRes ? `Batch: ${selectedRes.batchNumber}` : ''}
+        title={
+          selectedRes
+            ? isEarlyStage(selectedRes)
+              ? `Queue #${selectedRes.queuePosition || '—'}`
+              : `Batch: ${selectedRes.batchNumber}`
+            : ''
+        }
         subtitle={selectedRes ? `System Reservation · ${selectedRes.customerName}` : ''}
         idChip={selectedRes?.id}
         icon={Layers}
         footer={
-          <div className="flex items-center justify-between w-full flex-wrap gap-2">
+          <div className="w-full">
             {!isEditingRes ? (
-              <>
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-mono text-[#6D6E71] dark:text-[#8D8E92]">
-                    Fulfillment: {selectedRes?.estimatedFulfillment}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="font-mono text-[#6D6E71] dark:text-[#8D8E92]">
+                    Fulfillment:{' '}
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      {isMilestoneReady(selectedRes) ? selectedRes?.estimatedFulfillment : 'Pending Milestone'}
+                    </span>
                   </span>
                   <button
                     type="button"
                     onClick={() => handleDeleteReservation(selectedRes.id)}
-                    className="text-xs font-mono text-red-600 dark:text-red-400 hover:underline font-semibold"
+                    className="inline-flex items-center gap-1 font-mono text-red-600 dark:text-red-400 hover:underline font-semibold"
                   >
-                    Delete Reservation
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Reservation</span>
                   </button>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center justify-end gap-2 flex-wrap">
                   <button
                     type="button"
                     onClick={handleOpenEdit}
@@ -413,9 +510,9 @@ export const ReservationsPage = () => {
                     <span>Resend Email</span>
                   </button>
                 </div>
-              </>
+              </div>
             ) : (
-              <>
+              <div className="flex items-center justify-between w-full flex-wrap gap-2">
                 <span className="text-xs font-mono text-amber-600 font-semibold">Editing Reservation Mode</span>
                 <div className="flex items-center gap-2">
                   <button
@@ -433,7 +530,7 @@ export const ReservationsPage = () => {
                     Save Changes
                   </button>
                 </div>
-              </>
+              </div>
             )}
           </div>
         }
@@ -443,25 +540,42 @@ export const ReservationsPage = () => {
             {/* Key Figures Banner */}
             <div className="grid grid-cols-3 gap-3">
               <div className="p-3.5 rounded-xl water-card">
-                <div className="text-[10px] font-mono uppercase text-[#6D6E71]">Deposit Fee</div>
+                <div className="text-[10px] font-mono uppercase text-[#6D6E71]">Queue Position</div>
                 <div className="text-lg font-extrabold text-slate-900 dark:text-white mt-0.5 tabular-nums">
-                  ${selectedRes.reservationFee}
+                  #{selectedRes.queuePosition || '—'}
                 </div>
-                <span className="text-[10px] text-emerald-600 font-bold uppercase">{selectedRes.feeStatus}</span>
+                <span className="text-[10px] text-emerald-600 font-bold uppercase">
+                  {selectedRes.feeStatus === 'Paid' && !isEarlyStage(selectedRes)
+                    ? `Checkout Paid ($${selectedRes.reservationFee})`
+                    : 'In Queue · Checkout Later'}
+                </span>
               </div>
               <div className="p-3.5 rounded-xl water-card">
                 <div className="text-[10px] font-mono uppercase text-[#6D6E71]">Est. Fulfillment</div>
                 <div className="text-xs font-bold text-slate-900 dark:text-white mt-1 truncate">
-                  {selectedRes.estimatedFulfillment}
+                  {isMilestoneReady(selectedRes) ? selectedRes.estimatedFulfillment : 'Pending Milestone'}
                 </div>
-                <span className="text-[10px] text-[#6D6E71]">Pre-Cal Target</span>
+                <span className="text-[10px] text-[#6D6E71]">
+                  {isMilestoneReady(selectedRes) ? 'Pre-Cal Target' : 'Awaiting Build Progress'}
+                </span>
               </div>
               <div className="p-3.5 rounded-xl water-card">
                 <div className="text-[10px] font-mono uppercase text-[#6D6E71]">Installation</div>
-                <div className="text-xs font-bold text-slate-900 dark:text-white mt-1">
-                  {selectedRes.installationDate}
-                </div>
-                <span className="text-[10px] text-[#73784F] dark:text-[#A4A77E] font-mono">{selectedRes.installationTimeSlot}</span>
+                {isMilestoneReady(selectedRes) ? (
+                  <>
+                    <div className="text-xs font-bold text-slate-900 dark:text-white mt-1">
+                      {selectedRes.installationDate}
+                    </div>
+                    <span className="text-[10px] text-[#73784F] dark:text-[#A4A77E] font-mono">{selectedRes.installationTimeSlot}</span>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-xs font-bold text-amber-600 dark:text-amber-400 mt-1">
+                      Scheduling Locked
+                    </div>
+                    <span className="text-[10px] text-[#6D6E71]">After milestone completion</span>
+                  </>
+                )}
               </div>
             </div>
 
@@ -479,10 +593,10 @@ export const ReservationsPage = () => {
               <div className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
                 {selectedRes.address}
               </div>
-              <div className="flex items-center gap-4 text-xs font-mono pt-1 text-slate-700 dark:text-slate-300">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono pt-1 text-slate-700 dark:text-slate-300">
                 <span>Phone: {selectedRes.customerPhone}</span>
-                <span>•</span>
-                <span>Email: {selectedRes.customerEmail}</span>
+                <span className="hidden sm:inline">•</span>
+                <span className="break-all">Email: {selectedRes.customerEmail}</span>
               </div>
             </div>
 
@@ -557,36 +671,47 @@ export const ReservationsPage = () => {
                 <span className="text-[10.5px] font-mono text-[#A4A77E]">RFID Validated</span>
               </div>
 
-              <div className="space-y-2">
-                {(selectedRes.compartments || []).map((comp) => (
-                  <div
-                    key={comp.id}
-                    className="p-3 rounded-xl water-card flex items-center justify-between text-xs shadow-sm"
-                  >
-                    <div>
-                      <div className="font-bold text-slate-900 dark:text-white">
-                        {comp.name}
+              {(selectedRes.compartments || []).length === 0 ? (
+                <div className="p-4 rounded-xl border border-dashed border-slate-200 dark:border-[#383E47] text-center text-xs text-slate-500 dark:text-slate-400">
+                  Compartment RFID tags will be allocated once batch production starts.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {(selectedRes.compartments || []).map((comp) => (
+                    <div
+                      key={comp.id}
+                      className="p-3 rounded-xl water-card flex items-center justify-between text-xs shadow-sm"
+                    >
+                      <div>
+                        <div className="font-bold text-slate-900 dark:text-white">
+                          {comp.name}
+                        </div>
+                        <div className="font-mono text-[11px] text-[#6D6E71] dark:text-[#8D8E92] mt-0.5">
+                          Tag: {comp.rfidTag}
+                        </div>
                       </div>
-                      <div className="font-mono text-[11px] text-[#6D6E71] dark:text-[#8D8E92] mt-0.5">
-                        Tag: {comp.rfidTag}
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[10.5px] font-bold text-emerald-600 dark:text-emerald-400">
+                          {comp.health}%
+                        </span>
+                        <StatusPill status={comp.status} size="xs" />
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[10.5px] font-bold text-emerald-600 dark:text-emerald-400">
-                        {comp.health}%
-                      </span>
-                      <StatusPill status={comp.status} size="xs" />
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Production Timeline */}
-            <div>
-              <h4 className="text-xs font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white mb-3">
-                Order & Assembly Lifecycle
-              </h4>
+            <div className="p-4 rounded-xl water-card border border-slate-200/80 dark:border-white/10 space-y-4">
+              <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-[#2B3037]">
+                <h4 className="text-xs font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
+                  Order &amp; Assembly Lifecycle
+                </h4>
+                <span className="text-[10.5px] font-mono font-bold text-[#73784F] dark:text-[#A4A77E]">
+                  {(selectedRes.timeline || []).filter(s => s.completed).length}/{(selectedRes.timeline || []).length} Completed
+                </span>
+              </div>
               <Timeline steps={selectedRes.timeline} />
             </div>
           </div>
