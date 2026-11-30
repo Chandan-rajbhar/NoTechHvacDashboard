@@ -24,6 +24,7 @@ import { StatusPill } from '../../components/common/StatusPill';
 import { SlideOverPanel } from '../../components/common/SlideOverPanel';
 import { Timeline } from '../../components/common/Timeline';
 import { MockService } from '../../data/mockService';
+import { INFORMATION_SOURCES, INSTALLATION_ENVIRONMENTS } from '../../data/mockData';
 import { useApp } from '../../context/AppContext';
 
 export const ReservationsPage = () => {
@@ -213,6 +214,8 @@ export const ReservationsPage = () => {
       address: selectedRes.address,
       tonnage: selectedRes.tonnage,
       configuration: selectedRes.configuration,
+      informationSource: selectedRes.informationSource || 'Homeowner',
+      installationEnvironment: selectedRes.installationEnvironment || 'Closet',
       frontPanelColor: selectedRes.frontPanelColor,
       frontPanelColorName: selectedRes.frontPanelColorName,
       productionStage: selectedRes.productionStage,
@@ -513,6 +516,20 @@ export const ReservationsPage = () => {
                     </div>
                   </div>
                 </div>
+                <div className="p-3 rounded-xl bg-white/80 dark:bg-[#22262C] border border-white/80 dark:border-[#383E47] shadow-sm">
+                  <span className="text-[10.5px] font-mono uppercase text-[#6D6E71] block mb-0.5">Information Source</span>
+                  <div className="font-bold text-slate-900 dark:text-white">{selectedRes.informationSource || 'Homeowner'}</div>
+                  <span className="text-[10px] text-slate-500 block mt-1">
+                    {(selectedRes.informationSource || 'Homeowner') === 'Homeowner'
+                      ? 'Pending contractor sizing check'
+                      : 'Verified spec source'}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-white/80 dark:bg-[#22262C] border border-white/80 dark:border-[#383E47] shadow-sm">
+                  <span className="text-[10.5px] font-mono uppercase text-[#6D6E71] block mb-0.5">Installation Environment</span>
+                  <div className="font-bold text-slate-900 dark:text-white">{selectedRes.installationEnvironment || 'Closet'}</div>
+                  <span className="text-[10px] text-slate-500 block mt-1">Jobsite placement profile</span>
+                </div>
               </div>
             </div>
 
@@ -653,6 +670,35 @@ export const ReservationsPage = () => {
                     <option value="Upflow Configuration">Upflow Configuration</option>
                     <option value="Downflow Configuration">Downflow Configuration</option>
                     <option value="Horizontal Configuration">Horizontal Configuration</option>
+                  </CustomSelect>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Information Source</label>
+                  <CustomSelect
+                    value={editForm.informationSource || 'Homeowner'}
+                    onChange={(e) => setEditForm(prev => ({ ...prev, informationSource: e.target.value }))}
+                    className="w-full"
+                    size="md"
+                  >
+                    {INFORMATION_SOURCES.map((src) => (
+                      <option key={src} value={src}>{src}</option>
+                    ))}
+                  </CustomSelect>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Installation Environment</label>
+                  <CustomSelect
+                    value={editForm.installationEnvironment || 'Closet'}
+                    onChange={(e) => setEditForm(prev => ({ ...prev, installationEnvironment: e.target.value }))}
+                    className="w-full"
+                    size="md"
+                  >
+                    {INSTALLATION_ENVIRONMENTS.map((env) => (
+                      <option key={env} value={env}>{env}</option>
+                    ))}
                   </CustomSelect>
                 </div>
               </div>

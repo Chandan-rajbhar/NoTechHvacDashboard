@@ -197,24 +197,24 @@ const mapDbUserToUi = (row, getPermissionsForRole) => {
       : '—',
     updatedAt: updated
       ? updated.toLocaleString('en-US', {
-          month: 'short',
-          day: '2-digit',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        })
+        month: 'short',
+        day: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
       : '—',
     lastActive: updated
       ? updated.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' })
       : '—',
     lastLogin: lastLoginDate
       ? lastLoginDate.toLocaleString('en-US', {
-          month: 'short',
-          day: '2-digit',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        })
+        month: 'short',
+        day: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
       : 'Never',
     recentActivity: [],
   };
@@ -490,18 +490,18 @@ export const UsersRolesPage = () => {
       newUserData.role === 'Super Admin'
         ? 'NorCal Regional Assembly Hub (Sacramento, CA)'
         : newUserData.role === 'Contractor'
-        ? 'Northern California Service Territory'
-        : newUserData.role === 'Investor'
-        ? 'California Climate Fund Syndicate'
-        : 'Northern California';
+          ? 'Northern California Service Territory'
+          : newUserData.role === 'Investor'
+            ? 'California Climate Fund Syndicate'
+            : 'Northern California';
     const securityTier =
       newUserData.role === 'Super Admin'
         ? 'Tier 1 (Master Authority)'
         : newUserData.role === 'Contractor'
-        ? 'Tier 2 (Certified Partner)'
-        : newUserData.role === 'Investor'
-        ? 'Tier 3 (Accredited Partner)'
-        : 'Tier 4 (Verified Customer)';
+          ? 'Tier 2 (Certified Partner)'
+          : newUserData.role === 'Investor'
+            ? 'Tier 3 (Accredited Partner)'
+            : 'Tier 4 (Verified Customer)';
 
     try {
       // Use a temporary non-persisting client so signing up a new user doesn't replace the active admin session
@@ -1080,15 +1080,14 @@ export const UsersRolesPage = () => {
                     {selectedUser.name}
                   </h2>
                   <span
-                    className={`font-mono text-[10.5px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
-                      isSuper
-                        ? 'bg-[#121417] text-white dark:bg-[#A4A77E] dark:text-[#121417]'
-                        : selectedUser.role === 'Customer'
+                    className={`font-mono text-[10.5px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${isSuper
+                      ? 'bg-[#121417] text-white dark:bg-[#A4A77E] dark:text-[#121417]'
+                      : selectedUser.role === 'Customer'
                         ? 'bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900/50'
                         : selectedUser.role === 'Contractor'
-                        ? 'bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900/50'
-                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900/50'
-                    }`}
+                          ? 'bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900/50'
+                          : 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900/50'
+                      }`}
                   >
                     Role: {selectedUser.role}
                   </span>
@@ -1167,27 +1166,24 @@ export const UsersRolesPage = () => {
               <button
                 key={tab.id}
                 onClick={() => setProfileTab(tab.id)}
-                className={`group relative flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs tracking-tight whitespace-nowrap transition-all duration-200 ${
-                  isActive
-                    ? 'bg-white dark:bg-[#252A30] text-slate-900 dark:text-white font-semibold shadow-sm border border-slate-200/80 dark:border-white/10'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/5 font-medium'
-                }`}
+                className={`group relative flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs tracking-tight whitespace-nowrap transition-all duration-200 ${isActive
+                  ? 'bg-white dark:bg-[#252A30] text-slate-900 dark:text-white font-semibold shadow-sm border border-slate-200/80 dark:border-white/10'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/5 font-medium'
+                  }`}
               >
                 <Icon
-                  className={`w-3.5 h-3.5 transition-colors ${
-                    isActive
-                      ? 'text-slate-900 dark:text-[#A4A77E]'
-                      : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-700 dark:group-hover:text-slate-300'
-                  }`}
+                  className={`w-3.5 h-3.5 transition-colors ${isActive
+                    ? 'text-slate-900 dark:text-[#A4A77E]'
+                    : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-700 dark:group-hover:text-slate-300'
+                    }`}
                 />
                 <span className="font-sans">{tab.title}</span>
                 {tab.badge && (
                   <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full transition-all ${
-                      isActive
-                        ? 'bg-slate-100 text-slate-800 dark:bg-white/15 dark:text-slate-200 border border-slate-200/80 dark:border-white/10'
-                        : 'bg-slate-300/50 text-slate-600 dark:bg-white/5 dark:text-slate-400 group-hover:bg-slate-300/70 dark:group-hover:bg-white/10'
-                    }`}
+                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full transition-all ${isActive
+                      ? 'bg-slate-100 text-slate-800 dark:bg-white/15 dark:text-slate-200 border border-slate-200/80 dark:border-white/10'
+                      : 'bg-slate-300/50 text-slate-600 dark:bg-white/5 dark:text-slate-400 group-hover:bg-slate-300/70 dark:group-hover:bg-white/10'
+                      }`}
                   >
                     {tab.badge}
                   </span>
@@ -1338,15 +1334,15 @@ export const UsersRolesPage = () => {
                         {isLM
                           ? 'No-Tech HVAC Compliance Team Authority'
                           : isSuper
-                          ? 'Full Executive Console & Override Authority'
-                          : 'Operational Quota & Dispatch Oversight'}
+                            ? 'Full Executive Console & Override Authority'
+                            : 'Operational Quota & Dispatch Oversight'}
                       </span>
                       <p className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] mt-0.5 leading-relaxed">
                         {isLM
                           ? 'Holds statutory jurisdiction under the No-Tech HVAC Compliance Team. Authorized to approve or reject installer credentials and inspect zero refrigerant loss telemetry.'
                           : isSuper
-                          ? 'Unrestricted console authority over chassis quotas, $200 reservation fees, batch overrides, and contractor revocation policies.'
-                          : 'Manages chassis fulfillment queues, warehouse compartment stock, and technician appointment windows.'}
+                            ? 'Unrestricted console authority over chassis quotas, $200 reservation fees, batch overrides, and contractor revocation policies.'
+                            : 'Manages chassis fulfillment queues, warehouse compartment stock, and technician appointment windows.'}
                       </p>
                     </div>
                   </div>
@@ -1466,13 +1462,12 @@ export const UsersRolesPage = () => {
                         </span>
                       </div>
                       <span
-                        className={`text-[9.5px] font-mono font-bold px-2 py-0.5 rounded-full uppercase ${
-                          meta.risk === 'Critical'
-                            ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 border border-red-200 dark:border-red-900/40'
-                            : meta.risk === 'High'
+                        className={`text-[9.5px] font-mono font-bold px-2 py-0.5 rounded-full uppercase ${meta.risk === 'Critical'
+                          ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 border border-red-200 dark:border-red-900/40'
+                          : meta.risk === 'High'
                             ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200 dark:border-amber-900/40'
                             : 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border border-blue-200 dark:border-blue-900/40'
-                        }`}
+                          }`}
                       >
                         {meta.risk}
                       </span>
@@ -1800,11 +1795,10 @@ export const UsersRolesPage = () => {
                     )}
                     <span
                       title={(selectedUser.status || 'Active') === 'Active' ? 'Active' : 'Inactive'}
-                      className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full border-2 border-white dark:border-[#1E2228] ${
-                        (selectedUser.status || 'Active') === 'Active'
-                          ? 'bg-emerald-500'
-                          : 'bg-slate-400'
-                      }`}
+                      className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full border-2 border-white dark:border-[#1E2228] ${(selectedUser.status || 'Active') === 'Active'
+                        ? 'bg-emerald-500'
+                        : 'bg-slate-400'
+                        }`}
                     />
                   </div>
 
@@ -1813,18 +1807,16 @@ export const UsersRolesPage = () => {
                       {selectedUser.role}
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold font-mono ${
-                        (selectedUser.status || 'Active') === 'Active'
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-900/50'
-                          : 'bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800/60 dark:text-slate-400 dark:border-slate-700'
-                      }`}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold font-mono ${(selectedUser.status || 'Active') === 'Active'
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-900/50'
+                        : 'bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800/60 dark:text-slate-400 dark:border-slate-700'
+                        }`}
                     >
                       <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          (selectedUser.status || 'Active') === 'Active'
-                            ? 'bg-emerald-500'
-                            : 'bg-slate-400'
-                        }`}
+                        className={`w-1.5 h-1.5 rounded-full ${(selectedUser.status || 'Active') === 'Active'
+                          ? 'bg-emerald-500'
+                          : 'bg-slate-400'
+                          }`}
                       />
                       {(selectedUser.status || 'Active') === 'Active' ? 'Active' : 'Inactive'}
                     </span>

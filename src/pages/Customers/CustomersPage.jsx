@@ -51,6 +51,7 @@ import { InputField } from '../../components/common/InputField';
 import { AvatarUploadField } from '../../components/common/AvatarUploadField';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { ApprovedByLocalMechanicalSeal } from '../../assets/logos';
+import { INFORMATION_SOURCES, INSTALLATION_ENVIRONMENTS } from '../../data/mockData';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useApp } from '../../context/AppContext';
 
@@ -104,6 +105,12 @@ export const CustomersPage = () => {
   const [profileTab, setProfileTab] = useState('overview'); // 'overview' | 'specs' | 'batch' | 'dispatch' | 'billing' | 'notes'
   const [copiedId, setCopiedId] = useState(false);
   const [newNote, setNewNote] = useState('');
+  const [customerSystemMeta, setCustomerSystemMeta] = useState({});
+
+  const getCustomerSystemMeta = (cust) => ({
+    informationSource: customerSystemMeta[cust?.id]?.informationSource || 'Homeowner',
+    installationEnvironment: customerSystemMeta[cust?.id]?.installationEnvironment || 'Closet',
+  });
 
   const fetchCustomers = async ({ showToast = false } = {}) => {
     if (!isSupabaseConfigured || !supabase) {
@@ -172,6 +179,8 @@ export const CustomersPage = () => {
     city: '',
     state: '',
     zip: '',
+    informationSource: 'Homeowner',
+    installationEnvironment: 'Closet',
   });
 
   // Edit Customer Drawer State
@@ -242,6 +251,7 @@ export const CustomersPage = () => {
   ];
 
   const handleOpenCustEdit = (cust) => {
+    const meta = getCustomerSystemMeta(cust);
     setSelectedCust(cust);
     setCustFormErrors({});
     setCustEditForm({
@@ -254,6 +264,8 @@ export const CustomersPage = () => {
       city: cust.city,
       state: cust.state,
       zip: cust.zip,
+      informationSource: meta.informationSource,
+      installationEnvironment: meta.installationEnvironment,
     });
     setIsEditingCust(true);
   };
@@ -288,6 +300,14 @@ export const CustomersPage = () => {
         .eq('id', selectedCust.id);
 
       if (custErr) throw custErr;
+
+      setCustomerSystemMeta((prev) => ({
+        ...prev,
+        [selectedCust.id]: {
+          informationSource: custEditForm.informationSource || 'Homeowner',
+          installationEnvironment: custEditForm.installationEnvironment || 'Closet',
+        },
+      }));
 
       await fetchCustomers();
       setSelectedCust((prev) => ({ ...prev, ...custEditForm }));
@@ -432,6 +452,14 @@ export const CustomersPage = () => {
         );
       if (custUpsertErr) throw custUpsertErr;
 
+      setCustomerSystemMeta((prev) => ({
+        ...prev,
+        [userId]: {
+          informationSource: newCustForm.informationSource || 'Homeowner',
+          installationEnvironment: newCustForm.installationEnvironment || 'Closet',
+        },
+      }));
+
       await fetchCustomers();
       setIsAddCustModalOpen(false);
       setCustFormErrors({});
@@ -448,6 +476,8 @@ export const CustomersPage = () => {
         city: '',
         state: '',
         zip: '',
+        informationSource: 'Homeowner',
+        installationEnvironment: 'Closet',
       });
       addToast(`Customer "${newCustForm.name.trim()}" created successfully`, 'success');
     } catch (err) {
@@ -655,6 +685,50 @@ export const CustomersPage = () => {
               onChange={(e) => updateCustForm({ zip: e.target.value })}
               className="font-mono"
             />
+          </div>
+        </div>
+
+        <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-4">
+          <p className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            System Selection &amp; Installation Context
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-mono text-[10.5px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                Information Source
+              </label>
+              <CustomSelect
+                value={activeCustForm?.informationSource || 'Homeowner'}
+                onChange={(e) => updateCustForm({ informationSource: e.target.value })}
+                className="w-full"
+                size="md"
+              >
+                {INFORMATION_SOURCES.map((src) => (
+                  <option key={src} value={src}>
+                    {src}
+                  </option>
+                ))}
+              </CustomSelect>
+            </div>
+
+            <div>
+              <label className="block font-mono text-[10.5px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                Installation Environment
+              </label>
+              <CustomSelect
+                value={activeCustForm?.installationEnvironment || 'Closet'}
+                onChange={(e) => updateCustForm({ installationEnvironment: e.target.value })}
+                className="w-full"
+                size="md"
+              >
+                {INSTALLATION_ENVIRONMENTS.map((env) => (
+                  <option key={env} value={env}>
+                    {env}
+                  </option>
+                ))}
+              </CustomSelect>
+            </div>
           </div>
         </div>
 
@@ -1086,6 +1160,60 @@ export const CustomersPage = () => {
                 </div>
               </div>
             </div>
+
+            {/* System Selection & Site Context (Mock UI State) */}
+            {(() => {
+              const sysMeta = getCustomerSystemMeta(selectedCust);
+              const isHomeownerSource = sysMeta.informationSource === 'Homeowner';
+              return (
+                <div className="water-card p-6 rounded-2xl border border-slate-200/80 dark:border-white/10 shadow-water space-y-4">
+                  <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-lg bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0] flex items-center justify-center">
+                        <Layers className="w-4 h-4" />
+                      </div>
+                      <h3 className="text-xs sm:text-sm font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
+                        System Selection &amp; Site Context
+                      </h3>
+                    </div>
+                    <button
+                      onClick={() => handleOpenCustEdit(selectedCust)}
+                      className="text-xs font-mono font-semibold text-[#73784F] dark:text-[#A4A77E] hover:underline"
+                    >
+                      Edit
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D] flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">
+                          Information Source
+                        </span>
+                        <span className="font-semibold text-slate-900 dark:text-white">
+                          {sysMeta.informationSource}
+                        </span>
+                      </div>
+                      <BadgePill
+                        variant={isHomeownerSource ? 'amber' : 'emerald'}
+                        size="xs"
+                      >
+                        {isHomeownerSource ? 'Verify Sizing' : 'Pro Spec'}
+                      </BadgePill>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
+                      <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">
+                        Installation Environment
+                      </span>
+                      <span className="font-semibold text-slate-900 dark:text-white">
+                        {sysMeta.installationEnvironment}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
 
