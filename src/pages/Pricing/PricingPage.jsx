@@ -59,8 +59,12 @@ export const PricingPage = () => {
     status: 'Active',
   });
 
-  // Color Spectrum State
+  // Color Spectrum & Personalization State
   const [previewColor, setPreviewColor] = useState(colors[0]);
+  const [activeZone, setActiveZone] = useState('exterior'); // 'exterior' | 1 | 2 | 3 | 4
+  const [compartmentColors, setCompartmentColors] = useState({});
+  const [selectedTexture, setSelectedTexture] = useState('Smooth');
+  const [selectedFinish, setSelectedFinish] = useState('Matte');
   const [isLightModeSimulation, setIsLightModeSimulation] = useState(false);
   const [isAddColorModalOpen, setIsAddColorModalOpen] = useState(false);
   const [newColorName, setNewColorName] = useState('');
@@ -740,179 +744,379 @@ export const PricingPage = () => {
         </div>
       )}
 
-      {/* TAB 3: Color Spectrum */}
-      {activeTab === 'colors' && (
-        <div className="space-y-6 w-full">
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 w-full">
-            {/* Left: Interactive Visualizer (7 cols) */}
-            <div className="xl:col-span-7 water-card rounded-2xl p-6 border border-white/80 dark:border-white/10 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between mb-4">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-mono tracking-wider">
-                      Exterior Architectural Color Simulation
-                    </h3>
-                    <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
-                      Real-time interactive preview of chassis finish
-                    </p>
-                  </div>
+      {/* TAB 3: Color Spectrum & Personalization */}
+      {activeTab === 'colors' && (() => {
+        const TEXTURE_OPTIONS = [
+          { id: 'Smooth', label: 'Smooth', bgImage: 'none' },
+          {
+            id: 'Brushed Metal',
+            label: 'Brushed Metal',
+            bgImage: 'repeating-linear-gradient(90deg, rgba(255,255,255,0.04) 0px, rgba(255,255,255,0.04) 1px, transparent 1px, transparent 4px)',
+          },
+          {
+            id: 'Powder Coat',
+            label: 'Powder Coat',
+            bgImage: 'radial-gradient(rgba(255,255,255,0.09) 1px, transparent 1px)',
+          },
+          {
+            id: 'Ribbed',
+            label: 'Architectural Ribbed',
+            bgImage: 'repeating-linear-gradient(180deg, rgba(0,0,0,0.12) 0px, rgba(0,0,0,0.12) 2px, transparent 2px, transparent 8px)',
+          },
+        ];
 
-                  <button
-                    onClick={() => setIsLightModeSimulation(!isLightModeSimulation)}
-                    className="p-2 rounded-xl water-pill text-xs font-mono flex items-center gap-1.5"
-                    title="Toggle daylight/ambient lighting"
-                  >
-                    <Sun className="w-3.5 h-3.5" />
-                    <span>{isLightModeSimulation ? 'Daylight 5000K' : 'Warm Ambient'}</span>
-                  </button>
-                </div>
+        const FINISH_OPTIONS = [
+          { id: 'Matte', label: 'Matte', overlay: 'bg-black/10' },
+          { id: 'Satin', label: 'Satin', overlay: 'bg-gradient-to-tr from-black/20 via-transparent to-white/15' },
+          { id: 'Semi-Gloss', label: 'Semi-Gloss', overlay: 'bg-gradient-to-br from-white/30 via-transparent to-black/25' },
+          { id: 'Anodized', label: 'Anodized', overlay: 'bg-gradient-to-r from-white/20 via-black/10 to-white/20' },
+        ];
 
-                {/* Simulated HVAC Unit Chassis */}
-                <div
-                  className={`w-full h-72 rounded-2xl p-6 flex flex-col justify-between border shadow-inner transition-all duration-300 ${isLightModeSimulation ? 'bg-[#EAEFF4]' : 'bg-[#1A1E24]'
-                    }`}
-                  style={{
-                    boxShadow: 'inset 0 2px 10px rgba(0,0,0,0.2)'
-                  }}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[10px] tracking-widest uppercase text-slate-400">
-                      NO-TECH MODULAR CHASSIS 2.0-5.0 TON
-                    </span>
-                    <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-black/40 text-white font-bold">
-                      {previewColor.code || 'RAL-7021'}
-                    </span>
-                  </div>
+        const COMPARTMENT_ZONES = [
+          { id: 1, label: 'Blower' },
+          { id: 2, label: 'Heating' },
+          { id: 3, label: 'Evap Coil' },
+          { id: 4, label: 'Filtration' },
+        ];
 
-                  {/* Modular Cabinet Face with selected panel color */}
-                  <div className="my-auto mx-auto w-full max-w-sm rounded-xl overflow-hidden border-2 border-slate-700/50 shadow-2xl">
-                    <div
-                      className="h-36 rounded-lg p-4 flex flex-col justify-between transition-colors duration-300 relative overflow-hidden"
-                      style={{ backgroundColor: previewColor.hex }}
-                    >
-                      <div className="absolute inset-0 bg-gradient-to-tr from-black/25 via-transparent to-white/15 pointer-events-none" />
+        const activeTextureObj = TEXTURE_OPTIONS.find((t) => t.id === selectedTexture) || TEXTURE_OPTIONS[0];
+        const activeFinishObj = FINISH_OPTIONS.find((f) => f.id === selectedFinish) || FINISH_OPTIONS[0];
 
-                      <div className="flex items-center justify-between relative z-10">
-                        <span
-                          className="font-mono text-[11px] font-extrabold tracking-wider"
-                          style={{ color: previewColor.text || '#FFFFFF' }}
-                        >
-                          LOCAL INDUSTRIES
-                        </span>
-                        <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-black/40 text-white">
-                          {previewColor.name}
-                        </span>
-                      </div>
+        const applyColorSelection = (colorObj) => {
+          if (activeZone === 'exterior') {
+            setPreviewColor(colorObj);
+          } else {
+            setCompartmentColors((prev) => ({
+              ...prev,
+              [activeZone]: colorObj,
+            }));
+          }
+        };
 
-                      <div className="grid grid-cols-4 gap-2 relative z-10">
-                        {[1, 2, 3, 4].map((num) => (
-                          <div
-                            key={num}
-                            className="bg-black/35 backdrop-blur-xs rounded p-1.5 text-center border border-white/10"
-                          >
-                            <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 mx-auto mb-1 animate-pulse" />
-                            <span className="font-mono text-[8px] text-white/90 block">M{num}</span>
-                          </div>
-                        ))}
-                      </div>
+        const activeZoneColor = activeZone === 'exterior'
+          ? previewColor
+          : (compartmentColors[activeZone] || previewColor);
+
+        return (
+          <div className="space-y-6 w-full">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 w-full items-start">
+              {/* Left: Sticky Interactive System Visualizer (7 cols — stays visible while customizing) */}
+              <div className="xl:col-span-7 xl:sticky xl:top-6 water-card rounded-2xl p-6 border border-white/80 dark:border-white/10 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-4 gap-2 flex-wrap">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-mono tracking-wider">
+                        Live System Personalization Preview
+                      </h3>
+                      <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
+                        {selectedTexture} Texture · {selectedFinish} Finish · Live updates
+                      </p>
                     </div>
-                  </div>
 
-                  <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
-                    <span>Active Selected Color: <strong className="text-white">{previewColor.name}</strong></span>
-                    <span>Hex: {previewColor.hex}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Swatch Selector Row */}
-              <div className="mt-5 pt-4 border-t border-slate-100/90 dark:border-white/5">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-mono uppercase font-bold text-[#6D6E71]">
-                    Hover or Click to Test Palette:
-                  </span>
-                  <span className="text-xs font-mono text-[#A4A77E]">{colors.length} Color Presets</span>
-                </div>
-                <SwatchPicker
-                  colors={colors}
-                  selectedColor={previewColor.hex}
-                  onSelectColor={(c) => setPreviewColor(c)}
-                  size="lg"
-                />
-              </div>
-            </div>
-
-            {/* Right: Color Table & Controls (5 cols) */}
-            <div className="xl:col-span-5 water-card rounded-2xl p-6 border border-white/80 dark:border-white/10 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-mono tracking-wider">
-                    Prescribed Color Spectrum
-                  </h3>
-                  <button
-                    onClick={() => setIsAddColorModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-[#73784F] dark:text-[#A4A77E] hover:underline"
-                  >
-                    <span>Add Custom Color</span>
-                  </button>
-                </div>
-
-                <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
-                  {colors.map((c) => (
-                    <div
-                      key={c.id}
-                      onMouseEnter={() => setPreviewColor(c)}
-                      onClick={() => setPreviewColor(c)}
-                      className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${previewColor.hex === c.hex
-                        ? 'border-[#A4A77E] bg-[#F8FAF6] dark:bg-[#1E251E]'
-                        : 'border-slate-100 dark:border-white/5 hover:bg-white/80 dark:hover:bg-[#22262C]'
-                        }`}
+                    <button
+                      onClick={() => setIsLightModeSimulation(!isLightModeSimulation)}
+                      className="p-2 rounded-xl water-pill text-xs font-mono flex items-center gap-1.5"
+                      title="Toggle daylight/ambient lighting"
                     >
-                      <div className="flex items-center gap-3">
-                        <span
-                          className="w-6 h-6 rounded-lg border border-black/15 dark:border-white/20 flex-shrink-0 shadow-2xs"
-                          style={{ backgroundColor: c.hex }}
-                        />
-                        <div>
-                          <div className="text-xs font-bold text-slate-900 dark:text-white">
-                            {c.name}
-                          </div>
-                          <div className="font-mono text-[10px] text-[#6D6E71] dark:text-[#8D8E92]">
-                            {c.hex} • {c.code || 'Standard'}
-                          </div>
+                      <Sun className="w-3.5 h-3.5" />
+                      <span>{isLightModeSimulation ? 'Daylight 5000K' : 'Warm Ambient'}</span>
+                    </button>
+                  </div>
+
+                  {/* Simulated HVAC Unit Chassis */}
+                  <div
+                    className={`w-full min-h-[296px] rounded-2xl p-6 flex flex-col justify-between border shadow-inner transition-all duration-300 ${isLightModeSimulation ? 'bg-[#EAEFF4]' : 'bg-[#1A1E24]'
+                      }`}
+                    style={{
+                      boxShadow: 'inset 0 2px 10px rgba(0,0,0,0.2)'
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] tracking-widest uppercase text-slate-400">
+                        NO-TECH MODULAR CHASSIS 2.0-5.0 TON
+                      </span>
+                      <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-black/40 text-white font-bold">
+                        {activeZoneColor.code || activeZoneColor.hex}
+                      </span>
+                    </div>
+
+                    {/* Modular Cabinet Face with exterior + compartment-specific colors, texture & finish */}
+                    <div className="my-4 mx-auto w-full max-w-md rounded-xl overflow-hidden border-2 border-slate-700/50 shadow-2xl">
+                      <div
+                        className="rounded-lg p-4 flex flex-col justify-between gap-4 transition-colors duration-300 relative overflow-hidden"
+                        style={{
+                          backgroundColor: previewColor.hex,
+                          backgroundImage: activeTextureObj.bgImage,
+                          backgroundSize: selectedTexture === 'Powder Coat' ? '6px 6px' : undefined,
+                        }}
+                      >
+                        <div className={`absolute inset-0 pointer-events-none transition-all duration-300 ${activeFinishObj.overlay}`} />
+
+                        <div className="flex items-center justify-between relative z-10">
+                          <span
+                            className="font-mono text-[11px] font-extrabold tracking-wider"
+                            style={{ color: previewColor.text || '#FFFFFF' }}
+                          >
+                            NO-TECH HVAC
+                          </span>
+                          <span className="text-[9px] font-mono px-2 py-0.5 rounded bg-black/45 text-white">
+                            {previewColor.name} · {selectedTexture} · {selectedFinish}
+                          </span>
+                        </div>
+
+                        {/* 4 Live Compartment Panels */}
+                        <div className="grid grid-cols-4 gap-2 relative z-10">
+                          {COMPARTMENT_ZONES.map((zone) => {
+                            const zoneColor = compartmentColors[zone.id] || previewColor;
+                            const isZoneActive = activeZone === zone.id;
+                            return (
+                              <button
+                                key={zone.id}
+                                type="button"
+                                onClick={() => setActiveZone(zone.id)}
+                                style={{
+                                  backgroundColor: zoneColor.hex,
+                                  backgroundImage: activeTextureObj.bgImage,
+                                  backgroundSize: selectedTexture === 'Powder Coat' ? '6px 6px' : undefined,
+                                }}
+                                className={`rounded-lg p-2 text-center border transition-all relative overflow-hidden ${isZoneActive
+                                  ? 'border-white ring-2 ring-white/60 scale-[1.03]'
+                                  : 'border-white/25 hover:border-white/60'
+                                  }`}
+                                title={`Click to customize ${zone.label} color`}
+                              >
+                                <div className={`absolute inset-0 pointer-events-none ${activeFinishObj.overlay}`} />
+                                <div className="relative z-10 bg-black/35 rounded py-1.5 px-1">
+                                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 mx-auto mb-1 animate-pulse" />
+                                  <span className="font-mono text-[8.5px] font-bold text-white block truncate">
+                                    C{zone.id}
+                                  </span>
+                                  <span className="font-sans text-[8px] text-white/85 block truncate">
+                                    {zone.label}
+                                  </span>
+                                </div>
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
-
-                      <div className="flex items-center gap-2">
-                        {c.isDefault ? (
-                          <span className="font-mono text-[9px] px-2 py-0.5 rounded-full water-pill text-slate-800 dark:text-slate-200 font-bold uppercase">
-                            Default
-                          </span>
-                        ) : (
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDeleteColor(c.id);
-                            }}
-                            className="p-1 text-slate-400 hover:text-red-500 rounded"
-                            title="Remove Color"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        )}
-                      </div>
                     </div>
-                  ))}
+
+                    <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 flex-wrap gap-2">
+                      <span>
+                        Editing: <strong className="text-white uppercase">{activeZone === 'exterior' ? 'Exterior Housing' : `C${activeZone} ${COMPARTMENT_ZONES.find(z => z.id === activeZone)?.label}`}</strong>
+                      </span>
+                      <span>
+                        Color: <strong className="text-white">{activeZoneColor.name}</strong> ({activeZoneColor.hex})
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Target Zone Selector + Color Wheel + Swatch Grid */}
+                <div className="mt-5 pt-4 border-t border-slate-100/90 dark:border-white/5 space-y-4">
+                  {/* Target Zone Pills */}
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => setActiveZone('exterior')}
+                        className={`px-3 py-1.5 rounded-xl text-[11px] font-mono font-bold transition-all ${activeZone === 'exterior'
+                          ? 'clean-pill-active shadow-sm'
+                          : 'water-pill text-slate-600 dark:text-slate-300'
+                          }`}
+                      >
+                        Exterior
+                      </button>
+                      {COMPARTMENT_ZONES.map((zone) => (
+                        <button
+                          key={zone.id}
+                          type="button"
+                          onClick={() => setActiveZone(zone.id)}
+                          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-mono font-bold transition-all flex items-center gap-1.5 ${activeZone === zone.id
+                            ? 'clean-pill-active shadow-sm'
+                            : 'water-pill text-slate-600 dark:text-slate-300'
+                            }`}
+                        >
+                          <span
+                            className="w-2.5 h-2.5 rounded-full border border-black/20"
+                            style={{ backgroundColor: (compartmentColors[zone.id] || previewColor).hex }}
+                          />
+                          <span>{zone.label}</span>
+                        </button>
+                      ))}
+                    </div>
+
+                    {Object.keys(compartmentColors).length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setCompartmentColors({})}
+                        className="text-[11px] font-mono text-[#73784F] dark:text-[#A4A77E] hover:underline font-semibold"
+                      >
+                        Match All to Exterior
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Color Wheel + Swatch Grid */}
+                  <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <div className="flex items-center gap-2.5">
+                      <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl water-pill cursor-pointer text-xs font-mono font-semibold text-slate-700 dark:text-slate-200">
+                        <input
+                          type="color"
+                          value={activeZoneColor.hex}
+                          onChange={(e) =>
+                            applyColorSelection({
+                              id: `wheel-${activeZone}`,
+                              name: 'Custom Color',
+                              hex: e.target.value.toUpperCase(),
+                              code: 'CUSTOM',
+                              text: '#FFFFFF',
+                            })
+                          }
+                          className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent p-0"
+                          title="Open color wheel"
+                        />
+                        <span>Color Wheel</span>
+                      </label>
+                      <span className="text-[11px] font-mono text-[#6D6E71]">or choose preset:</span>
+                    </div>
+                    <span className="text-xs font-mono text-[#A4A77E]">{colors.length} Color Presets</span>
+                  </div>
+
+                  <SwatchPicker
+                    colors={colors}
+                    selectedColor={activeZoneColor.hex}
+                    onSelectColor={(c) => applyColorSelection(c)}
+                    size="lg"
+                  />
                 </div>
               </div>
 
-              <div className="mt-4 pt-3 border-t border-slate-100/90 dark:border-white/5 text-[11px] text-[#6D6E71] dark:text-[#8D8E92]">
-                Dark Gray (#373A3C) is the factory default front panel color for No-Tech HVAC chassis.
+              {/* Right: Texture, Finish & Color Spectrum Controls (5 cols) */}
+              <div className="xl:col-span-5 space-y-5">
+                {/* Texture & Finish Options Card */}
+                <div className="water-card rounded-2xl p-6 border border-white/80 dark:border-white/10 space-y-4">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-mono tracking-wider">
+                    Texture &amp; Finish Options
+                  </h3>
+
+                  <div>
+                    <span className="block text-[10.5px] font-mono uppercase font-bold text-[#6D6E71] mb-2">
+                      Surface Texture
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      {TEXTURE_OPTIONS.map((tex) => (
+                        <button
+                          key={tex.id}
+                          type="button"
+                          onClick={() => setSelectedTexture(tex.id)}
+                          className={`px-3 py-2 rounded-xl text-xs font-semibold text-left border transition-all ${selectedTexture === tex.id
+                            ? 'border-[#A4A77E] bg-[#F8FAF6] dark:bg-[#1E251E] text-slate-900 dark:text-white shadow-xs'
+                            : 'border-slate-200/80 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-white/5'
+                            }`}
+                        >
+                          {tex.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="block text-[10.5px] font-mono uppercase font-bold text-[#6D6E71] mb-2">
+                      Surface Finish
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      {FINISH_OPTIONS.map((fin) => (
+                        <button
+                          key={fin.id}
+                          type="button"
+                          onClick={() => setSelectedFinish(fin.id)}
+                          className={`px-3 py-2 rounded-xl text-xs font-semibold text-left border transition-all ${selectedFinish === fin.id
+                            ? 'border-[#A4A77E] bg-[#F8FAF6] dark:bg-[#1E251E] text-slate-900 dark:text-white shadow-xs'
+                            : 'border-slate-200/80 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-white/5'
+                            }`}
+                        >
+                          {fin.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Color Table Card */}
+                <div className="water-card rounded-2xl p-6 border border-white/80 dark:border-white/10 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-mono tracking-wider">
+                        Prescribed Color Spectrum
+                      </h3>
+                      <button
+                        onClick={() => setIsAddColorModalOpen(true)}
+                        className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-[#73784F] dark:text-[#A4A77E] hover:underline"
+                      >
+                        <span>Add Custom Color</span>
+                      </button>
+                    </div>
+
+                    <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
+                      {colors.map((c) => (
+                        <div
+                          key={c.id}
+                          onMouseEnter={() => applyColorSelection(c)}
+                          onClick={() => applyColorSelection(c)}
+                          className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${activeZoneColor.hex === c.hex
+                            ? 'border-[#A4A77E] bg-[#F8FAF6] dark:bg-[#1E251E]'
+                            : 'border-slate-100 dark:border-white/5 hover:bg-white/80 dark:hover:bg-[#22262C]'
+                            }`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <span
+                              className="w-6 h-6 rounded-lg border border-black/15 dark:border-white/20 flex-shrink-0 shadow-2xs"
+                              style={{ backgroundColor: c.hex }}
+                            />
+                            <div>
+                              <div className="text-xs font-bold text-slate-900 dark:text-white">
+                                {c.name}
+                              </div>
+                              <div className="font-mono text-[10px] text-[#6D6E71] dark:text-[#8D8E92]">
+                                {c.hex} • {c.code || 'Standard'}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {c.isDefault ? (
+                              <span className="font-mono text-[9px] px-2 py-0.5 rounded-full water-pill text-slate-800 dark:text-slate-200 font-bold uppercase">
+                                Default
+                              </span>
+                            ) : (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDeleteColor(c.id);
+                                }}
+                                className="p-1 text-slate-400 hover:text-red-500 rounded"
+                                title="Remove Color"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-slate-100/90 dark:border-white/5 text-[11px] text-[#6D6E71] dark:text-[#8D8E92]">
+                    Dark Gray (#373A3C) is the factory default front panel color for No-Tech HVAC chassis.
+                  </div>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* TAB 4: Compartment Pricing & Financing */}
       {activeTab === 'financing' && (
