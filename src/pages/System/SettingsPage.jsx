@@ -125,11 +125,11 @@ export const SettingsPage = () => {
           </div>
         </div>
 
-        {/* Local Mechanical Compliance Toggles */}
+        {/* No-Tech HVAC Compliance Toggles */}
         <div className="water-card rounded-2xl p-6 border border-white/80 dark:border-white/10 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
-              Local Mechanical Compliance Rules
+              No-Tech HVAC Compliance Rules
             </h3>
             <LocalMechanicalBadge />
           </div>
@@ -143,7 +143,7 @@ export const SettingsPage = () => {
                 className="rounded text-[#A4A77E] focus:ring-[#A4A77E] w-4 h-4"
               />
               <span className="font-semibold text-slate-800 dark:text-slate-200">
-                Require Certificate of Insurance to list Local Mechanical before approval
+                Require Certificate of Insurance to list No-Tech HVAC Systems before approval
               </span>
             </label>
 

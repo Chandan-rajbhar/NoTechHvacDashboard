@@ -304,15 +304,15 @@ export const UsersRolesPage = () => {
       risk: 'Critical',
       description: 'Modification of corporate metadata, token palettes, and hub regional boundaries.',
     },
-    'Audit Local Mechanical QC Submissions': {
+    'Audit No-Tech HVAC QC Submissions': {
       domain: 'Quality Control',
       risk: 'High',
       description: 'Statutory verification of zero refrigerant loss, Delta-T benchmarks, and RFID coupling.',
     },
-    'Approve & Issue LM Contractor Certificates': {
+    'Approve & Issue Contractor Certificates': {
       domain: 'Regulatory Authority',
       risk: 'Critical',
-      description: 'Issuance of official Local Mechanical certification seals and license credentials.',
+      description: 'Issuance of official No-Tech HVAC Contractor Authorization Team certification seals and license credentials.',
     },
     'Flag Repeat Installation Deficiencies': {
       domain: 'Quality Enforcement',
@@ -371,7 +371,7 @@ export const UsersRolesPage = () => {
           'Payment Refunds',
           'Batch Overrides',
           'System Config',
-          'Audit Local Mechanical QC Submissions',
+          'Audit No-Tech HVAC QC Submissions',
         ];
       case 'Contractor':
         return [
@@ -1158,7 +1158,7 @@ export const UsersRolesPage = () => {
           {[
             { id: 'overview', title: 'Overview', icon: UserCheck },
             { id: 'scopes', title: 'Granted Scopes & Permissions', badge: `${selectedUser.permissions?.length || 0}`, icon: Key },
-            { id: 'qc', title: 'Local Mechanical QC & Enforcement', badge: 'Verified', icon: Award },
+            { id: 'qc', title: 'No-Tech HVAC QC & Enforcement', badge: 'Verified', icon: Award },
             { id: 'audit', title: 'Audit Trail & Session Activity', badge: `${selectedUser.recentActivity?.length || 4}`, icon: Activity },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -1297,7 +1297,7 @@ export const UsersRolesPage = () => {
                   <div className="flex items-center justify-between py-1 border-b border-slate-50 dark:border-[#262A30]">
                     <span className="text-slate-500 dark:text-slate-400">Quality Oversight Affiliation:</span>
                     <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                      Local Mechanical Regulatory Authority
+                      No-Tech HVAC Compliance Team
                     </span>
                   </div>
 
@@ -1336,14 +1336,14 @@ export const UsersRolesPage = () => {
                     <div>
                       <span className="font-bold text-slate-900 dark:text-white block">
                         {isLM
-                          ? 'Local Mechanical Quality Review Authority'
+                          ? 'No-Tech HVAC Compliance Team Authority'
                           : isSuper
                           ? 'Full Executive Console & Override Authority'
                           : 'Operational Quota & Dispatch Oversight'}
                       </span>
                       <p className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] mt-0.5 leading-relaxed">
                         {isLM
-                          ? 'Holds statutory jurisdiction under the Local Mechanical Quality & Regulatory Office. Authorized to approve or reject installer credentials and inspect zero refrigerant loss telemetry.'
+                          ? 'Holds statutory jurisdiction under the No-Tech HVAC Compliance Team. Authorized to approve or reject installer credentials and inspect zero refrigerant loss telemetry.'
                           : isSuper
                           ? 'Unrestricted console authority over chassis quotas, $200 reservation fees, batch overrides, and contractor revocation policies.'
                           : 'Manages chassis fulfillment queues, warehouse compartment stock, and technician appointment windows.'}
@@ -1357,7 +1357,7 @@ export const UsersRolesPage = () => {
                     <div className="flex items-center gap-2">
                       <CheckCircle className="w-4 h-4 text-emerald-600" />
                       <span className="font-medium text-slate-800 dark:text-slate-200">
-                        Local Mechanical QC Audits
+                        No-Tech HVAC QC Audits
                       </span>
                     </div>
                     <span className="font-mono text-[10.5px] font-bold text-emerald-600 uppercase">
@@ -1491,13 +1491,13 @@ export const UsersRolesPage = () => {
           </div>
         )}
 
-        {/* ==================== TAB 3: LOCAL MECHANICAL QC & ENFORCEMENT ==================== */}
+        {/* ==================== TAB 3: NO-TECH HVAC QC & ENFORCEMENT ==================== */}
         {profileTab === 'qc' && (
           <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-6">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
               <div>
                 <h3 className="text-sm font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
-                  Local Mechanical Quality & Regulatory Jurisdiction
+                  No-Tech HVAC Compliance &amp; Quality Jurisdiction
                 </h3>
                 <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
                   Zero-refrigerant-loss compliance, RFID telemetry audits, and certified contractor credentials.
@@ -1518,7 +1518,7 @@ export const UsersRolesPage = () => {
                 <span className="font-mono text-emerald-600 font-bold">100% Compliant</span>
               </div>
               <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                All modular chassis disconnections and replacements must utilize factory pre-charged hermetic quick-connect dry couplings. Installation technicians without active Local Mechanical certifications are restricted from commissioning units.
+                All modular chassis disconnections and replacements must utilize factory pre-charged hermetic quick-connect dry couplings. Installation technicians without active No-Tech HVAC Contractor Authorization Team certifications are restricted from commissioning units.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs">
                 <div className="p-3 rounded-xl bg-white dark:bg-[#252A30] border border-slate-200/80 dark:border-[#383E47]">
@@ -1560,7 +1560,7 @@ export const UsersRolesPage = () => {
                   },
                   {
                     target: 'Robert Vance Jr. (Lic #CA-94812)',
-                    type: 'Local Mechanical Official Seal Issuance',
+                    type: 'Contractor Authorization Team Official Seal Issuance',
                     date: 'Oct 23, 2026',
                     status: 'Certificate Issued',
                   },

@@ -399,7 +399,7 @@ export const FundingRoundPage = () => {
               <div className="text-sm font-extrabold text-slate-900 dark:text-white font-mono">
                 {fundingRound.loggedSwaps}
               </div>
-              <p className="text-[11px] text-slate-500">Local Mechanical oversight</p>
+              <p className="text-[11px] text-slate-500">No-Tech HVAC Compliance Team oversight</p>
             </div>
           </div>
         </div>

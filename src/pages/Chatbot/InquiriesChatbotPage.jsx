@@ -94,7 +94,7 @@ export const InquiriesChatbotPage = () => {
   const [simMessages, setSimMessages] = useState([
     {
       sender: 'bot',
-      text: "Hello! I am the No-Tech HVAC & Local Mechanical Virtual Assistant. How can I assist you with reservations, modular compartment swaps, or contractor onboarding today?"
+      text: "Hello! I am the No-Tech HVAC Systems Virtual Assistant. How can I assist you with reservations, modular compartment swaps, or contractor onboarding today?"
     }
   ]);
   const [simInput, setSimInput] = useState('');
@@ -247,13 +247,13 @@ export const InquiriesChatbotPage = () => {
 
     setTimeout(() => {
       const lower = textToSend.toLowerCase();
-      let matchedReply = "Thank you for reaching out. A certified representative from Local Mechanical or No-Tech Support has been notified and will assist you shortly.";
+      let matchedReply = "Thank you for reaching out. A certified representative from the Contractor Authorization Team or No-Tech Support has been notified and will assist you shortly.";
 
       if (lower.includes('reserve') || lower.includes('fee') || lower.includes('200')) {
         matchedReply = responses['reserve-system']?.reply || matchedReply;
       } else if (lower.includes('compartment') || lower.includes('swap') || lower.includes('modular')) {
         matchedReply = responses['modular-swap']?.reply || matchedReply;
-      } else if (lower.includes('local mechanical') || lower.includes('authority') || lower.includes('role')) {
+      } else if (lower.includes('contractor authorization') || lower.includes('compliance') || lower.includes('authority') || lower.includes('role')) {
         matchedReply = responses['local-mech']?.reply || matchedReply;
       } else if (lower.includes('unselect') || lower.includes('change contractor')) {
         matchedReply = responses['manage-contractor']?.reply || matchedReply;
@@ -315,7 +315,7 @@ export const InquiriesChatbotPage = () => {
       width: '12%',
       render: (val) => {
         const isContractor = val === 'Contractor';
-        const isMech = val === 'Local Mechanical';
+        const isMech = val === 'Contractor Authorization Team';
         return (
           <span
             className={`inline-flex items-center font-mono text-[10.5px] font-bold px-2.5 py-0.5 rounded-full ${
@@ -396,7 +396,7 @@ export const InquiriesChatbotPage = () => {
       options: [
         { label: 'Customer', value: 'Customer' },
         { label: 'Contractor', value: 'Contractor' },
-        { label: 'Local Mechanical', value: 'Local Mechanical' },
+        { label: 'Contractor Authorization Team', value: 'Contractor Authorization Team' },
       ],
     },
     {
@@ -552,7 +552,7 @@ export const InquiriesChatbotPage = () => {
       options: [
         { label: 'Customer', value: 'Customer' },
         { label: 'Contractor', value: 'Contractor' },
-        { label: 'Local Mechanical', value: 'Local Mechanical' },
+        { label: 'Contractor Authorization Team', value: 'Contractor Authorization Team' },
         { label: 'All Roles', value: 'all' },
       ],
     },
@@ -767,7 +767,7 @@ export const InquiriesChatbotPage = () => {
               </div>
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Local Mechanical & No-Tech Virtual Simulator
+                  No-Tech HVAC Systems Virtual Simulator
                 </h3>
                 <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
                   Simulate live customer queries and verify NLP automated fallback routing.
@@ -779,7 +779,7 @@ export const InquiriesChatbotPage = () => {
                 setSimMessages([
                   {
                     sender: 'bot',
-                    text: "Conversation reset. Hello! I am the No-Tech HVAC & Local Mechanical Virtual Assistant. How can I assist you today?"
+                    text: "Conversation reset. Hello! I am the No-Tech HVAC Systems Virtual Assistant. How can I assist you today?"
                   }
                 ]);
                 addToast('Simulator session reset', 'info');
@@ -836,7 +836,7 @@ export const InquiriesChatbotPage = () => {
           >
             <input
               type="text"
-              placeholder="Ask about 2x6 frame, RFID swap, deposit fee, Local Mechanical..."
+              placeholder="Ask about 2x6 frame, RFID swap, deposit fee, compliance..."
               value={simInput}
               onChange={(e) => setSimInput(e.target.value)}
               className="flex-1 px-4 py-2.5 rounded-xl text-xs border border-slate-200 dark:border-[#383E47] bg-white/90 dark:bg-[#22262C] text-slate-900 dark:text-white shadow-inner focus:outline-none focus:ring-2 focus:ring-[#A4A77E]"
@@ -988,7 +988,7 @@ export const InquiriesChatbotPage = () => {
                   >
                     <option value="Customer">Customer</option>
                     <option value="Contractor">Contractor</option>
-                    <option value="Local Mechanical">Local Mechanical</option>
+                    <option value="Contractor Authorization Team">Contractor Authorization Team</option>
                   </CustomSelect>
                 </div>
                 <div>
@@ -1198,7 +1198,7 @@ export const InquiriesChatbotPage = () => {
               >
                 <option value="Customer">Customer</option>
                 <option value="Contractor">Contractor</option>
-                <option value="Local Mechanical">Local Mechanical</option>
+                <option value="Contractor Authorization Team">Contractor Authorization Team</option>
               </CustomSelect>
             </div>
             <div>
@@ -1288,7 +1288,7 @@ export const InquiriesChatbotPage = () => {
               >
                 <option value="Customer">Customer</option>
                 <option value="Contractor">Contractor</option>
-                <option value="Local Mechanical">Local Mechanical</option>
+                <option value="Contractor Authorization Team">Contractor Authorization Team</option>
               </CustomSelect>
             </div>
             <div>
@@ -1312,7 +1312,7 @@ export const InquiriesChatbotPage = () => {
             <textarea
               rows={4}
               required
-              placeholder="Official guidance according to Local Mechanical specifications..."
+              placeholder="Official guidance according to No-Tech HVAC Compliance Team specifications..."
               value={newFaqData.reply}
               onChange={(e) => setNewFaqData({ ...newFaqData, reply: e.target.value })}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/90 dark:bg-[#22262C] text-slate-900 dark:text-white"
@@ -1389,7 +1389,7 @@ export const InquiriesChatbotPage = () => {
                 >
                   <option value="Customer">Customer</option>
                   <option value="Contractor">Contractor</option>
-                  <option value="Local Mechanical">Local Mechanical</option>
+                  <option value="Contractor Authorization Team">Contractor Authorization Team</option>
                   <option value="all">All Roles</option>
                 </CustomSelect>
               </div>

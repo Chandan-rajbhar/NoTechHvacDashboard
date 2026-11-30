@@ -1,4 +1,4 @@
-﻿// No-Tech HVAC / Local Industries Comprehensive Mock Data Model
+// No-Tech HVAC / Local Industries Comprehensive Mock Data Model
 // Conforms directly to the system architecture and PDF documentation
 
 export const COLOR_SPECTRUM = [
@@ -575,7 +575,7 @@ export const CONTRACTOR_APPROVALS_QUEUE = [
       { id: 'doc-2', name: 'State Contractor License', type: 'C-20 HVAC Lic #CA-891022', file: 'CA_License_C20_891022.pdf', verified: true, verifiedAt: '2026-10-19' },
       { id: 'doc-3', name: 'Business Address Verification', type: 'Utility & Commercial Lease', file: 'Business_Premises_Lease_Sacramento.pdf', verified: true, verifiedAt: '2026-10-19' },
       { id: 'doc-4', name: 'Shipping Address (Depot)', type: 'Commercial Warehouse Depot', file: 'Depot_Address_Freight_Dock.pdf', verified: true, verifiedAt: '2026-10-20' },
-      { id: 'doc-5', name: 'Certificate of Insurance', type: '$2M Aggregate Liability (No-Tech HVAC Contractor Authorization Team must be listed)', file: 'COI_Travelers_LocalMechanical_Listed.pdf', verified: false, verifiedAt: null, notes: 'Confirming certificate holder address: No-Tech HVAC Contractor Authorization Team Quality Authority, Suite 400.' },
+      { id: 'doc-5', name: 'Certificate of Insurance', type: '$2M Aggregate Liability (No-Tech HVAC Contractor Authorization Team must be listed)', file: 'COI_Travelers_NoTechHVAC_Listed.pdf', verified: false, verifiedAt: null, notes: 'Confirming certificate holder address: No-Tech HVAC Contractor Authorization Team Quality Authority, Suite 400.' },
     ],
     trainingVideoDone: true,
     questionnaireScore: 10,
@@ -639,7 +639,7 @@ export const CONTRACTOR_APPROVALS_QUEUE = [
       { id: 'doc-2', name: 'State Contractor License', type: 'C-20 HVAC Lic #CA-512099', file: 'CA_Lic_512099.pdf', verified: true },
       { id: 'doc-3', name: 'Business Address Verification', type: 'Property Deed', file: 'SantaRosa_Commercial.pdf', verified: true },
       { id: 'doc-4', name: 'Shipping Address (Depot)', type: 'Freight Dock', file: 'FreightDock_SantaRosa.pdf', verified: true },
-      { id: 'doc-5', name: 'Certificate of Insurance', type: 'COI $2M Policy (No-Tech HVAC Systems Listed)', file: 'COI_Approved_LocalMech.pdf', verified: true },
+      { id: 'doc-5', name: 'Certificate of Insurance', type: 'COI $2M Policy (No-Tech HVAC Systems Listed)', file: 'COI_Approved_NoTechHVAC.pdf', verified: true },
     ],
     trainingVideoDone: true,
     questionnaireScore: 10,

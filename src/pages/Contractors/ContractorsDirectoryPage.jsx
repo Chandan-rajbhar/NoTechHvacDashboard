@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import {
   HardHat,
   Star,
@@ -445,7 +445,7 @@ export const ContractorsDirectoryPage = () => {
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-500 block">Email</span>
-                  <span className="font-mono text-slate-800 dark:text-slate-200">{selectedContractor.email || 'contractor@localmech.org'}</span>
+                  <span className="font-mono text-slate-800 dark:text-slate-200">{selectedContractor.email || 'contractor@notechhvac.com'}</span>
                 </div>
               </div>
             </div>
@@ -645,7 +645,7 @@ export const ContractorsDirectoryPage = () => {
               form="create-contractor-form"
               className="px-5 py-2 rounded-xl clean-pill-active font-semibold shadow-sm"
             >
-              Certify & Issue LM-CERT
+              Certify & Issue NT-CERT
             </button>
           </>
         }

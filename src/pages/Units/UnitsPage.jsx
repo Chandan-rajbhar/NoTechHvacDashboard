@@ -420,7 +420,7 @@ export const UnitsPage = () => {
                     <span className="font-mono text-xs font-bold uppercase text-slate-900 dark:text-white">
                       Edit Module Specifications
                     </span>
-                    <span className="font-mono text-[10px] text-[#6D6E71]">Local Mech QA</span>
+                    <span className="font-mono text-[10px] text-[#6D6E71]">No-Tech HVAC Compliance Team</span>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
@@ -580,7 +580,7 @@ export const UnitsPage = () => {
                       <History className="w-3.5 h-3.5" />
                       <span>Module Swap & Diagnostic Log</span>
                     </h4>
-                    <span className="text-[10px] font-mono text-[#6D6E71]">Local Mech Audited</span>
+                    <span className="text-[10px] font-mono text-[#6D6E71]">No-Tech Compliance Audited</span>
                   </div>
 
                   <div className="space-y-2">
