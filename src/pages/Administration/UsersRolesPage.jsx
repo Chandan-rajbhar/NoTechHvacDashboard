@@ -1887,9 +1887,8 @@ export const UsersRolesPage = () => {
                     />
                     <span
                       title={isActive ? 'Active' : 'Inactive'}
-                      className={`absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full border-2 border-white dark:border-[#1E2228] ${
-                        isActive ? 'bg-emerald-500' : 'bg-slate-400'
-                      }`}
+                      className={`absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full border-2 border-white dark:border-[#1E2228] ${isActive ? 'bg-emerald-500' : 'bg-slate-400'
+                        }`}
                     />
                   </div>
 

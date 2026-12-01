@@ -69,7 +69,7 @@ export const Sidebar = () => {
       badge: 'Auth Team',
       items: [
         { path: '/contractor-approvals', label: 'Contractor Approvals', icon: UserCheck, countBadge: '4' },
-        { path: '/contractors', label: 'Contractors Directory', icon: HardHat },
+        { path: '/contractors', label: 'Contractors', icon: HardHat },
         { path: '/training-questionnaire', label: 'Training & Questionnaire', icon: GraduationCap },
         { path: '/installations-qc', label: 'Installations & QC', icon: ClipboardCheck, countBadge: '3', alertBadge: true },
       ],

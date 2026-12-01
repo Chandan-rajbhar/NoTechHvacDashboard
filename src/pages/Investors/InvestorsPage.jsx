@@ -390,6 +390,12 @@ export const InvestorsPage = () => {
         },
       });
       if (signUpError) throw signUpError;
+      if (signUpData?.user?.identities && signUpData.user.identities.length === 0) {
+        const msg = 'An account with this email already exists.';
+        setFormErrors((prev) => ({ ...prev, email: msg }));
+        addToast(`${msg} Please use a different email.`, 'error');
+        return;
+      }
 
       const newUserId = signUpData?.user?.id;
       if (!newUserId) {
@@ -398,14 +404,18 @@ export const InvestorsPage = () => {
 
       const { error: userUpdateErr } = await supabase
         .from('users')
-        .update({
-          full_name: trimmedName,
-          phone: formData.phone.trim() || null,
-          avatar_url: formData.avatar || null,
-          role: 'Investor',
-          status: 'Active',
-        })
-        .eq('id', newUserId);
+        .upsert(
+          {
+            id: newUserId,
+            email: trimmedEmail,
+            full_name: trimmedName,
+            phone: formData.phone.trim() || null,
+            avatar_url: formData.avatar || null,
+            role: 'Investor',
+            status: 'Active',
+          },
+          { onConflict: 'id' }
+        );
       if (userUpdateErr) throw userUpdateErr;
 
       const { error: invUpsertErr } = await supabase
@@ -771,7 +781,7 @@ export const InvestorsPage = () => {
             {isEditMode && (
               <div>
                 <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Account Status
+                  Status
                 </label>
                 <CustomSelect
                   value={formData.status}
@@ -815,7 +825,7 @@ export const InvestorsPage = () => {
                 value={formData.password}
                 error={formErrors.password}
                 onChange={(e) => updateForm({ password: e.target.value })}
-                rightSlot={
+                rightElement={
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
@@ -834,7 +844,7 @@ export const InvestorsPage = () => {
                 value={formData.confirmPassword}
                 error={formErrors.confirmPassword}
                 onChange={(e) => updateForm({ confirmPassword: e.target.value })}
-                rightSlot={
+                rightElement={
                   <button
                     type="button"
                     onClick={() => setShowConfirmPassword((prev) => !prev)}

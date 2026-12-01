@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   HardHat,
   Star,
@@ -6,800 +7,1185 @@ import {
   Phone,
   Mail,
   MapPin,
-  RefreshCw,
-  AlertTriangle,
-  UserX,
-  FileCheck,
-  Award,
-  ChevronRight,
   Plus,
   Edit2,
   Trash2,
   Eye,
-  CheckCircle,
+  EyeOff,
+  ArrowLeft,
+  Calendar,
+  Building2,
+  Briefcase,
+  Award,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
+import { Button } from '../../components/common/Button';
+import { IconButton } from '../../components/common/IconButton';
+import { Avatar } from '../../components/common/Avatar';
+import { AvatarUploadField } from '../../components/common/AvatarUploadField';
 import { DataTable } from '../../components/common/DataTable';
+import { KpiCard } from '../../components/common/KpiCard';
 import { CustomSelect } from '../../components/common/CustomSelect';
 import { StatusPill } from '../../components/common/StatusPill';
 import { SlideOverPanel } from '../../components/common/SlideOverPanel';
-import { ApprovedByLocalMechanicalSeal } from '../../assets/logos';
-import { MockService } from '../../data/mockService';
+import { InputField } from '../../components/common/InputField';
+import { ConfirmModal } from '../../components/common/ConfirmModal';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useApp } from '../../context/AppContext';
+
+const EMPTY_CONTRACTOR_FORM = {
+  avatar: '',
+  name: '',
+  company: '',
+  phone: '',
+  email: '',
+  region: '',
+  businessAddress: '',
+  shippingAddress: '',
+  epaLicense: '',
+  stateLicense: '',
+  experienceYears: '0',
+  distanceMiles: '0',
+  insuranceCarrier: '',
+  specialties: 'Modular Compartment Swaps, Airflow Diagnostics',
+  approvalStatus: 'Pending',
+  status: 'Active',
+  password: '',
+  confirmPassword: '',
+};
+
+const isDuplicateEmailError = (err) => {
+  const rawMsg = (err?.message || '').toLowerCase();
+  return (
+    err?.code === '23505' ||
+    rawMsg.includes('already registered') ||
+    rawMsg.includes('already exists') ||
+    rawMsg.includes('user_already_exists')
+  );
+};
 
 export const ContractorsDirectoryPage = () => {
   const { addToast } = useApp();
-  const [contractors, setContractors] = useState(() => MockService.getContractors());
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [contractors, setContractors] = useState([]);
+  const [loadingContractors, setLoadingContractors] = useState(false);
+
+  // View & Modal states
+  const [viewMode, setViewMode] = useState('list');
   const [selectedContractor, setSelectedContractor] = useState(null);
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [editingContractor, setEditingContractor] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [formErrors, setFormErrors] = useState({});
+
   const [activeFilters, setActiveFilters] = useState({
     status: 'all',
+    approvalStatus: 'all',
   });
 
-  // Add Contractor Modal State
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [newContractorForm, setNewContractorForm] = useState({
-    name: '',
-    company: '',
-    phone: '',
-    email: '',
-    epaLicense: '',
-    stateLicense: '',
-    experienceYears: '8',
-    distanceMiles: '6.5',
-    status: 'Available',
-    insuranceCarrier: 'Travelers Commercial (No-Tech HVAC Systems Listed)',
-    specialties: 'Modular Compartment Swaps, Airflow Diagnostics',
-  });
+  const [formData, setFormData] = useState(EMPTY_CONTRACTOR_FORM);
 
-  // Edit Contractor in Panel
-  const [isEditingContractor, setIsEditingContractor] = useState(false);
-  const [contractorEditForm, setContractorEditForm] = useState(null);
+  const fetchContractors = async () => {
+    if (!isSupabaseConfigured || !supabase) {
+      setContractors([]);
+      return;
+    }
+
+    setLoadingContractors(true);
+    try {
+      const { data, error } = await supabase
+        .from('contractors')
+        .select('*, user:users(id, full_name, email, phone, avatar_url, status, last_login)')
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+
+      const mapped = (data || []).map((row) => ({
+        id: row.id,
+        userId: row.user_id || row.user?.id || null,
+        avatar: row.user?.avatar_url || '',
+        name: row.user?.full_name || row.contact_name || '',
+        company: row.company_name || 'Independent Contractor',
+        email: row.user?.email || row.email || '',
+        phone: row.user?.phone || row.phone || '—',
+        region: row.region || '—',
+        businessAddress: row.business_address || '—',
+        shippingAddress: row.shipping_address || '—',
+        epaLicense: row.epa_license || '—',
+        stateLicense: row.state_license || '—',
+        experienceYears: Number(row.experience_years) || 0,
+        distanceMiles: Number(row.distance_miles) || 0,
+        insuranceCarrier: row.insurance_carrier || '—',
+        specialties: row.specialties || 'Modular Compartment Swaps',
+        approvalStatus: row.approval_status || 'Pending',
+        status:
+          row.user?.status ||
+          (row.availability_status === 'Inactive' ? 'Inactive' : 'Active'),
+        userStatus: row.user?.status || 'Active',
+        rating: Number(row.rating) || 0,
+        reviewCount: Number(row.review_count) || 0,
+        unselectCount: Number(row.unselect_count) || 0,
+        completedJobs: Number(row.completed_jobs) || 0,
+        lastLogin: row.user?.last_login || null,
+        createdAt: row.created_at,
+      }));
+
+      setContractors(mapped);
+
+      if (selectedContractor) {
+        const refreshed = mapped.find((c) => c.id === selectedContractor.id);
+        if (refreshed) setSelectedContractor(refreshed);
+      }
+    } catch (err) {
+      addToast(err?.message || 'Failed to load contractors from Supabase', 'error');
+    } finally {
+      setLoadingContractors(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchContractors();
+  }, []);
+
+  useEffect(() => {
+    const profileId = searchParams.get('profile');
+    if (profileId && contractors.length > 0) {
+      const match = contractors.find((c) => c.id === profileId);
+      if (match) {
+        setSelectedContractor(match);
+        setViewMode('profile');
+      }
+    }
+  }, [searchParams, contractors]);
+
+  const openContractorProfile = (contractor) => {
+    setSelectedContractor(contractor);
+    setViewMode('profile');
+    setSearchParams({ profile: contractor.id });
+  };
+
+  const closeContractorProfile = () => {
+    setSelectedContractor(null);
+    setViewMode('list');
+    setSearchParams({});
+  };
+
+  const isEditMode = !!editingContractor;
+  const isFormSheetOpen = isAddModalOpen || isEditMode;
+
+  const closeFormSheet = () => {
+    if (isSubmitting) return;
+    setIsAddModalOpen(false);
+    setEditingContractor(null);
+    setFormErrors({});
+    setShowPassword(false);
+    setShowConfirmPassword(false);
+    setFormData(EMPTY_CONTRACTOR_FORM);
+  };
+
+  const handleOpenAdd = () => {
+    setEditingContractor(null);
+    setFormErrors({});
+    setShowPassword(false);
+    setShowConfirmPassword(false);
+    setFormData(EMPTY_CONTRACTOR_FORM);
+    setIsAddModalOpen(true);
+  };
+
+  const handleOpenEdit = (contractor) => {
+    setIsAddModalOpen(false);
+    setFormErrors({});
+    setShowPassword(false);
+    setShowConfirmPassword(false);
+    setEditingContractor(contractor);
+    setFormData({
+      avatar: contractor.avatar || '',
+      name: contractor.name || '',
+      company: contractor.company === 'Independent Contractor' ? '' : contractor.company || '',
+      phone: contractor.phone === '—' ? '' : contractor.phone || '',
+      email: contractor.email || '',
+      region: contractor.region === '—' ? '' : contractor.region || '',
+      businessAddress:
+        contractor.businessAddress === '—' ? '' : contractor.businessAddress || '',
+      shippingAddress:
+        contractor.shippingAddress === '—' ? '' : contractor.shippingAddress || '',
+      epaLicense: contractor.epaLicense === '—' ? '' : contractor.epaLicense || '',
+      stateLicense: contractor.stateLicense === '—' ? '' : contractor.stateLicense || '',
+      experienceYears: String(contractor.experienceYears ?? 0),
+      distanceMiles: String(contractor.distanceMiles ?? 0),
+      insuranceCarrier:
+        contractor.insuranceCarrier === '—' ? '' : contractor.insuranceCarrier || '',
+      specialties: contractor.specialties || '',
+      approvalStatus: contractor.approvalStatus || 'Pending',
+      status: contractor.status === 'Inactive' ? 'Inactive' : 'Active',
+      password: '',
+      confirmPassword: '',
+    });
+  };
+
+  const updateForm = (patch) => {
+    setFormData((prev) => ({ ...prev, ...patch }));
+    const keys = Object.keys(patch);
+    setFormErrors((prev) => {
+      if (!keys.some((k) => prev[k])) return prev;
+      const next = { ...prev };
+      keys.forEach((k) => delete next[k]);
+      return next;
+    });
+  };
+
+  const validateForm = () => {
+    const errors = {};
+    const trimmedName = formData.name.trim();
+    const trimmedCompany = formData.company.trim();
+    const trimmedEmail = formData.email.trim();
+
+    if (!trimmedName) errors.name = 'Full name is required.';
+    if (!trimmedCompany) errors.company = 'Company name is required.';
+
+    if (!trimmedEmail) {
+      errors.email = 'Email is required.';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      errors.email = 'Enter a valid email address.';
+    } else if (
+      contractors.some(
+        (c) =>
+          (!isEditMode || c.id !== editingContractor.id) &&
+          (c.email || '').trim().toLowerCase() === trimmedEmail.toLowerCase()
+      )
+    ) {
+      errors.email = 'An account with this email already exists.';
+      addToast('An account with this email already exists. Please use a different email.', 'error');
+    }
+
+    if (formData.phone.trim() && !/^[+\d\s().-]{7,20}$/.test(formData.phone.trim())) {
+      errors.phone = 'Enter a valid phone number.';
+    }
+
+    if (!isEditMode) {
+      if (!formData.password) {
+        errors.password = 'Password is required.';
+      } else if (formData.password.length < 6) {
+        errors.password = 'Password must be at least 6 characters.';
+      }
+      if (!formData.confirmPassword) {
+        errors.confirmPassword = 'Please confirm your password.';
+      } else if (formData.password !== formData.confirmPassword) {
+        errors.confirmPassword = 'Passwords do not match.';
+      }
+    }
+
+    setFormErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  const handleSaveForm = async (e) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    if (!validateForm()) return;
+
+    if (!isSupabaseConfigured || !supabase) {
+      addToast('Supabase is not configured', 'error');
+      return;
+    }
+
+    const trimmedName = formData.name.trim();
+    const trimmedCompany = formData.company.trim();
+    const trimmedEmail = formData.email.trim();
+
+    setIsSubmitting(true);
+    try {
+      // Check centralized public.users table for email uniqueness across all roles
+      let userEmailQuery = supabase
+        .from('users')
+        .select('id')
+        .ilike('email', trimmedEmail)
+        .limit(1);
+      if (isEditMode && editingContractor.userId) {
+        userEmailQuery = userEmailQuery.neq('id', editingContractor.userId);
+      }
+      const { data: existingUsers, error: userCheckErr } = await userEmailQuery;
+      if (userCheckErr) throw userCheckErr;
+      if (existingUsers && existingUsers.length > 0) {
+        const msg = 'An account with this email already exists.';
+        setFormErrors((prev) => ({ ...prev, email: msg }));
+        addToast(`${msg} Please use a different email.`, 'error');
+        return;
+      }
+
+      if (isEditMode) {
+        if (editingContractor.userId) {
+          const { error: userErr } = await supabase
+            .from('users')
+            .update({
+              avatar_url: formData.avatar || null,
+              full_name: trimmedName,
+              email: trimmedEmail,
+              phone: formData.phone.trim() || null,
+              status: formData.status === 'Inactive' ? 'Inactive' : 'Active',
+            })
+            .eq('id', editingContractor.userId);
+          if (userErr) throw userErr;
+        }
+
+        const { error: contractorErr } = await supabase
+          .from('contractors')
+          .update({
+            contact_name: trimmedName,
+            company_name: trimmedCompany,
+            email: trimmedEmail,
+            phone: formData.phone.trim() || null,
+            region: formData.region.trim() || null,
+            business_address: formData.businessAddress.trim() || null,
+            shipping_address: formData.shippingAddress.trim() || null,
+            epa_license: formData.epaLicense.trim() || null,
+            state_license: formData.stateLicense.trim() || null,
+            epa_certified: !!formData.epaLicense.trim(),
+            coi_verified: !!formData.insuranceCarrier.trim(),
+            experience_years: Number(formData.experienceYears) || 0,
+            distance_miles: Number(formData.distanceMiles) || 0,
+            insurance_carrier: formData.insuranceCarrier.trim() || null,
+            specialties: formData.specialties.trim() || null,
+            approval_status: formData.approvalStatus || 'Pending',
+            availability_status: formData.status === 'Inactive' ? 'Inactive' : 'Active',
+          })
+          .eq('id', editingContractor.id);
+        if (contractorErr) throw contractorErr;
+
+        await fetchContractors();
+        addToast(`Contractor "${trimmedName}" updated successfully`, 'success');
+        setIsAddModalOpen(false);
+        setEditingContractor(null);
+        setFormErrors({});
+        setFormData(EMPTY_CONTRACTOR_FORM);
+        return;
+      }
+
+      // Create centralized auth login using a non-persisting client so admin session stays intact
+      const { createClient } = await import('@supabase/supabase-js');
+      const tempClient = createClient(
+        import.meta.env.VITE_SUPABASE_URL,
+        import.meta.env.VITE_SUPABASE_ANON_KEY,
+        { auth: { persistSession: false, autoRefreshToken: false } }
+      );
+      const { data: signUpData, error: signUpError } = await tempClient.auth.signUp({
+        email: trimmedEmail,
+        password: formData.password,
+        options: {
+          data: {
+            full_name: trimmedName,
+            avatar_url: formData.avatar || null,
+          },
+        },
+      });
+      if (signUpError) throw signUpError;
+      if (signUpData?.user?.identities && signUpData.user.identities.length === 0) {
+        const msg = 'An account with this email already exists.';
+        setFormErrors((prev) => ({ ...prev, email: msg }));
+        addToast(`${msg} Please use a different email.`, 'error');
+        return;
+      }
+
+      const newUserId = signUpData?.user?.id;
+      if (!newUserId) {
+        throw new Error('Failed to create linked user account');
+      }
+
+      const { error: userUpdateErr } = await supabase
+        .from('users')
+        .upsert(
+          {
+            id: newUserId,
+            email: trimmedEmail,
+            full_name: trimmedName,
+            phone: formData.phone.trim() || null,
+            avatar_url: formData.avatar || null,
+            role: 'Contractor',
+            status: 'Active',
+          },
+          { onConflict: 'id' }
+        );
+      if (userUpdateErr) throw userUpdateErr;
+
+      const { error: contractorUpsertErr } = await supabase
+        .from('contractors')
+        .upsert(
+          {
+            user_id: newUserId,
+            contact_name: trimmedName,
+            company_name: trimmedCompany,
+            email: trimmedEmail,
+            phone: formData.phone.trim() || null,
+            region: formData.region.trim() || null,
+            business_address: formData.businessAddress.trim() || null,
+            shipping_address: formData.shippingAddress.trim() || null,
+            epa_license: formData.epaLicense.trim() || null,
+            state_license: formData.stateLicense.trim() || null,
+            epa_certified: !!formData.epaLicense.trim(),
+            coi_verified: !!formData.insuranceCarrier.trim(),
+            experience_years: Number(formData.experienceYears) || 0,
+            distance_miles: Number(formData.distanceMiles) || 0,
+            insurance_carrier: formData.insuranceCarrier.trim() || null,
+            specialties: formData.specialties.trim() || null,
+            approval_status: formData.approvalStatus || 'Pending',
+            availability_status: 'Active',
+          },
+          { onConflict: 'user_id' }
+        );
+      if (contractorUpsertErr) throw contractorUpsertErr;
+
+      await fetchContractors();
+      setIsAddModalOpen(false);
+      setEditingContractor(null);
+      setFormErrors({});
+      setShowPassword(false);
+      setShowConfirmPassword(false);
+      setFormData(EMPTY_CONTRACTOR_FORM);
+      addToast(`Contractor "${trimmedName}" created and synced with User Management`, 'success');
+    } catch (err) {
+      if (isDuplicateEmailError(err)) {
+        const msg = 'An account with this email already exists.';
+        setFormErrors((prev) => ({ ...prev, email: msg }));
+        addToast(`${msg} Please use a different email.`, 'error');
+      } else {
+        addToast(err?.message || 'Failed to save contractor record', 'error');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || !supabase || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      // Delete from public.users when linked so cascade deletes public.contractors + auth.users (two-way sync)
+      const { error } = deleteTarget.userId
+        ? await supabase.from('users').delete().eq('id', deleteTarget.userId)
+        : await supabase.from('contractors').delete().eq('id', deleteTarget.id);
+      if (error) throw error;
+
+      setContractors((prev) => prev.filter((c) => c.id !== deleteTarget.id));
+      if (selectedContractor?.id === deleteTarget.id) {
+        setSelectedContractor(null);
+        setViewMode('list');
+        setSearchParams({});
+      }
+      if (editingContractor?.id === deleteTarget.id) setEditingContractor(null);
+      addToast(`Contractor "${deleteTarget.name}" removed`, 'info');
+      setDeleteTarget(null);
+    } catch (err) {
+      addToast(err?.message || 'Failed to delete contractor', 'error');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   const columns = [
+    {
+      key: 'avatar',
+      label: 'Avatar',
+      width: '72px',
+      render: (_, row) => <Avatar src={row.avatar} name={row.name} size="sm" />,
+    },
     {
       key: 'name',
       label: 'Contractor & Company',
       sortable: true,
-      width: '24%',
+      width: '23%',
       render: (val, row) => (
-        <div className="flex items-center gap-3 truncate">
-          <img
-            src={row.avatar}
-            alt={val}
-            className="w-9 h-9 rounded-full object-cover border border-[#CCD4BE] dark:border-[#383E47] flex-shrink-0 shadow-sm"
-          />
-          <div className="min-w-0">
-            <div className="font-semibold text-slate-900 dark:text-white text-xs truncate">
-              {val}
-            </div>
-            <div className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] truncate">
-              {row.company}
-            </div>
+        <div className="min-w-0">
+          <div className="font-semibold text-xs text-slate-900 dark:text-white truncate">
+            {val}
+          </div>
+          <div className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] truncate flex items-center gap-1">
+            <Building2 className="w-3 h-3 text-[#A4A77E] flex-shrink-0" />
+            <span className="truncate">{row.company}</span>
           </div>
         </div>
-      )
+      ),
+    },
+    {
+      key: 'email',
+      label: 'Email',
+      sortable: true,
+      width: '20%',
+      hideOnMobile: true,
+      render: (val) => (
+        <span className="text-xs text-slate-600 dark:text-slate-300 truncate block">
+          {val || '—'}
+        </span>
+      ),
+    },
+    {
+      key: 'epaLicense',
+      label: 'EPA & State Lic',
+      width: '16%',
+      hideBelowXl: true,
+      render: (val, row) => (
+        <div className="text-xs truncate">
+          <div className="text-slate-800 dark:text-slate-200 font-medium truncate">{val}</div>
+          <div className="text-[10.5px] text-slate-500 truncate">{row.stateLicense}</div>
+        </div>
+      ),
     },
     {
       key: 'rating',
       label: 'Rating',
       sortable: true,
-      width: '11%',
-      render: (val, row) => (
-        <div className="flex items-center gap-1.5 font-mono text-xs tabular-nums">
-          <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500 flex-shrink-0" />
-          <span className="font-bold text-slate-900 dark:text-white">{val}</span>
-          <span className="text-[10px] text-[#6D6E71]">({row.reviewCount})</span>
-        </div>
-      )
-    },
-    {
-      key: 'epaLicense',
-      label: 'EPA & State Lic',
-      width: '18%',
-      render: (val, row) => (
-        <div className="font-mono text-xs truncate">
-          <div className="text-slate-800 dark:text-slate-200 font-semibold truncate">{val}</div>
-          <div className="text-[10px] text-[#6D6E71] truncate">{row.stateLicense}</div>
-        </div>
-      )
-    },
-    {
-      key: 'experienceYears',
-      label: 'Experience',
-      sortable: true,
-      width: '11%',
-      render: (val) => (
-        <span className="font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300 font-medium">
-          {val} yrs
-        </span>
-      )
-    },
-    {
-      key: 'distanceMiles',
-      label: 'Depot Radius',
-      sortable: true,
       width: '10%',
-      hideBelowXl: true,
-      render: (val) => (
-        <span className="font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300 font-medium">
-          {val} mi
-        </span>
-      )
+      render: (val, row) => (
+        <div className="flex items-center gap-1 text-xs tabular-nums">
+          <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500 flex-shrink-0" />
+          <span className="font-semibold text-slate-900 dark:text-white">{val || '0.0'}</span>
+          <span className="text-[11px] text-slate-500">({row.reviewCount})</span>
+        </div>
+      ),
     },
     {
-      key: 'unselectCount',
-      label: 'Unselects',
+      key: 'approvalStatus',
+      label: 'Approval',
       sortable: true,
-      width: '8%',
-      hideBelowXl: true,
-      render: (val) => (
-        <span className={`font-mono text-xs font-bold tabular-nums ${val > 2 ? 'text-red-600 dark:text-red-400' : 'text-slate-700 dark:text-slate-300'}`}>
-          {val}
-        </span>
-      )
+      width: '12%',
+      isStatus: true,
     },
     {
       key: 'status',
       label: 'Status',
       sortable: true,
-      width: '10%',
+      width: '11%',
       isStatus: true,
-    }
+    },
   ];
 
   const filterOptions = [
     {
-      key: 'status',
-      label: 'All Contractor Statuses',
+      key: 'approvalStatus',
+      label: 'All Approvals',
+      exact: true,
       options: [
-        { label: 'Assigned', value: 'Assigned' },
-        { label: 'Available', value: 'Available' },
-        { label: 'Under Review', value: 'Under Review' },
+        { label: 'Approved', value: 'Approved' },
+        { label: 'Pending', value: 'Pending' },
+        { label: 'Rejected', value: 'Rejected' },
         { label: 'Suspended', value: 'Suspended' },
-      ]
-    }
+      ],
+    },
+    {
+      key: 'status',
+      label: 'All Statuses',
+      exact: true,
+      options: [
+        { label: 'Active', value: 'Active' },
+        { label: 'Inactive', value: 'Inactive' },
+      ],
+    },
   ];
 
-  const handleOpenContractorEdit = (c) => {
-    setSelectedContractor(c);
-    setContractorEditForm({
-      name: c.name,
-      company: c.company,
-      phone: c.phone || '(555) 000-0000',
-      email: c.email || 'contractor@example.com',
-      experienceYears: c.experienceYears,
-      distanceMiles: c.distanceMiles,
-      status: c.status,
-      insuranceCarrier: c.insuranceCarrier,
-      specialties: (c.specialties || []).join(', '),
-    });
-    setIsEditingContractor(true);
-  };
+  const getRowActions = (row) => [
+    {
+      label: 'View Details',
+      icon: Eye,
+      onClick: () => openContractorProfile(row),
+    },
+    {
+      label: 'Edit Contractor',
+      icon: Edit2,
+      onClick: () => handleOpenEdit(row),
+    },
+    { divider: true },
+    {
+      label: 'Delete Contractor',
+      icon: Trash2,
+      variant: 'danger',
+      onClick: () => setDeleteTarget(row),
+    },
+  ];
 
-  const handleSaveContractorEdit = (e) => {
-    e.preventDefault();
-    if (!selectedContractor || !contractorEditForm) return;
+  const avgRating = useMemo(() => {
+    if (contractors.length === 0) return '0.0';
+    const sum = contractors.reduce((acc, c) => acc + (Number(c.rating) || 0), 0);
+    return (sum / contractors.length).toFixed(1);
+  }, [contractors]);
 
-    const updates = {
-      ...contractorEditForm,
-      specialties: contractorEditForm.specialties.split(',').map(s => s.trim()).filter(Boolean),
-    };
-
-    MockService.updateContractor(selectedContractor.id, updates);
-    const updated = MockService.getContractors();
-    setContractors(updated);
-    setSelectedContractor(prev => ({ ...prev, ...updates }));
-    setIsEditingContractor(false);
-    addToast(`Contractor ${selectedContractor.name} profile updated!`, 'success');
-  };
-
-  const handleDeleteContractor = (id) => {
-    if (!window.confirm(`Are you sure you want to remove contractor ${id} from the Contractor Authorization Team roster?`)) return;
-
-    MockService.deleteContractor(id);
-    const updated = MockService.getContractors();
-    setContractors(updated);
-    if (selectedContractor?.id === id) {
-      setSelectedContractor(null);
-      setIsEditingContractor(false);
-    }
-    addToast(`Contractor removed from certified directory`, 'error');
-  };
-
-  const handleCreateContractorSubmit = (e) => {
-    e.preventDefault();
-    if (!newContractorForm.name.trim() || !newContractorForm.company.trim()) return;
-
-    const created = MockService.createContractor({
-      ...newContractorForm,
-      specialties: newContractorForm.specialties.split(',').map(s => s.trim()).filter(Boolean),
-    });
-
-    setContractors(MockService.getContractors());
-    setIsAddModalOpen(false);
-    setNewContractorForm({
-      name: '',
-      company: '',
-      phone: '',
-      email: '',
-      epaLicense: '',
-      stateLicense: '',
-      experienceYears: '8',
-      distanceMiles: '6.5',
-      status: 'Available',
-      insuranceCarrier: 'Travelers Commercial (No-Tech HVAC Systems Listed)',
-      specialties: 'Modular Compartment Swaps, Airflow Diagnostics',
-    });
-    addToast(`Contractor ${created.name} certified and added to Contractor Authorization Team network!`, 'success');
-  };
-
-  const handleSuspend = (id) => {
-    MockService.updateContractor(id, { status: 'Suspended' });
-    setContractors(MockService.getContractors());
-    setSelectedContractor(prev => ({ ...prev, status: 'Suspended' }));
-    addToast('Contractor suspended from network dispatch', 'error');
-  };
-
-  const handleRetrain = (id) => {
-    MockService.updateContractor(id, { status: 'Under Review' });
-    setContractors(MockService.getContractors());
-    setSelectedContractor(prev => ({ ...prev, status: 'Under Review' }));
-    addToast('Mandatory retraining scheduled with Contractor Authorization Team', 'info');
-  };
-
-  return (
-    <div className="space-y-6 animate-fade-in">
-      <PageHeader
-        icon={HardHat}
-        title="Contractors Directory"
-        subtitle="Vetted installer network, licensing credentials, and customer performance ratings."
-        actions={
-          <div className="flex items-center gap-2.5">
-            <button
-              onClick={() => setIsAddModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold clean-pill-active transition-all shadow-water"
-            >
-              <span>Add New Contractor</span>
-            </button>
-            <button
-              onClick={() => {
-                setContractors(MockService.getContractors());
-                addToast('Contractor directory refreshed', 'info');
-              }}
-              className="p-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1A1D21] text-slate-600 dark:text-slate-300"
-              title="Refresh"
-            >
-              <RefreshCw className="w-4 h-4" />
-            </button>
-          </div>
-        }
-      />
-
-      <DataTable
-        columns={columns}
-        data={contractors}
-        onRowClick={(row) => {
-          setSelectedContractor(row);
-          setIsEditingContractor(false);
-        }}
-        searchPlaceholder="Search contractor name, EPA license, company..."
-        filters={filterOptions}
-        activeFilters={activeFilters}
-        onFilterChange={(k, v) => setActiveFilters(prev => ({ ...prev, [k]: v }))}
-        pageSize={8}
-        rowActions={(row) => [
-          {
-            label: 'View Details',
-            icon: Eye,
-            onClick: () => {
-              setSelectedContractor(row);
-              setIsEditingContractor(false);
-            },
-          },
-          {
-            label: 'Edit Profile',
-            icon: Edit2,
-            onClick: () => handleOpenContractorEdit(row),
-          },
-          { divider: true },
-          {
-            label: row.status === 'Suspended' ? 'Reactivate' : 'Suspend',
-            icon: AlertTriangle,
-            variant: 'danger',
-            onClick: () => handleSuspend(row.id),
-            confirmMessage: `Are you sure you want to ${row.status === 'Suspended' ? 'reactivate' : 'suspend'} ${row.name}?`,
-          },
-        ]}
-      />
-
-      {/* Slide-In Profile & Unselect Reports Panel */}
-      <SlideOverPanel
-        isOpen={!!selectedContractor}
-        onClose={() => {
-          setSelectedContractor(null);
-          setIsEditingContractor(false);
-        }}
-        title={selectedContractor ? selectedContractor.name : ''}
-        subtitle={selectedContractor ? selectedContractor.company : ''}
-        idChip={selectedContractor?.localMechanicalCertId || selectedContractor?.id}
-        icon={HardHat}
-        footer={
-          <div className="flex items-center justify-between w-full flex-wrap gap-2">
-            {!isEditingContractor ? (
-              <>
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-mono text-[#6D6E71] dark:text-[#8D8E92]">
-                    {selectedContractor?.totalJobsCompleted || 0} jobs completed
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteContractor(selectedContractor.id)}
-                    className="text-xs font-mono text-red-600 dark:text-red-400 hover:underline font-semibold"
-                  >
-                    Remove Contractor
-                  </button>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenContractorEdit(selectedContractor)}
-                    className="px-3.5 py-2 rounded-xl water-pill text-xs font-semibold text-[#555D50] dark:text-[#BFC399] hover:bg-[#A4A77E]/10"
-                  >
-                    Edit Profile
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleRetrain(selectedContractor.id)}
-                    className="px-3.5 py-2 rounded-xl border border-amber-200 text-xs font-semibold text-amber-700 dark:text-amber-400 hover:bg-amber-50"
-                  >
-                    Require Retraining
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSuspend(selectedContractor.id)}
-                    className="px-4 py-2 rounded-xl text-xs font-semibold bg-red-600 text-white hover:bg-red-700"
-                  >
-                    Suspend License
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <span className="text-xs font-mono text-amber-600 font-semibold">Editing Contractor</span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingContractor(false)}
-                    className="px-4 py-2 rounded-xl water-pill text-xs font-semibold text-slate-700 dark:text-slate-300"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSaveContractorEdit}
-                    className="px-5 py-2 rounded-xl bg-[#A4A77E] text-[#121417] text-xs font-bold font-mono shadow-sm hover:brightness-105"
-                  >
-                    Save Changes
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        }
+  const contractorFormSheet = (
+    <SlideOverPanel
+      isOpen={isFormSheetOpen}
+      onClose={closeFormSheet}
+      title={isEditMode ? 'Edit Contractor' : 'Add Contractor'}
+      subtitle={
+        isEditMode
+          ? 'Update contractor credentials, company details, and availability.'
+          : 'Create a centralized contractor login and authorization profile.'
+      }
+      icon={isEditMode ? Edit2 : Plus}
+      footer={
+        <div className="flex items-center justify-end gap-2.5 w-full">
+          <Button variant="secondary" disabled={isSubmitting} onClick={closeFormSheet}>
+            Cancel
+          </Button>
+          <Button type="submit" form="unified-contractor-form" loading={isSubmitting}>
+            {isSubmitting
+              ? isEditMode
+                ? 'Saving...'
+                : 'Creating...'
+              : isEditMode
+                ? 'Save Changes'
+                : 'Create Contractor'}
+          </Button>
+        </div>
+      }
+    >
+      <form
+        id="unified-contractor-form"
+        onSubmit={handleSaveForm}
+        noValidate
+        className="space-y-4 font-sans text-xs"
       >
-        {selectedContractor && !isEditingContractor && (
-          <div className="space-y-6">
-            {/* Top Profile Card */}
-            <div className="water-card water-shine flex items-center gap-4 p-4 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
-              <img
-                src={selectedContractor.avatar}
-                alt={selectedContractor.name}
-                className="w-14 h-14 rounded-2xl object-cover border-2 border-[#A4A77E] shadow-sm flex-shrink-0"
-              />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    {selectedContractor.name}
-                  </h3>
-                  <StatusPill status={selectedContractor.status} size="xs" />
-                </div>
-                <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
-                  {selectedContractor.company}
-                </p>
-                <div className="flex items-center gap-3 mt-1.5 text-xs font-mono tabular-nums">
-                  <span className="flex items-center gap-1 text-amber-500 font-bold">
-                    <Star className="w-3.5 h-3.5 fill-amber-500" />
-                    {selectedContractor.rating}
-                  </span>
-                  <span>•</span>
-                  <span>{selectedContractor.experienceYears} Years Exp</span>
-                </div>
-              </div>
-            </div>
+        <AvatarUploadField
+          name={formData.name || 'Contractor'}
+          value={formData.avatar}
+          onChange={(avatar) => updateForm({ avatar })}
+        />
 
-            {/* Insurance & Certifications */}
-            <div className="water-card p-4 rounded-2xl border border-[#CCD4BE]/80 dark:border-[#384435] bg-gradient-to-br from-[#F8FAF6] to-[#EFF4EB] dark:from-[#1E251E] dark:to-[#171D17] space-y-2 shadow-water">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-mono uppercase text-[#465B43] dark:text-[#BFC399] font-bold">
-                  Certification Authority
-                </span>
-                <ApprovedByLocalMechanicalSeal />
-              </div>
-              <div className="text-xs font-mono font-bold text-slate-900 dark:text-white">
-                Certificate ID: {selectedContractor.localMechanicalCertId || 'Pending Certification'}
-              </div>
-              <p className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92]">
-                Carrier: {selectedContractor.insuranceCarrier}
-              </p>
-            </div>
+        <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-4">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Contractor Details
+          </p>
 
-            {/* Contact Information */}
-            <div className="water-card p-4 rounded-2xl border border-white/80 dark:border-[#383E47] space-y-2 text-xs shadow-water">
-              <span className="font-mono text-[10px] uppercase font-bold text-[#6D6E71]">
-                Direct Dispatch Contacts
-              </span>
-              <div className="grid grid-cols-2 gap-3 pt-1">
-                <div>
-                  <span className="text-[10px] text-slate-500 block">Phone</span>
-                  <span className="font-mono font-bold text-slate-900 dark:text-white">{selectedContractor.phone || '(555) 392-1920'}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-slate-500 block">Email</span>
-                  <span className="font-mono text-slate-800 dark:text-slate-200">{selectedContractor.email || 'contractor@notechhvac.com'}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Customer Unselect Feedback Reports (PDF Page 5 & 6 requirement) */}
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <h4 className="text-xs font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <UserX className="w-3.5 h-3.5 text-red-500" />
-                  <span>Customer Removal Reports ({selectedContractor.unselectCount})</span>
-                </h4>
-                <span className="text-[10px] font-mono text-[#6D6E71]">Manage My Contractor Log</span>
-              </div>
-
-              {(selectedContractor.unselectReports || []).length === 0 ? (
-                <div className="water-card p-4 rounded-2xl border border-slate-100 dark:border-[#2B3037] text-xs text-slate-500 text-center">
-                  Zero customer unselect reports recorded. Pristine retention record.
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {selectedContractor.unselectReports.map((rpt, idx) => (
-                    <div
-                      key={idx}
-                      className="water-card p-3.5 rounded-2xl border border-amber-200/80 dark:border-amber-900/40 bg-gradient-to-br from-amber-50/70 to-amber-100/30 dark:from-amber-950/20 dark:to-amber-900/10 text-xs space-y-1 shadow-sm"
-                    >
-                      <div className="flex items-center justify-between font-mono text-[11px]">
-                        <span className="font-bold text-amber-900 dark:text-amber-200">
-                          {rpt.customerName}
-                        </span>
-                        <span className="text-slate-500">{rpt.date}</span>
-                      </div>
-                      <div className="font-semibold text-amber-800 dark:text-amber-300">
-                        Reason: {rpt.reason}
-                      </div>
-                      <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                        "{rpt.feedback}"
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Specialties & Recent Feedback */}
-            <div className="water-card p-4 rounded-2xl border border-white/80 dark:border-[#383E47] space-y-2 text-xs shadow-water">
-              <span className="font-mono text-[10px] uppercase font-bold text-[#6D6E71]">
-                Technical Specialties
-              </span>
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {(selectedContractor.specialties || []).map((sp, idx) => (
-                  <span
-                    key={idx}
-                    className="water-pill font-mono text-[10px] px-2.5 py-0.5 rounded-full text-slate-700 dark:text-slate-300 font-semibold"
-                  >
-                    {sp}
-                  </span>
-                ))}
-              </div>
-              <div className="pt-2 border-t border-slate-100 dark:border-[#383E47]">
-                <span className="font-mono text-[10px] uppercase font-bold text-[#6D6E71] block mb-0.5">
-                  Most Recent Feedback
-                </span>
-                <p className="italic text-slate-700 dark:text-slate-300">
-                  "{selectedContractor.recentFeedback}"
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Edit Contractor Form */}
-        {selectedContractor && isEditingContractor && contractorEditForm && (
-          <form onSubmit={handleSaveContractorEdit} className="space-y-4 text-xs">
-            <div className="p-4 rounded-xl water-card space-y-3">
-              <h4 className="font-mono font-bold uppercase text-[#6D6E71] text-[11px]">Contractor Profile</h4>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Full Name</label>
-                <input
-                  type="text"
-                  required
-                  value={contractorEditForm.name}
-                  onChange={(e) => setContractorEditForm(prev => ({ ...prev, name: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Company / Entity</label>
-                <input
-                  type="text"
-                  required
-                  value={contractorEditForm.company}
-                  onChange={(e) => setContractorEditForm(prev => ({ ...prev, company: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Phone</label>
-                  <input
-                    type="text"
-                    value={contractorEditForm.phone}
-                    onChange={(e) => setContractorEditForm(prev => ({ ...prev, phone: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Email</label>
-                  <input
-                    type="email"
-                    value={contractorEditForm.email}
-                    onChange={(e) => setContractorEditForm(prev => ({ ...prev, email: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-xl water-card space-y-3">
-              <h4 className="font-mono font-bold uppercase text-[#6D6E71] text-[11px]">Operations & Authority</h4>
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Experience (Yrs)</label>
-                  <input
-                    type="number"
-                    value={contractorEditForm.experienceYears}
-                    onChange={(e) => setContractorEditForm(prev => ({ ...prev, experienceYears: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-mono text-slate-900 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Radius (Miles)</label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    value={contractorEditForm.distanceMiles}
-                    onChange={(e) => setContractorEditForm(prev => ({ ...prev, distanceMiles: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-mono text-slate-900 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Status</label>
-                  <CustomSelect
-                    value={contractorEditForm.status}
-                    onChange={(e) => setContractorEditForm(prev => ({ ...prev, status: e.target.value }))}
-                    className="w-full"
-                    size="md"
-                  >
-                    <option value="Available">Available</option>
-                    <option value="Assigned">Assigned</option>
-                    <option value="Under Review">Under Review</option>
-                    <option value="Suspended">Suspended</option>
-                  </CustomSelect>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Insurance Carrier</label>
-                <input
-                  type="text"
-                  value={contractorEditForm.insuranceCarrier}
-                  onChange={(e) => setContractorEditForm(prev => ({ ...prev, insuranceCarrier: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Technical Specialties (comma separated)</label>
-                <input
-                  type="text"
-                  value={contractorEditForm.specialties}
-                  onChange={(e) => setContractorEditForm(prev => ({ ...prev, specialties: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                />
-              </div>
-            </div>
-          </form>
-        )}
-      </SlideOverPanel>
-
-      {/* Add New Contractor SlideOverPanel */}
-      <SlideOverPanel
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        title="Certify & Onboard New Contractor"
-        subtitle="Registers licensed technician under No-Tech HVAC Contractor Authorization Team."
-        footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setIsAddModalOpen(false)}
-              className="px-4 py-2 rounded-xl water-pill font-semibold text-slate-600 dark:text-slate-300"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              form="create-contractor-form"
-              className="px-5 py-2 rounded-xl clean-pill-active font-semibold shadow-sm"
-            >
-              Certify & Issue NT-CERT
-            </button>
-          </>
-        }
-      >
-        <form id="create-contractor-form" onSubmit={handleCreateContractorSubmit} className="space-y-4 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Contractor Full Name *
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. Alexander Cruz"
-                value={newContractorForm.name}
-                onChange={(e) => setNewContractorForm(prev => ({ ...prev, name: e.target.value }))}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Company / DBA Entity *
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. Cruz Mechanical & Air"
-                value={newContractorForm.company}
-                onChange={(e) => setNewContractorForm(prev => ({ ...prev, company: e.target.value }))}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-              />
-            </div>
+            <InputField
+              label="Full Name"
+              type="text"
+              required
+              placeholder="e.g. Marcus Vance"
+              value={formData.name}
+              error={formErrors.name}
+              onChange={(e) => updateForm({ name: e.target.value })}
+            />
+
+            <InputField
+              label="Company Name"
+              type="text"
+              required
+              placeholder="e.g. Vance Climate Solutions"
+              value={formData.company}
+              error={formErrors.company}
+              onChange={(e) => updateForm({ company: e.target.value })}
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Phone Number
-              </label>
-              <input
-                type="text"
-                placeholder="(555) 782-9901"
-                value={newContractorForm.phone}
-                onChange={(e) => setNewContractorForm(prev => ({ ...prev, phone: e.target.value }))}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Email Address
-              </label>
-              <input
-                type="email"
-                placeholder="a.cruz@cruzmechanical.com"
-                value={newContractorForm.email}
-                onChange={(e) => setNewContractorForm(prev => ({ ...prev, email: e.target.value }))}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-              />
-            </div>
+            <InputField
+              label="Email Address"
+              type="email"
+              required
+              placeholder="e.g. m.vance@vanceclimate.com"
+              value={formData.email}
+              error={formErrors.email}
+              onChange={(e) => updateForm({ email: e.target.value })}
+            />
+
+            <InputField
+              label="Phone Number"
+              type="text"
+              placeholder="e.g. (916) 555-0192"
+              value={formData.phone}
+              error={formErrors.phone}
+              onChange={(e) => updateForm({ phone: e.target.value })}
+            />
+          </div>
+
+          <InputField
+            label="Service Region"
+            type="text"
+            placeholder="e.g. Northern California"
+            value={formData.region}
+            onChange={(e) => updateForm({ region: e.target.value })}
+          />
+        </div>
+
+        <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-4">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Licensing, Insurance &amp; Addresses
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <InputField
+              label="EPA License"
+              type="text"
+              placeholder="e.g. EPA-608-99412"
+              value={formData.epaLicense}
+              onChange={(e) => updateForm({ epaLicense: e.target.value })}
+            />
+
+            <InputField
+              label="State Contractor License"
+              type="text"
+              placeholder="e.g. CA-C20-884120"
+              value={formData.stateLicense}
+              onChange={(e) => updateForm({ stateLicense: e.target.value })}
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                EPA License # (Section 608)
-              </label>
-              <input
-                type="text"
-                placeholder="EPA-Universal #8829101"
-                value={newContractorForm.epaLicense}
-                onChange={(e) => setNewContractorForm(prev => ({ ...prev, epaLicense: e.target.value }))}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-mono text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                State Contractor License #
-              </label>
-              <input
-                type="text"
-                placeholder="HVAC-LIC #CA-891022"
-                value={newContractorForm.stateLicense}
-                onChange={(e) => setNewContractorForm(prev => ({ ...prev, stateLicense: e.target.value }))}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-mono text-slate-900 dark:text-white"
-              />
-            </div>
+            <InputField
+              label="Experience (Years)"
+              type="number"
+              min="0"
+              value={formData.experienceYears}
+              onChange={(e) => updateForm({ experienceYears: e.target.value })}
+            />
+
+            <InputField
+              label="Depot Radius (Miles)"
+              type="number"
+              min="0"
+              step="0.5"
+              value={formData.distanceMiles}
+              onChange={(e) => updateForm({ distanceMiles: e.target.value })}
+            />
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <InputField
+            label="Insurance Carrier (COI)"
+            type="text"
+            placeholder="e.g. Travelers Commercial (No-Tech HVAC Systems Listed)"
+            value={formData.insuranceCarrier}
+            onChange={(e) => updateForm({ insuranceCarrier: e.target.value })}
+          />
+
+          <InputField
+            label="Specialties"
+            type="text"
+            placeholder="e.g. Modular Compartment Swaps, Airflow Diagnostics"
+            value={formData.specialties}
+            onChange={(e) => updateForm({ specialties: e.target.value })}
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <InputField
+              label="Business Address"
+              type="text"
+              placeholder="Street, City, State, ZIP"
+              value={formData.businessAddress}
+              onChange={(e) => updateForm({ businessAddress: e.target.value })}
+            />
+
+            <InputField
+              label="Shipping Address"
+              type="text"
+              placeholder="Parts / Depot Shipping Address"
+              value={formData.shippingAddress}
+              onChange={(e) => updateForm({ shippingAddress: e.target.value })}
+            />
+          </div>
+
+          <div className={`grid grid-cols-1 ${isEditMode ? 'sm:grid-cols-2' : ''} gap-3`}>
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Experience (Yrs)
-              </label>
-              <input
-                type="number"
-                value={newContractorForm.experienceYears}
-                onChange={(e) => setNewContractorForm(prev => ({ ...prev, experienceYears: e.target.value }))}
-                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-mono text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Depot Radius (Mi)
-              </label>
-              <input
-                type="number"
-                step="0.5"
-                value={newContractorForm.distanceMiles}
-                onChange={(e) => setNewContractorForm(prev => ({ ...prev, distanceMiles: e.target.value }))}
-                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-mono text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Initial Status
+              <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                Authorization Status
               </label>
               <CustomSelect
-                value={newContractorForm.status}
-                onChange={(e) => setNewContractorForm(prev => ({ ...prev, status: e.target.value }))}
+                value={formData.approvalStatus}
+                onChange={(e) => updateForm({ approvalStatus: e.target.value })}
                 className="w-full"
-                size="md"
+                size="lg"
               >
-                <option value="Available">Available</option>
-                <option value="Assigned">Assigned</option>
-                <option value="Under Review">Under Review</option>
+                <option value="Approved">Approved</option>
+                <option value="Pending">Pending</option>
+                <option value="Rejected">Rejected</option>
+                <option value="Suspended">Suspended</option>
               </CustomSelect>
+            </div>
+
+            {isEditMode && (
+              <div>
+                <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Status
+                </label>
+                <CustomSelect
+                  value={formData.status}
+                  onChange={(e) => updateForm({ status: e.target.value })}
+                  className="w-full"
+                  size="lg"
+                >
+                  <option value="Active">Active</option>
+                  <option value="Inactive">Inactive</option>
+                </CustomSelect>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {!isEditMode && (
+          <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Account Security
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <InputField
+                label="Password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                placeholder="Min 6 characters"
+                value={formData.password}
+                error={formErrors.password}
+                onChange={(e) => updateForm({ password: e.target.value })}
+                rightElement={
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                }
+              />
+
+              <InputField
+                label="Confirm Password"
+                type={showConfirmPassword ? 'text' : 'password'}
+                required
+                placeholder="Re-enter password"
+                value={formData.confirmPassword}
+                error={formErrors.confirmPassword}
+                onChange={(e) => updateForm({ confirmPassword: e.target.value })}
+                rightElement={
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  >
+                    {showConfirmPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                }
+              />
+            </div>
+          </div>
+        )}
+      </form>
+    </SlideOverPanel>
+  );
+
+  const deleteConfirmModal = (
+    <ConfirmModal
+      isOpen={!!deleteTarget}
+      onClose={() => {
+        if (!isDeleting) setDeleteTarget(null);
+      }}
+      onConfirm={confirmDelete}
+      loading={isDeleting}
+      title="Delete Contractor"
+      message={`Are you sure you want to delete contractor "${deleteTarget?.name || ''}" (${deleteTarget?.company || ''})? This will also remove their centralized user account.`}
+      confirmLabel="Delete Contractor"
+      variant="danger"
+    />
+  );
+
+  // =========================================================================
+  // VIEW MODE: FULL-PAGE CONTRACTOR DETAILS
+  // =========================================================================
+  if (viewMode === 'profile' && selectedContractor) {
+    const joinedDate = selectedContractor.createdAt
+      ? selectedContractor.createdAt.split('T')[0]
+      : '—';
+
+    return (
+      <div className="space-y-6 animate-fade-in w-full font-sans">
+        <PageHeader
+          compact
+          title="Contractor Details"
+          subtitle="Contractor authorization, licensing, and service coverage."
+          leading={
+            <IconButton
+              icon={ArrowLeft}
+              variant="olive"
+              size="lg"
+              iconClassName="w-5 h-5"
+              onClick={closeContractorProfile}
+              title="Back to Contractors"
+            />
+          }
+          actions={
+            <Button icon={Edit2} onClick={() => handleOpenEdit(selectedContractor)}>
+              Edit Profile
+            </Button>
+          }
+        />
+
+        {/* Hero Summary Card */}
+        <div className="water-card rounded-2xl p-5 sm:p-6 border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#1A1D21] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <Avatar src={selectedContractor.avatar} name={selectedContractor.name} size="2xl" />
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex items-center flex-wrap gap-2">
+                <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white truncate">
+                  {selectedContractor.name}
+                </h2>
+                <StatusPill status={selectedContractor.approvalStatus} size="xs" />
+                <StatusPill status={selectedContractor.status} size="xs" />
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center flex-wrap gap-x-3 gap-y-1">
+                <span className="inline-flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-[#A4A77E]" />
+                  {selectedContractor.company}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-[#A4A77E]" />
+                  {selectedContractor.email || '—'}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-[#A4A77E]" />
+                  Joined {joinedDate}
+                </span>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* 4 Summary KPI Cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 w-full">
+          <KpiCard
+            compact
+            accent="olive"
+            title="Authorization"
+            value={selectedContractor.approvalStatus}
+            icon={ShieldCheck}
+            subtext="Contractor Authorization Team"
+          />
+          <KpiCard
+            compact
+            accent="amber"
+            title="Rating"
+            value={selectedContractor.rating ? `${selectedContractor.rating} ★` : '—'}
+            icon={Star}
+            subtext={`${selectedContractor.reviewCount} customer reviews`}
+          />
+          <KpiCard
+            compact
+            accent="blue"
+            title="Experience"
+            value={`${selectedContractor.experienceYears} yrs`}
+            icon={Award}
+            subtext={`${selectedContractor.distanceMiles} mi depot radius`}
+          />
+          <KpiCard
+            compact
+            accent="emerald"
+            title="Completed Jobs"
+            value={selectedContractor.completedJobs}
+            icon={Briefcase}
+            subtext={`${selectedContractor.unselectCount} customer unselects`}
+          />
+        </div>
+
+        {/* 2 Side-by-Side Detail Cards */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="water-card p-6 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#1A1D21] space-y-4">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 pb-3 border-b border-slate-100 dark:border-[#2B3037]">
+              Account &amp; Contact Details
+            </h3>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
+                  Full Name
+                </span>
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {selectedContractor.name}
+                </span>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
+                  Company Name
+                </span>
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {selectedContractor.company}
+                </span>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
+                  Email Address
+                </span>
+                <span className="font-semibold text-slate-900 dark:text-white break-all">
+                  {selectedContractor.email || '—'}
+                </span>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
+                  Phone Number
+                </span>
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {selectedContractor.phone || '—'}
+                </span>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
+                  Service Region
+                </span>
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {selectedContractor.region || '—'}
+                </span>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
+                  Last Sign-In
+                </span>
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {selectedContractor.lastLogin || 'No sign-in recorded yet'}
+                </span>
+              </div>
             </div>
           </div>
 
-          <div>
-            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Insurance Carrier (No-Tech HVAC Systems Listed as Additional Insured)
-            </label>
-            <input
-              type="text"
-              value={newContractorForm.insuranceCarrier}
-              onChange={(e) => setNewContractorForm(prev => ({ ...prev, insuranceCarrier: e.target.value }))}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-            />
-          </div>
+          <div className="water-card p-6 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#1A1D21] space-y-4">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 pb-3 border-b border-slate-100 dark:border-[#2B3037]">
+              Licensing, Insurance &amp; Addresses
+            </h3>
 
-          <div>
-            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Technical Specialties (comma separated)
-            </label>
-            <input
-              type="text"
-              value={newContractorForm.specialties}
-              onChange={(e) => setNewContractorForm(prev => ({ ...prev, specialties: e.target.value }))}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
+                  EPA License
+                </span>
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {selectedContractor.epaLicense}
+                </span>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
+                  State Contractor License
+                </span>
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {selectedContractor.stateLicense}
+                </span>
+              </div>
+
+              <div className="sm:col-span-2 p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
+                  Insurance Carrier (COI)
+                </span>
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {selectedContractor.insuranceCarrier}
+                </span>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
+                  Business Address
+                </span>
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {selectedContractor.businessAddress}
+                </span>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
+                  Shipping Address
+                </span>
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {selectedContractor.shippingAddress}
+                </span>
+              </div>
+            </div>
           </div>
-        </form>
-      </SlideOverPanel>
+        </div>
+
+        {contractorFormSheet}
+        {deleteConfirmModal}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6 animate-fade-in w-full">
+      <PageHeader
+        compact
+        icon={HardHat}
+        title="Contractors"
+        subtitle="Vetted installer network, licensing credentials, and customer performance ratings."
+        actions={
+          <Button icon={Plus} onClick={handleOpenAdd}>
+            Add Contractor
+          </Button>
+        }
+      />
+
+      {/* 4 Standard KPI Overview Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 w-full">
+        <KpiCard
+          compact
+          accent="olive"
+          title="Total Contractors"
+          value={contractors.length}
+          icon={HardHat}
+          subtext="Registered contractor accounts"
+        />
+        <KpiCard
+          compact
+          accent="emerald"
+          title="Approved"
+          value={contractors.filter((c) => c.approvalStatus === 'Approved').length}
+          icon={ShieldCheck}
+          subtext="Authorized for installations"
+        />
+        <KpiCard
+          compact
+          accent="blue"
+          title="Active"
+          value={contractors.filter((c) => c.status === 'Active').length}
+          icon={MapPin}
+          subtext="Active contractor accounts"
+        />
+        <KpiCard
+          compact
+          accent="amber"
+          title="Avg Rating"
+          value={avgRating}
+          icon={Star}
+          subtext="Across contractor reviews"
+        />
+      </div>
+
+      {/* Main DataTable */}
+      <DataTable
+        compact
+        columns={columns}
+        data={contractors}
+        onRowClick={(row) => openContractorProfile(row)}
+        searchPlaceholder="Search contractors..."
+        searchMaxWidthClass="md:max-w-xs"
+        alignFiltersLeft
+        filters={filterOptions}
+        activeFilters={activeFilters}
+        onFilterChange={(k, v) => setActiveFilters((prev) => ({ ...prev, [k]: v }))}
+        pageSize={10}
+        rowActions={getRowActions}
+        emptyTitle={loadingContractors ? 'Loading contractors...' : 'No contractors found'}
+        emptyMessage={
+          loadingContractors
+            ? 'Fetching contractor profiles from Supabase.'
+            : 'No contractor records found. Click Add Contractor to create one.'
+        }
+      />
+
+      {contractorFormSheet}
+      {deleteConfirmModal}
     </div>
   );
 };

@@ -78,7 +78,7 @@ begin
   return new;
 end;
 $$;
-
+ 
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
@@ -197,7 +197,9 @@ security definer
 set search_path = public
 as $$
 begin
-  delete from public.users where id = old.user_id;
+  delete from public.users
+  where id = old.user_id
+    and role = 'Customer';
   return old;
 end;
 $$;
@@ -212,27 +214,101 @@ create trigger on_customer_deleted
 -- ==============================================================================
 create table if not exists public.contractors (
   id uuid primary key default gen_random_uuid(),
+  user_id uuid unique references public.users(id) on delete cascade,
   external_ref text unique,
   company_name text not null,
   contact_name text not null,
   email text not null,
   phone text,
   region text,
+  business_address text,
+  shipping_address text,
+  epa_license text,
+  state_license text,
+  experience_years integer not null default 0,
+  distance_miles numeric(6, 1) not null default 0,
+  insurance_carrier text,
+  specialties text,
   epa_certified boolean not null default false,
   coi_verified boolean not null default false,
   approval_status text not null default 'Pending'
     check (approval_status in ('Pending', 'Approved', 'Rejected', 'Suspended')),
+  availability_status text not null default 'Available',
   rating numeric(3, 2) default 0.00,
+  review_count integer not null default 0,
+  unselect_count integer not null default 0,
   completed_jobs integer not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
+create index if not exists idx_contractors_user_id on public.contractors(user_id);
 create index if not exists idx_contractors_status on public.contractors(approval_status);
 
 create trigger trg_contractors_updated_at
   before update on public.contractors
   for each row execute function public.set_updated_at();
+
+-- Auto-sync linked contractor row whenever a user's role is 'Contractor'
+create or replace function public.sync_contractor_user_role()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.role = 'Contractor' then
+    insert into public.contractors (user_id, contact_name, company_name, email, phone, availability_status)
+    values (
+      new.id,
+      coalesce(nullif(trim(new.full_name), ''), split_part(new.email, '@', 1)),
+      coalesce(nullif(trim(new.full_name), ''), split_part(new.email, '@', 1)),
+      new.email,
+      new.phone,
+      case when new.status = 'Inactive' then 'Inactive' else 'Available' end
+    )
+    on conflict (user_id) do update
+      set contact_name = excluded.contact_name,
+          email = excluded.email,
+          phone = coalesce(excluded.phone, public.contractors.phone),
+          availability_status = case
+            when new.status = 'Inactive' then 'Inactive'
+            when public.contractors.availability_status = 'Inactive' then 'Available'
+            else public.contractors.availability_status
+          end;
+  elsif tg_op = 'UPDATE' and old.role = 'Contractor' and new.role <> 'Contractor' then
+    delete from public.contractors where user_id = new.id;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_user_contractor_role_sync on public.users;
+create trigger on_user_contractor_role_sync
+  after insert or update of role, full_name, email, phone, status on public.users
+  for each row execute function public.sync_contractor_user_role();
+
+-- Cascade-delete public.users (and auth.users via on_public_user_deleted) when a contractor row is deleted directly
+create or replace function public.handle_contractor_deleted()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if old.user_id is not null then
+    delete from public.users
+    where id = old.user_id
+      and role = 'Contractor';
+  end if;
+  return old;
+end;
+$$;
+
+drop trigger if exists on_contractor_deleted on public.contractors;
+create trigger on_contractor_deleted
+  after delete on public.contractors
+  for each row execute function public.handle_contractor_deleted();
 
 -- ==============================================================================
 -- 5. Reservations & Batch Tracking
@@ -371,7 +447,9 @@ set search_path = public
 as $$
 begin
   if old.user_id is not null then
-    delete from public.users where id = old.user_id;
+    delete from public.users
+    where id = old.user_id
+      and role = 'Investor';
   end if;
   return old;
 end;

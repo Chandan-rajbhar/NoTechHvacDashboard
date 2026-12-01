@@ -22,7 +22,7 @@ const ROUTE_LABELS = {
   '/units': 'Units & Compartments',
   '/pricing': 'Pricing & Options',
   '/contractor-approvals': 'Contractor Approvals',
-  '/contractors': 'Contractors Directory',
+  '/contractors': 'Contractors',
   '/training-questionnaire': 'Training & Questionnaire',
   '/installations-qc': 'Installations & QC',
   '/customers': 'Customers',
