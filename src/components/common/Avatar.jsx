@@ -5,6 +5,7 @@ const AVATAR_SIZE_CLASSES = {
   md: 'w-12 h-12 text-sm',
   lg: 'w-16 h-16 text-xl',
   xl: 'w-20 h-20 text-2xl',
+  '2xl': 'w-24 h-24 sm:w-28 sm:h-28 text-2xl sm:text-3xl',
 };
 
 const AVATAR_RADIUS_CLASSES = {

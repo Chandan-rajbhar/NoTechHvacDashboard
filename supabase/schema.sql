@@ -308,19 +308,79 @@ create table if not exists public.payments (
 -- ==============================================================================
 create table if not exists public.investors (
   id uuid primary key default gen_random_uuid(),
+  user_id uuid unique references public.users(id) on delete cascade,
   name text not null,
   firm text,
+  investor_type text default 'Angel',
   email text not null,
+  location text,
   tier text,
   committed_amount numeric(14, 2) not null default 0,
+  accreditation text not null default 'Pending'
+    check (accreditation in ('Verified', 'Pending', 'Rejected')),
   status text not null default 'Active',
+  notes text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
+create index if not exists idx_investors_user_id on public.investors(user_id);
+
 create trigger trg_investors_updated_at
   before update on public.investors
   for each row execute function public.set_updated_at();
+
+-- Auto-sync linked investor row whenever a user's role is 'Investor'
+create or replace function public.sync_investor_user_role()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.role = 'Investor' then
+    insert into public.investors (user_id, name, email, status)
+    values (
+      new.id,
+      coalesce(nullif(trim(new.full_name), ''), split_part(new.email, '@', 1)),
+      new.email,
+      coalesce(new.status, 'Active')
+    )
+    on conflict (user_id) do update
+      set name = excluded.name,
+          email = excluded.email,
+          status = excluded.status;
+  elsif tg_op = 'UPDATE' and old.role = 'Investor' and new.role <> 'Investor' then
+    delete from public.investors where user_id = new.id;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_user_investor_role_sync on public.users;
+create trigger on_user_investor_role_sync
+  after insert or update of role, full_name, email, status on public.users
+  for each row execute function public.sync_investor_user_role();
+
+-- Cascade-delete public.users (and auth.users via on_public_user_deleted) when an investor row is deleted directly
+create or replace function public.handle_investor_deleted()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if old.user_id is not null then
+    delete from public.users where id = old.user_id;
+  end if;
+  return old;
+end;
+$$;
+
+drop trigger if exists on_investor_deleted on public.investors;
+create trigger on_investor_deleted
+  after delete on public.investors
+  for each row execute function public.handle_investor_deleted();
 
 create table if not exists public.allocation_requests (
   id uuid primary key default gen_random_uuid(),

@@ -951,9 +951,10 @@ export const CustomersPage = () => {
       .join(', ');
 
     return (
-      <div className="space-y-6 animate-fade-in w-full">
+      <div className="space-y-6 animate-fade-in w-full font-sans">
         {/* Page Header with Back Arrow */}
         <PageHeader
+          compact
           title="Customer Details"
           subtitle="Customer account profile, jobsite address, and activity."
           leading={
@@ -972,69 +973,33 @@ export const CustomersPage = () => {
             />
           }
           actions={
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => handleToggleDeactivate(selectedCust)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1A1D21] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-red-50 dark:hover:bg-red-950/30 hover:text-red-600 transition-colors"
-              >
-                <UserX className="w-3.5 h-3.5 text-slate-400" />
-                <span>{selectedCust.userStatus === 'Inactive' ? 'Reactivate' : 'Deactivate'}</span>
-              </button>
-
-              <button
-                onClick={() => handleOpenCustEdit(selectedCust)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold clean-pill-active shadow-sm"
-              >
-                <Edit2 className="w-3.5 h-3.5" />
-                <span>Edit Profile</span>
-              </button>
-            </div>
+            <Button icon={Edit2} onClick={() => handleOpenCustEdit(selectedCust)}>
+              Edit Profile
+            </Button>
           }
         />
 
         {/* Hero Header Card */}
-        <div className="water-card rounded-2xl p-6 sm:p-7 border border-slate-200/80 dark:border-white/10 shadow-water relative overflow-hidden">
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#A4A77E] via-[#73784F] to-transparent opacity-80" />
+        <div className="water-card rounded-2xl p-6 sm:p-7 border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#1A1D21] shadow-water">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
             {/* Left: Avatar + Details */}
             <div className="flex items-start sm:items-center gap-4 sm:gap-5 min-w-0">
-              {selectedCust.avatar ? (
-                <img
-                  src={selectedCust.avatar}
-                  alt={selectedCust.name}
-                  className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover ring-2 ring-[#A4A77E]/60 shadow-md flex-shrink-0"
-                />
-              ) : (
-                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-[#2E6B47] to-[#1E251E] text-white flex items-center justify-center font-bold text-2xl tracking-wider shadow-md flex-shrink-0 ring-2 ring-[#A4A77E]/40">
-                  {initials}
-                </div>
-              )}
+              <Avatar src={selectedCust.avatar} name={selectedCust.name} size="2xl" />
 
               <div className="space-y-2 min-w-0">
                 <div className="flex items-center gap-2.5 flex-wrap">
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+                  <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
                     {selectedCust.name}
                   </h2>
                   <StatusPill status={selectedCust.userStatus} size="sm" />
-                  <span className="font-mono text-[10.5px] font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border border-blue-200/80 dark:border-blue-900/40">
+                  <BadgePill variant="blue" size="xs">
                     Role: Customer
-                  </span>
+                  </BadgePill>
                 </div>
 
-                <div className="flex items-center gap-2 text-xs font-mono text-[#6D6E71] dark:text-[#8D8E92] flex-wrap">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100/80 dark:bg-[#22262C] border border-slate-200/70 dark:border-[#383E47] text-[11px]">
-                    <span>ID: {selectedCust.id}</span>
-                    <button
-                      onClick={() => copyToClipboard(selectedCust.id)}
-                      className="p-0.5 rounded hover:bg-slate-200/70 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
-                      title="Copy Customer ID"
-                    >
-                      {copiedId ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                    </button>
-                  </span>
-                  <span className="text-slate-300 dark:text-slate-600">•</span>
+                <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
                   <span>
-                    Joined: <strong className="text-slate-800 dark:text-slate-200">{selectedCust.joinedDate}</strong>
+                    Joined: <strong className="text-slate-800 dark:text-slate-200 font-semibold">{selectedCust.joinedDate}</strong>
                   </span>
                 </div>
 
@@ -1046,7 +1011,7 @@ export const CustomersPage = () => {
                   <span className="text-slate-300 dark:text-slate-600">•</span>
                   <span className="inline-flex items-center gap-1.5">
                     <Phone className="w-3.5 h-3.5 text-[#A4A77E]" />
-                    <span className="font-mono">{selectedCust.phone || '—'}</span>
+                    <span>{selectedCust.phone || '—'}</span>
                   </span>
                 </div>
               </div>
@@ -1054,35 +1019,34 @@ export const CustomersPage = () => {
 
             {/* Right: 3 Real Metric Counters */}
             <div className="grid grid-cols-3 gap-3 sm:gap-3.5 lg:w-auto w-full pt-4 lg:pt-0 border-t lg:border-t-0 border-slate-200/70 dark:border-[#2B3037]">
-              <div className="px-4 py-3.5 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-white/80 dark:bg-[#1E2227]/80 text-center min-w-[110px] shadow-2xs">
-                <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-slate-500 block">
-                  STATUS
+              <div className="px-4 py-3.5 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] text-center min-w-[110px]">
+                <span className="text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
+                  Status
                 </span>
                 <span
-                  className={`text-sm sm:text-base font-extrabold font-mono mt-1 block ${
-                    selectedCust.userStatus === 'Active'
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-slate-500 dark:text-slate-400'
-                  }`}
+                  className={`text-sm sm:text-base font-bold mt-1 block ${selectedCust.userStatus === 'Active'
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-slate-500 dark:text-slate-400'
+                    }`}
                 >
                   {selectedCust.userStatus}
                 </span>
               </div>
 
-              <div className="px-4 py-3.5 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-white/80 dark:bg-[#1E2227]/80 text-center min-w-[110px] shadow-2xs">
-                <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-slate-500 block">
-                  CLIENT SINCE
+              <div className="px-4 py-3.5 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] text-center min-w-[110px]">
+                <span className="text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
+                  Client Since
                 </span>
-                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white font-mono mt-1.5 block truncate">
+                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white mt-1.5 block truncate">
                   {selectedCust.joinedDate}
                 </span>
               </div>
 
-              <div className="px-4 py-3.5 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-white/80 dark:bg-[#1E2227]/80 text-center min-w-[110px] shadow-2xs">
-                <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-slate-500 block">
-                  STAFF NOTES
+              <div className="px-4 py-3.5 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] text-center min-w-[110px]">
+                <span className="text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
+                  Staff Notes
                 </span>
-                <span className="text-sm sm:text-base font-bold text-[#4E5637] dark:text-[#C5CAB0] font-mono mt-1 block">
+                <span className="text-sm sm:text-base font-bold text-[#4E5637] dark:text-[#C5CAB0] mt-1 block">
                   {selectedCust.notes?.length || 0}
                 </span>
               </div>
@@ -1091,7 +1055,7 @@ export const CustomersPage = () => {
         </div>
 
         {/* Segmented Sub-Tabs Navigation Bar */}
-        <div className="p-1.5 bg-slate-200/70 dark:bg-[#181B1F] border border-slate-300/60 dark:border-white/10 rounded-2xl inline-flex items-center gap-1.5 overflow-x-auto scrollbar-none max-w-full shadow-inner backdrop-blur-md">
+        <div className="p-1.5 bg-white dark:bg-[#1A1D21] border border-slate-200/90 dark:border-white/10 rounded-2xl inline-flex items-center gap-1 overflow-x-auto scrollbar-none max-w-full shadow-2xs">
           {[
             { id: 'overview', title: 'Overview', icon: Eye },
             { id: 'specs', title: 'HVAC System & Telemetry', icon: Layers },
@@ -1105,28 +1069,26 @@ export const CustomersPage = () => {
             return (
               <button
                 key={tab.id}
+                type="button"
                 onClick={() => setProfileTab(tab.id)}
-                className={`group relative flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs tracking-tight whitespace-nowrap transition-all duration-200 ${
-                  isActive
-                    ? 'bg-white dark:bg-[#252A30] text-slate-900 dark:text-white font-semibold shadow-sm border border-slate-200/80 dark:border-white/10'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/5 font-medium'
-                }`}
+                className={`group relative flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold tracking-tight whitespace-nowrap border transition-colors duration-150 cursor-pointer ${isActive
+                  ? 'bg-[#5A633C] dark:bg-[#A4A77E] text-white dark:text-[#121417] border-[#5A633C] dark:border-[#A4A77E] shadow-xs'
+                  : 'bg-transparent text-slate-600 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-white hover:bg-[#F3F5F0] dark:hover:bg-[#232721]'
+                  }`}
               >
                 <Icon
-                  className={`w-3.5 h-3.5 transition-colors ${
-                    isActive
-                      ? 'text-slate-900 dark:text-[#A4A77E]'
-                      : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-700 dark:group-hover:text-slate-300'
-                  }`}
+                  className={`w-3.5 h-3.5 flex-shrink-0 transition-colors ${isActive
+                    ? 'text-white dark:text-[#121417]'
+                    : 'text-slate-400 dark:text-slate-500 group-hover:text-[#5A633C] dark:group-hover:text-[#A4A77E]'
+                    }`}
                 />
                 <span className="font-sans">{tab.title}</span>
                 {tab.badge && (
                   <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full transition-all ${
-                      isActive
-                        ? 'bg-slate-100 text-slate-800 dark:bg-white/15 dark:text-slate-200 border border-slate-200/80 dark:border-white/10'
-                        : 'bg-slate-300/50 text-slate-600 dark:bg-white/5 dark:text-slate-400 group-hover:bg-slate-300/70 dark:group-hover:bg-white/10'
-                    }`}
+                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border border-transparent transition-colors ${isActive
+                      ? 'bg-white/20 text-white dark:bg-black/15 dark:text-[#121417]'
+                      : 'bg-slate-200/70 text-slate-600 dark:bg-white/10 dark:text-slate-300'
+                      }`}
                   >
                     {tab.badge}
                   </span>
@@ -1141,14 +1103,14 @@ export const CustomersPage = () => {
           <div className="space-y-6">
             {/* Top 3 KPI Cards (Real Data) */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="water-card p-5 rounded-2xl border border-slate-200/80 dark:border-white/10 hover:border-[#A4A77E]/60 transition-colors shadow-water space-y-1.5">
+              <div className="water-card p-5 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#1A1D21] hover:border-[#A4A77E]/60 transition-colors shadow-water space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-mono uppercase tracking-wider font-bold text-[#6D6E71] dark:text-[#8D8E92]">Account Status</span>
+                  <span className="text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400">Account Status</span>
                   <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center">
                     <ShieldCheck className="w-4 h-4" />
                   </div>
                 </div>
-                <div className="text-2xl font-extrabold text-slate-900 dark:text-white font-mono">
+                <div className="text-2xl font-bold text-slate-900 dark:text-white">
                   {selectedCust.userStatus}
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -1156,14 +1118,14 @@ export const CustomersPage = () => {
                 </p>
               </div>
 
-              <div className="water-card p-5 rounded-2xl border border-slate-200/80 dark:border-white/10 hover:border-[#A4A77E]/60 transition-colors shadow-water space-y-1.5">
+              <div className="water-card p-5 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#1A1D21] hover:border-[#A4A77E]/60 transition-colors shadow-water space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-mono uppercase tracking-wider font-bold text-[#6D6E71] dark:text-[#8D8E92]">Jobsite Location</span>
+                  <span className="text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400">Jobsite Location</span>
                   <div className="w-9 h-9 rounded-xl bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0] flex items-center justify-center">
                     <MapPin className="w-4 h-4" />
                   </div>
                 </div>
-                <div className="text-xl font-extrabold text-slate-900 dark:text-white truncate">
+                <div className="text-xl font-bold text-slate-900 dark:text-white truncate">
                   {[selectedCust.city, selectedCust.state].filter(Boolean).join(', ') || '—'}
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
@@ -1171,14 +1133,14 @@ export const CustomersPage = () => {
                 </p>
               </div>
 
-              <div className="water-card p-5 rounded-2xl border border-slate-200/80 dark:border-white/10 hover:border-[#A4A77E]/60 transition-colors shadow-water space-y-1.5">
+              <div className="water-card p-5 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#1A1D21] hover:border-[#A4A77E]/60 transition-colors shadow-water space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-mono uppercase tracking-wider font-bold text-[#6D6E71] dark:text-[#8D8E92]">Customer Since</span>
+                  <span className="text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400">Customer Since</span>
                   <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center">
                     <Calendar className="w-4 h-4" />
                   </div>
                 </div>
-                <div className="text-xl font-extrabold text-slate-900 dark:text-white font-mono truncate">
+                <div className="text-xl font-bold text-slate-900 dark:text-white truncate">
                   {selectedCust.joinedDate}
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
@@ -1190,55 +1152,55 @@ export const CustomersPage = () => {
             {/* 2 Side-by-Side Real Data Cards */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Left Card: Customer & Account Details */}
-              <div className="water-card p-6 rounded-2xl border border-slate-200/80 dark:border-white/10 shadow-water space-y-4">
+              <div className="water-card p-6 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#1A1D21] shadow-water space-y-4">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
                   <div className="flex items-center gap-2">
                     <div className="w-7 h-7 rounded-lg bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0] flex items-center justify-center">
                       <ShieldCheck className="w-4 h-4" />
                     </div>
-                    <h3 className="text-xs sm:text-sm font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       Account & Contact Details
                     </h3>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
-                    <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">Full Name</span>
+                  <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                    <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">Full Name</span>
                     <span className="font-semibold text-slate-900 dark:text-white">
                       {selectedCust.name}
                     </span>
                   </div>
 
-                  <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
-                    <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">Account Status</span>
+                  <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                    <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">Account Status</span>
                     <StatusPill status={selectedCust.userStatus} size="xs" />
                   </div>
 
-                  <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
-                    <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">Email Address</span>
+                  <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                    <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">Email Address</span>
                     <span className="font-semibold text-slate-900 dark:text-white break-all">
                       {selectedCust.email || '—'}
                     </span>
                   </div>
 
-                  <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
-                    <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">Phone Number</span>
-                    <span className="font-semibold text-slate-900 dark:text-white font-mono">
+                  <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                    <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">Phone Number</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">
                       {selectedCust.phone || '—'}
                     </span>
                   </div>
 
-                  <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
-                    <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">Client Since</span>
-                    <span className="font-semibold text-slate-900 dark:text-white font-mono">
+                  <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                    <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">Client Since</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">
                       {selectedCust.joinedDate}
                     </span>
                   </div>
 
-                  <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
-                    <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">Last Login</span>
-                    <span className="font-semibold text-slate-900 dark:text-white font-mono">
+                  <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                    <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">Last Login</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">
                       {selectedCust.lastLogin || 'Never'}
                     </span>
                   </div>
@@ -1246,50 +1208,51 @@ export const CustomersPage = () => {
               </div>
 
               {/* Right Card: Jobsite Address */}
-              <div className="water-card p-6 rounded-2xl border border-slate-200/80 dark:border-white/10 shadow-water space-y-4 flex flex-col justify-between">
+              <div className="water-card p-6 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#1A1D21] shadow-water space-y-4 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
                     <div className="flex items-center gap-2">
                       <div className="w-7 h-7 rounded-lg bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0] flex items-center justify-center">
                         <MapPin className="w-4 h-4" />
                       </div>
-                      <h3 className="text-xs sm:text-sm font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         Jobsite Address
                       </h3>
                     </div>
                     <button
+                      type="button"
                       onClick={() => handleOpenCustEdit(selectedCust)}
-                      className="text-xs font-mono font-semibold text-[#73784F] dark:text-[#A4A77E] hover:underline"
+                      className="text-xs font-semibold text-[#5A633C] dark:text-[#A4A77E] hover:underline"
                     >
                       Edit
                     </button>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs mt-4">
-                    <div className="sm:col-span-2 p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
-                      <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">Street Address</span>
+                    <div className="sm:col-span-2 p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                      <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">Street Address</span>
                       <span className="font-semibold text-slate-900 dark:text-white">
                         {selectedCust.address || '—'}
                       </span>
                     </div>
 
-                    <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
-                      <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">City</span>
+                    <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                      <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">City</span>
                       <span className="font-semibold text-slate-900 dark:text-white">
                         {selectedCust.city || '—'}
                       </span>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
-                      <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
-                        <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">State</span>
+                      <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                        <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">State</span>
                         <span className="font-semibold text-slate-900 dark:text-white">
                           {selectedCust.state || '—'}
                         </span>
                       </div>
-                      <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
-                        <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">ZIP</span>
-                        <span className="font-semibold text-slate-900 dark:text-white font-mono">
+                      <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                        <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">ZIP</span>
+                        <span className="font-semibold text-slate-900 dark:text-white">
                           {selectedCust.zip || '—'}
                         </span>
                       </div>
@@ -1301,12 +1264,13 @@ export const CustomersPage = () => {
                   <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
                     {fullAddress || 'No jobsite address saved yet'}
                   </span>
-                  <button
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     onClick={() => handleOpenCustEdit(selectedCust)}
-                    className="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-[#383E47] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#252A30] flex-shrink-0 transition-colors"
                   >
                     Update Address
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>
@@ -1317,28 +1281,29 @@ export const CustomersPage = () => {
               const installEnv = selectedCust.installationEnvironment || 'Closet';
               const isHomeownerSource = infoSource === 'Homeowner';
               return (
-                <div className="water-card p-6 rounded-2xl border border-slate-200/80 dark:border-white/10 shadow-water space-y-4">
+                <div className="water-card p-6 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#1A1D21] shadow-water space-y-4">
                   <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
                     <div className="flex items-center gap-2">
                       <div className="w-7 h-7 rounded-lg bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0] flex items-center justify-center">
                         <Layers className="w-4 h-4" />
                       </div>
-                      <h3 className="text-xs sm:text-sm font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         System Selection &amp; Site Context
                       </h3>
                     </div>
                     <button
+                      type="button"
                       onClick={() => handleOpenCustEdit(selectedCust)}
-                      className="text-xs font-mono font-semibold text-[#73784F] dark:text-[#A4A77E] hover:underline"
+                      className="text-xs font-semibold text-[#5A633C] dark:text-[#A4A77E] hover:underline"
                     >
                       Edit
                     </button>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                    <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D] flex items-center justify-between gap-2">
+                    <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D] flex items-center justify-between gap-2">
                       <div>
-                        <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">
+                        <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
                           Information Source
                         </span>
                         <span className="font-semibold text-slate-900 dark:text-white">
@@ -1353,8 +1318,8 @@ export const CustomersPage = () => {
                       </BadgePill>
                     </div>
 
-                    <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-[#1E2228]/70 border border-slate-200/60 dark:border-[#2E343D]">
-                      <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px] font-mono uppercase mb-1">
+                    <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                      <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
                         Installation Environment
                       </span>
                       <span className="font-semibold text-slate-900 dark:text-white">
@@ -1418,13 +1383,13 @@ export const CustomersPage = () => {
 
         {/* TAB 6: STAFF ACTIVITY LOG & NOTES */}
         {profileTab === 'notes' && (
-          <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-6">
+          <div className="water-card p-6 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#1A1D21] shadow-water space-y-6">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
               <div>
-                <h3 className="text-sm font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Staff Activity Notes & Communications Audit
                 </h3>
-                <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   Internal operator notes and customer service coordination records.
                 </p>
               </div>
@@ -1437,14 +1402,9 @@ export const CustomersPage = () => {
                 placeholder="Append internal operator note to this customer account..."
                 value={newNote}
                 onChange={(e) => setNewNote(e.target.value)}
-                className="flex-1 px-4 py-2.5 text-xs rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/90 dark:bg-[#22262C] text-slate-900 dark:text-white shadow-inner focus:outline-none focus:ring-2 focus:ring-[#A4A77E]"
+                className="flex-1 px-4 py-2.5 text-xs rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#A4A77E]/60 focus:border-[#A4A77E]"
               />
-              <button
-                type="submit"
-                className="px-5 py-2.5 rounded-xl bg-[#1E2227] text-white hover:bg-[#A4A77E] hover:text-[#121417] dark:bg-[#A4A77E] dark:text-[#121417] text-xs font-semibold shadow-sm transition-all"
-              >
-                Post Note
-              </button>
+              <Button type="submit">Post Note</Button>
             </form>
 
             {/* Notes List */}
@@ -1457,10 +1417,10 @@ export const CustomersPage = () => {
                 {(selectedCust.notes || []).map((n, i) => (
                   <div
                     key={i}
-                    className="p-4 rounded-xl water-card text-xs space-y-1"
+                    className="p-4 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] text-xs space-y-1"
                   >
-                    <div className="flex items-center justify-between font-mono text-[10.5px] text-[#6D6E71]">
-                      <span className="font-bold text-slate-900 dark:text-white">{n.author}</span>
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="font-semibold text-slate-900 dark:text-white">{n.author}</span>
                       <span>{n.date}</span>
                     </div>
                     <p className="text-slate-700 dark:text-slate-300">
