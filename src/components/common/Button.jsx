@@ -6,7 +6,7 @@ const VARIANT_CLASSES = {
   secondary:
     'border border-slate-300 dark:border-[#383E47] bg-white dark:bg-[#1A1D21] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#252A30] shadow-2xs',
   danger:
-    'bg-red-600 hover:bg-red-700 text-white border border-red-600 shadow-sm',
+    'bg-[#B4443C] hover:bg-[#9E3932] text-white border border-[#B4443C] shadow-sm',
   ghost:
     'bg-transparent text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10',
 };

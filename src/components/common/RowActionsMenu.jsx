@@ -23,7 +23,7 @@ export const RowActionsMenu = ({
   menuWidth = 195,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [coords, setCoords] = useState({ top: 0, left: 0, placement: 'bottom' });
+  const [coords, setCoords] = useState({ top: 0, bottom: null, left: 0, placement: 'bottom' });
   const buttonRef = useRef(null);
   const menuRef = useRef(null);
 
@@ -64,16 +64,15 @@ export const RowActionsMenu = ({
   const updatePosition = () => {
     if (!buttonRef.current) return;
     const rect = buttonRef.current.getBoundingClientRect();
-    const dropdownHeight = 44 * Math.max(menuItems.length, 1) + 16;
+    const estimatedHeight = menuItems.reduce(
+      (acc, item) => acc + (item.divider ? 9 : 36),
+      14
+    );
     const padding = 8;
 
     const spaceBelow = window.innerHeight - rect.bottom;
     const spaceAbove = rect.top;
-    const shouldFlip = spaceBelow < dropdownHeight && spaceAbove > spaceBelow;
-
-    const top = shouldFlip
-      ? Math.max(padding, rect.top - dropdownHeight - 4)
-      : Math.min(window.innerHeight - dropdownHeight - padding, rect.bottom + 4);
+    const shouldFlip = spaceBelow < estimatedHeight + padding && spaceAbove > spaceBelow;
 
     // Right-aligned to button
     let left = rect.right - menuWidth;
@@ -82,11 +81,21 @@ export const RowActionsMenu = ({
       left = window.innerWidth - menuWidth - padding;
     }
 
-    setCoords({
-      top,
-      left,
-      placement: shouldFlip ? 'top' : 'bottom',
-    });
+    if (shouldFlip) {
+      setCoords({
+        top: null,
+        bottom: Math.max(padding, window.innerHeight - rect.top + 4),
+        left,
+        placement: 'top',
+      });
+    } else {
+      setCoords({
+        top: Math.min(window.innerHeight - estimatedHeight - padding, rect.bottom + 4),
+        bottom: null,
+        left,
+        placement: 'bottom',
+      });
+    }
   };
 
   const handleToggle = (e) => {
@@ -179,7 +188,9 @@ export const RowActionsMenu = ({
             aria-orientation="vertical"
             style={{
               position: 'fixed',
-              top: `${coords.top}px`,
+              ...(coords.placement === 'top'
+                ? { bottom: `${coords.bottom}px` }
+                : { top: `${coords.top}px` }),
               left: `${coords.left}px`,
               width: `${menuWidth}px`,
               zIndex: 99999,
@@ -229,17 +240,15 @@ export const RowActionsMenu = ({
                   role="menuitem"
                   disabled={item.disabled}
                   onClick={(e) => handleItemClick(e, item)}
-                  className={`flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-left transition-all ${
-                    isDanger
-                      ? 'w-[calc(100%-10px)] mx-1.25 my-0.5 rounded-xl bg-red-50/80 dark:bg-red-950/30 text-[#B4443C] dark:text-[#E89994] hover:bg-red-100/90 dark:hover:bg-red-900/40 border border-red-100/80 dark:border-red-900/30'
-                      : 'w-full text-slate-700 dark:text-slate-200 hover:bg-[#A4A77E]/12 hover:text-slate-900 dark:hover:text-white dark:hover:bg-[#282F38]'
-                  } ${item.disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
+                  className={`flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-left transition-all ${isDanger
+                    ? 'w-full text-[#B4443C] dark:text-[#E89994] hover:bg-slate-100 dark:hover:bg-[#282F38]'
+                    : 'w-full text-slate-700 dark:text-slate-200 hover:bg-slate-100 hover:text-slate-900 dark:hover:text-white dark:hover:bg-[#282F38]'
+                    } ${item.disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
                 >
                   {Icon && (
                     <Icon
-                      className={`w-3.5 h-3.5 flex-shrink-0 ${
-                        isDanger ? 'text-[#B4443C] dark:text-[#E89994]' : 'text-slate-500 dark:text-slate-400'
-                      }`}
+                      className={`w-3.5 h-3.5 flex-shrink-0 ${isDanger ? 'text-[#B4443C] dark:text-[#E89994]' : 'text-slate-500 dark:text-slate-400'
+                        }`}
                     />
                   )}
                   <span className="truncate">{item.label}</span>

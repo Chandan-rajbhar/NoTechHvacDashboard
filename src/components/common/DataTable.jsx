@@ -304,7 +304,7 @@ export const DataTable = ({
                 <tr
                   key={row.id || idx}
                   onClick={() => onRowClick && onRowClick(row)}
-                  className={`group ${compact ? 'h-[41px]' : 'h-[44px]'} transition-colors duration-150 ${onRowClick ? 'cursor-pointer hover:bg-[#A4A77E]/8 dark:hover:bg-[#A4A77E]/10' : ''
+                  className={`group ${compact ? 'h-[41px]' : 'h-[44px]'} transition-colors duration-150 ${onRowClick ? 'cursor-pointer hover:bg-[#A4A77E]/10 dark:hover:bg-[#A4A77E]/10' : ''
                     }`}
                 >
                   {tableColumns.map((col) => {
