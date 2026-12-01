@@ -21,9 +21,7 @@ export const PageHeader = ({
 
   return (
     <div
-      className={`${
-        compact ? 'mb-1' : 'mb-5 sm:mb-6'
-      } flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4 min-w-0`}
+      className="mb-4 sm:mb-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4 min-w-0"
     >
       <div className="flex items-center gap-3 min-w-0">
         {leadingNode && <div className="flex-shrink-0">{leadingNode}</div>}

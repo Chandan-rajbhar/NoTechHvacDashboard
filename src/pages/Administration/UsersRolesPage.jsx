@@ -239,6 +239,7 @@ export const UsersRolesPage = () => {
   const [isViewingProfile, setIsViewingProfile] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isDeletingUser, setIsDeletingUser] = useState(false);
+  const [isSubmittingUser, setIsSubmittingUser] = useState(false);
 
   // Form states
   const [showNewPassword, setShowNewPassword] = useState(false);
@@ -456,6 +457,12 @@ export const UsersRolesPage = () => {
       errors.email = 'Email is required.';
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newUserData.email.trim())) {
       errors.email = 'Enter a valid email address.';
+    } else {
+      const normalizedEmail = newUserData.email.trim().toLowerCase();
+      if (users.some((u) => (u.email || '').trim().toLowerCase() === normalizedEmail)) {
+        errors.email = 'An account with this email already exists.';
+        addToast('An account with this email already exists. Please use a different email.', 'error');
+      }
     }
     if (newUserData.phone.trim() && !/^[+\d\s().-]{7,20}$/.test(newUserData.phone.trim())) {
       errors.phone = 'Enter a valid phone number.';
@@ -479,12 +486,15 @@ export const UsersRolesPage = () => {
 
   const handleCreateUser = async (e) => {
     e.preventDefault();
+    if (isSubmittingUser) return;
     if (!validateAddUser()) return;
     if (!isSupabaseConfigured || !supabase) {
       addToast('Supabase is not configured', 'error');
       return;
     }
 
+    setIsSubmittingUser(true);
+    const trimmedEmail = newUserData.email.trim();
     const permissions = getPermissionsForRole(newUserData.role);
     const hub =
       newUserData.role === 'Super Admin'
@@ -504,6 +514,20 @@ export const UsersRolesPage = () => {
             : 'Tier 4 (Verified Customer)';
 
     try {
+      const { data: existingUsers, error: emailCheckErr } = await supabase
+        .from('users')
+        .select('id')
+        .ilike('email', trimmedEmail)
+        .limit(1);
+
+      if (emailCheckErr) throw emailCheckErr;
+      if (existingUsers && existingUsers.length > 0) {
+        const msg = 'An account with this email already exists.';
+        setFormErrors((prev) => ({ ...prev, email: msg }));
+        addToast(`${msg} Please use a different email.`, 'error');
+        return;
+      }
+
       // Use a temporary non-persisting client so signing up a new user doesn't replace the active admin session
       const { createClient } = await import('@supabase/supabase-js');
       const tempClient = createClient(
@@ -556,7 +580,21 @@ export const UsersRolesPage = () => {
       setShowConfirmPassword(false);
       addToast(`User "${newUserData.name.trim()}" (${newUserData.role}) added successfully`, 'success');
     } catch (err) {
-      addToast(err?.message || 'Failed to create user', 'error');
+      const rawMsg = (err?.message || '').toLowerCase();
+      if (
+        err?.code === '23505' ||
+        rawMsg.includes('already registered') ||
+        rawMsg.includes('already exists') ||
+        rawMsg.includes('user_already_exists')
+      ) {
+        const msg = 'An account with this email already exists.';
+        setFormErrors((prev) => ({ ...prev, email: msg }));
+        addToast(`${msg} Please use a different email.`, 'error');
+      } else {
+        addToast(err?.message || 'Failed to create user', 'error');
+      }
+    } finally {
+      setIsSubmittingUser(false);
     }
   };
 
@@ -578,6 +616,7 @@ export const UsersRolesPage = () => {
 
   const handleOpenEditUser = (user) => {
     setSelectedUser(user);
+    setFormErrors({});
     setEditUserData({
       name: user.name,
       email: user.email,
@@ -592,16 +631,55 @@ export const UsersRolesPage = () => {
 
   const handleSaveUserEdit = async (e) => {
     e.preventDefault();
+    if (isSubmittingUser) return;
     if (!selectedUser || !supabase) return;
 
+    const trimmedEmail = editUserData.email.trim();
+    if (!trimmedEmail) {
+      setFormErrors((prev) => ({ ...prev, email: 'Email is required.' }));
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setFormErrors((prev) => ({ ...prev, email: 'Enter a valid email address.' }));
+      return;
+    }
+    if (
+      users.some(
+        (u) =>
+          u.id !== selectedUser.id &&
+          (u.email || '').trim().toLowerCase() === trimmedEmail.toLowerCase()
+      )
+    ) {
+      const msg = 'An account with this email already exists.';
+      setFormErrors((prev) => ({ ...prev, email: msg }));
+      addToast(`${msg} Please use a different email.`, 'error');
+      return;
+    }
+
+    setIsSubmittingUser(true);
     const permissions = getPermissionsForRole(editUserData.role);
 
     try {
+      const { data: existingUsers, error: emailCheckErr } = await supabase
+        .from('users')
+        .select('id')
+        .ilike('email', trimmedEmail)
+        .neq('id', selectedUser.id)
+        .limit(1);
+
+      if (emailCheckErr) throw emailCheckErr;
+      if (existingUsers && existingUsers.length > 0) {
+        const msg = 'An account with this email already exists.';
+        setFormErrors((prev) => ({ ...prev, email: msg }));
+        addToast(`${msg} Please use a different email.`, 'error');
+        return;
+      }
+
       const { error } = await supabase
         .from('users')
         .update({
           full_name: editUserData.name.trim(),
-          email: editUserData.email.trim(),
+          email: trimmedEmail,
           phone: editUserData.phone || null,
           role: editUserData.role,
           status: editUserData.status === 'Inactive' ? 'Inactive' : 'Active',
@@ -621,7 +699,21 @@ export const UsersRolesPage = () => {
       setIsEditingUser(false);
       addToast(`User "${editUserData.name.trim()}" updated successfully`, 'success');
     } catch (err) {
-      addToast(err?.message || 'Failed to update user', 'error');
+      const rawMsg = (err?.message || '').toLowerCase();
+      if (
+        err?.code === '23505' ||
+        rawMsg.includes('already registered') ||
+        rawMsg.includes('already exists') ||
+        rawMsg.includes('user_already_exists')
+      ) {
+        const msg = 'An account with this email already exists.';
+        setFormErrors((prev) => ({ ...prev, email: msg }));
+        addToast(`${msg} Please use a different email.`, 'error');
+      } else {
+        addToast(err?.message || 'Failed to update user', 'error');
+      }
+    } finally {
+      setIsSubmittingUser(false);
     }
   };
 
@@ -785,19 +877,31 @@ export const UsersRolesPage = () => {
       setEditUserData((prev) => ({ ...prev, ...patch }));
     } else {
       setNewUserData((prev) => ({ ...prev, ...patch }));
-      const keys = Object.keys(patch);
-      setFormErrors((prev) => {
-        if (!keys.some((k) => prev[k])) return prev;
-        const next = { ...prev };
-        keys.forEach((k) => delete next[k]);
-        return next;
-      });
     }
+    const keys = Object.keys(patch);
+    setFormErrors((prev) => {
+      if (!keys.some((k) => prev[k])) return prev;
+      const next = { ...prev };
+      keys.forEach((k) => delete next[k]);
+      return next;
+    });
   };
   const closeUserSheet = () => {
+    if (isSubmittingUser) return;
     setIsAddUserModalOpen(false);
     setIsEditingUser(false);
     setFormErrors({});
+    setShowNewPassword(false);
+    setShowConfirmPassword(false);
+    setNewUserData({
+      name: '',
+      email: '',
+      phone: '',
+      role: 'Customer',
+      avatar: '',
+      password: '',
+      confirmPassword: '',
+    });
   };
 
   const userFormSheet = (
@@ -813,11 +917,17 @@ export const UsersRolesPage = () => {
       icon={isEditMode ? Edit2 : UserPlus}
       footer={
         <div className="flex items-center justify-end gap-2.5 w-full">
-          <Button variant="secondary" onClick={closeUserSheet}>
+          <Button variant="secondary" disabled={isSubmittingUser} onClick={closeUserSheet}>
             Cancel
           </Button>
-          <Button type="submit" form="unified-user-form">
-            {isEditMode ? 'Save Details' : 'Create User'}
+          <Button type="submit" form="unified-user-form" loading={isSubmittingUser}>
+            {isSubmittingUser
+              ? isEditMode
+                ? 'Saving...'
+                : 'Creating...'
+              : isEditMode
+                ? 'Save Details'
+                : 'Create User'}
           </Button>
         </div>
       }
@@ -858,7 +968,7 @@ export const UsersRolesPage = () => {
               placeholder="e.g. j.miller@calclimate.org"
               value={activeFormData.email}
               onChange={(e) => updateFormData({ email: e.target.value })}
-              error={!isEditMode ? formErrors.email : undefined}
+              error={formErrors.email}
             />
 
             <InputField
@@ -874,8 +984,8 @@ export const UsersRolesPage = () => {
 
           <div className={`grid grid-cols-1 ${isEditMode ? 'sm:grid-cols-2' : ''} gap-3`}>
             <div>
-              <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Role *
+              <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                Role <span className="text-red-500">*</span>
               </label>
               <CustomSelect
                 value={activeFormData.role}
@@ -897,8 +1007,8 @@ export const UsersRolesPage = () => {
 
             {isEditMode && (
               <div>
-                <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Status *
+                <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Status <span className="text-red-500">*</span>
                 </label>
                 <CustomSelect
                   value={editUserData.status}
@@ -1658,7 +1768,7 @@ export const UsersRolesPage = () => {
   // VIEW MODE: TABULAR REGISTRY & PERMISSION MATRIX (DEFAULT VIEW)
   // =========================================================================
   return (
-    <div className="space-y-3.5 animate-fade-in w-full">
+    <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
         compact
         icon={ShieldAlert}

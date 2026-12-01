@@ -8,7 +8,7 @@ export const AdminLayout = () => {
   const { sidebarCollapsed } = useApp();
 
   return (
-    <div className="h-screen bg-[#ECEEF2] dark:bg-[#0E1013] text-[#121417] dark:text-[#E4E7EB] flex w-full max-w-full overflow-hidden">
+    <div className="h-screen text-[#121417] dark:text-[#E4E7EB] flex w-full max-w-full overflow-hidden">
       {/* Fixed Left Sidebar */}
       <Sidebar />
 

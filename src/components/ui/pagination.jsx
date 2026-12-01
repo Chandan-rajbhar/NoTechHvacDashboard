@@ -20,7 +20,7 @@ function PaginationContent({ className, ...props }) {
   return (
     <ul
       data-slot="pagination-content"
-      className={cn('flex flex-row items-center gap-1', className)}
+      className={cn('flex flex-row items-center gap-1.5', className)}
       {...props}
     />
   );
@@ -46,12 +46,14 @@ function PaginationLink({
       disabled={disabled}
       className={cn(
         buttonVariants({
-          variant: isActive ? 'outline' : 'ghost',
+          variant: 'outline',
           size,
         }),
-        'h-7 min-w-7 px-2 text-[11.5px] sm:text-xs rounded-lg',
-        isActive && 'border-slate-200/90 dark:border-white/15 bg-white dark:bg-[#22262C] font-semibold text-slate-900 dark:text-white shadow-2xs',
-        disabled && 'opacity-40 cursor-not-allowed pointer-events-none',
+        'h-8 min-w-8 px-2.5 text-xs rounded-lg border transition-colors cursor-pointer',
+        isActive
+          ? 'border-[#5A633C] dark:border-[#A4A77E] bg-[#5A633C] dark:bg-[#A4A77E] text-white dark:text-[#121417] font-semibold shadow-sm hover:bg-[#4B5331] dark:hover:bg-[#93966F] hover:text-white dark:hover:text-[#121417]'
+          : 'border-slate-300/90 dark:border-[#383E47] bg-white dark:bg-[#1E2228] text-slate-700 dark:text-slate-200 font-medium shadow-2xs hover:bg-slate-50 dark:hover:bg-[#282D35] hover:border-slate-400/80',
+        disabled && 'opacity-45 cursor-not-allowed pointer-events-none',
         className
       )}
       {...props}
@@ -67,7 +69,7 @@ function PaginationPrevious({
     <PaginationLink
       aria-label="Go to previous page"
       size="sm"
-      className={cn('gap-1 pl-1.5 pr-2 text-[11.5px] sm:text-xs font-medium', className)}
+      className={cn('gap-1 pl-2 pr-2.5 text-xs font-medium', className)}
       {...props}
     >
       <ChevronLeft className="h-3.5 w-3.5" />
@@ -84,7 +86,7 @@ function PaginationNext({
     <PaginationLink
       aria-label="Go to next page"
       size="sm"
-      className={cn('gap-1 pl-2 pr-1.5 text-[11.5px] sm:text-xs font-medium', className)}
+      className={cn('gap-1 pl-2.5 pr-2 text-xs font-medium', className)}
       {...props}
     >
       <span>Next</span>

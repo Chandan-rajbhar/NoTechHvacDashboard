@@ -33,9 +33,9 @@ export const InputField = React.forwardRef(
     return (
       <div className={containerClassName}>
         {label && (
-          <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
+          <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
             {label}
-            {required ? ' *' : ''}
+            {required && <span className="text-red-500 ml-0.5">*</span>}
           </label>
         )}
         <div className={hasLeadingIcon || hasTrailing ? 'relative' : undefined}>

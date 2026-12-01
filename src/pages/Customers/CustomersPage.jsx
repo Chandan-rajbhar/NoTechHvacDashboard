@@ -55,6 +55,23 @@ import { INFORMATION_SOURCES, INSTALLATION_ENVIRONMENTS } from '../../data/mockD
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useApp } from '../../context/AppContext';
 
+const parseInformationSource = (val) => {
+  const raw = (val || '').trim();
+  if (raw.startsWith('Other:')) {
+    return { source: 'Other', otherText: raw.slice(6).trim() };
+  }
+  if (raw === 'Other') {
+    return { source: 'Other', otherText: '' };
+  }
+  return { source: raw || 'Homeowner', otherText: '' };
+};
+
+const formatInformationSource = (source, otherText) => {
+  if (source !== 'Other') return source || 'Homeowner';
+  const trimmed = (otherText || '').trim();
+  return trimmed ? `Other: ${trimmed}` : 'Other';
+};
+
 const mapDbCustomerToUi = (row) => {
   const created = row.created_at ? new Date(row.created_at) : null;
   return {
@@ -73,6 +90,8 @@ const mapDbCustomerToUi = (row) => {
     city: row.city || '',
     state: row.state || '',
     zip: row.zip || '',
+    informationSource: row.information_source || 'Homeowner',
+    installationEnvironment: row.installation_environment || 'Closet',
     region: row.region || '',
     propertySqft: row.property_sqft || null,
     tonnage: row.tonnage || '3.0 Ton',
@@ -100,17 +119,12 @@ export const CustomersPage = () => {
   const [loadingCustomers, setLoadingCustomers] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isDeletingCust, setIsDeletingCust] = useState(false);
+  const [isSubmittingCust, setIsSubmittingCust] = useState(false);
   const [selectedCust, setSelectedCust] = useState(null);
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'profile'
   const [profileTab, setProfileTab] = useState('overview'); // 'overview' | 'specs' | 'batch' | 'dispatch' | 'billing' | 'notes'
   const [copiedId, setCopiedId] = useState(false);
   const [newNote, setNewNote] = useState('');
-  const [customerSystemMeta, setCustomerSystemMeta] = useState({});
-
-  const getCustomerSystemMeta = (cust) => ({
-    informationSource: customerSystemMeta[cust?.id]?.informationSource || 'Homeowner',
-    installationEnvironment: customerSystemMeta[cust?.id]?.installationEnvironment || 'Closet',
-  });
 
   const fetchCustomers = async ({ showToast = false } = {}) => {
     if (!isSupabaseConfigured || !supabase) {
@@ -180,37 +194,52 @@ export const CustomersPage = () => {
     state: '',
     zip: '',
     informationSource: 'Homeowner',
+    informationSourceOther: '',
     installationEnvironment: 'Closet',
   });
 
   // Edit Customer Drawer State
   const [isEditingCust, setIsEditingCust] = useState(false);
   const [custEditForm, setCustEditForm] = useState(null);
+  const [custFilters, setCustFilters] = useState({ userStatus: 'all' });
+
+  const custFilterOptions = [
+    {
+      key: 'userStatus',
+      label: 'All Statuses',
+      exact: true,
+      options: [
+        { label: 'Active', value: 'Active' },
+        { label: 'Inactive', value: 'Inactive' },
+      ],
+    },
+  ];
 
   const columns = [
+    {
+      key: 'avatar',
+      label: 'Avatar',
+      width: '7%',
+      render: (val, row) => <Avatar src={val} name={row.name} size="sm" />,
+    },
     {
       key: 'name',
       label: 'Customer',
       sortable: true,
-      width: '26%',
-      render: (val, row) => (
-        <div className="flex items-center gap-3 min-w-0">
-          <Avatar src={row.avatar} name={val} size="sm" />
-          <div className="min-w-0">
-            <div className="font-semibold text-slate-900 dark:text-white text-xs truncate">
-              {val}
-            </div>
-          </div>
-        </div>
+      width: '20%',
+      render: (val) => (
+        <span className="font-bold text-xs text-slate-900 dark:text-white truncate block">
+          {val}
+        </span>
       ),
     },
     {
       key: 'email',
       label: 'Email',
       sortable: true,
-      width: '27%',
+      width: '26%',
       render: (val) => (
-        <span className="text-xs text-slate-700 dark:text-slate-300 truncate block">
+        <span className="font-sans text-xs text-[#6D6E71] dark:text-[#8D8E92] truncate block">
           {val || '—'}
         </span>
       ),
@@ -221,7 +250,7 @@ export const CustomersPage = () => {
       width: '15%',
       hideBelowLg: true,
       render: (val) => (
-        <span className="font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
+        <span className="font-sans text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
           {val || '—'}
         </span>
       ),
@@ -244,14 +273,19 @@ export const CustomersPage = () => {
       key: 'joinedDate',
       label: 'Joined',
       sortable: true,
-      isMono: true,
-      width: '12%',
+      width: '14%',
       hideBelowXl: true,
+      render: (val) => (
+        <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 font-sans">
+          <Calendar className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+          <span>{val || '—'}</span>
+        </div>
+      ),
     },
   ];
 
   const handleOpenCustEdit = (cust) => {
-    const meta = getCustomerSystemMeta(cust);
+    const parsedSource = parseInformationSource(cust.informationSource);
     setSelectedCust(cust);
     setCustFormErrors({});
     setCustEditForm({
@@ -264,30 +298,77 @@ export const CustomersPage = () => {
       city: cust.city,
       state: cust.state,
       zip: cust.zip,
-      informationSource: meta.informationSource,
-      installationEnvironment: meta.installationEnvironment,
+      informationSource: parsedSource.source,
+      informationSourceOther: parsedSource.otherText,
+      installationEnvironment: cust.installationEnvironment || 'Closet',
     });
     setIsEditingCust(true);
   };
 
   const handleSaveCustEdit = async (e) => {
     e.preventDefault();
+    if (isSubmittingCust) return;
     if (!selectedCust || !custEditForm || !supabase) return;
 
+    const trimmedEmail = (custEditForm.email || '').trim();
+    if (!trimmedEmail) {
+      setCustFormErrors((prev) => ({ ...prev, email: 'Email is required.' }));
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setCustFormErrors((prev) => ({ ...prev, email: 'Enter a valid email address.' }));
+      return;
+    }
+    if (
+      customers.some(
+        (c) =>
+          c.id !== selectedCust.id &&
+          (c.email || '').trim().toLowerCase() === trimmedEmail.toLowerCase()
+      )
+    ) {
+      const msg = 'An account with this email already exists.';
+      setCustFormErrors((prev) => ({ ...prev, email: msg }));
+      addToast(`${msg} Please use a different email.`, 'error');
+      return;
+    }
+
+    setIsSubmittingCust(true);
     try {
+      let emailQuery = supabase
+        .from('users')
+        .select('id')
+        .ilike('email', trimmedEmail)
+        .limit(1);
+      if (selectedCust.userId) {
+        emailQuery = emailQuery.neq('id', selectedCust.userId);
+      }
+      const { data: existingUsers, error: emailCheckErr } = await emailQuery;
+      if (emailCheckErr) throw emailCheckErr;
+      if (existingUsers && existingUsers.length > 0) {
+        const msg = 'An account with this email already exists.';
+        setCustFormErrors((prev) => ({ ...prev, email: msg }));
+        addToast(`${msg} Please use a different email.`, 'error');
+        return;
+      }
+
       if (selectedCust.userId) {
         const { error: userErr } = await supabase
           .from('users')
           .update({
             avatar_url: custEditForm.avatar || null,
             full_name: custEditForm.name.trim(),
-            email: custEditForm.email.trim(),
+            email: trimmedEmail,
             phone: custEditForm.phone || null,
             status: custEditForm.status === 'Inactive' ? 'Inactive' : 'Active',
           })
           .eq('id', selectedCust.userId);
         if (userErr) throw userErr;
       }
+
+      const formattedInfoSource = formatInformationSource(
+        custEditForm.informationSource,
+        custEditForm.informationSourceOther
+      );
 
       const { error: custErr } = await supabase
         .from('customers')
@@ -296,25 +377,37 @@ export const CustomersPage = () => {
           city: custEditForm.city || null,
           state: custEditForm.state || null,
           zip: custEditForm.zip || null,
+          information_source: formattedInfoSource,
+          installation_environment: custEditForm.installationEnvironment || 'Closet',
         })
         .eq('id', selectedCust.id);
 
       if (custErr) throw custErr;
 
-      setCustomerSystemMeta((prev) => ({
-        ...prev,
-        [selectedCust.id]: {
-          informationSource: custEditForm.informationSource || 'Homeowner',
-          installationEnvironment: custEditForm.installationEnvironment || 'Closet',
-        },
-      }));
-
       await fetchCustomers();
-      setSelectedCust((prev) => ({ ...prev, ...custEditForm }));
+      setSelectedCust((prev) => ({
+        ...prev,
+        ...custEditForm,
+        informationSource: formattedInfoSource,
+      }));
       setIsEditingCust(false);
       addToast(`Customer "${custEditForm.name.trim()}" updated successfully`, 'success');
     } catch (err) {
-      addToast(err?.message || 'Failed to update customer', 'error');
+      const rawMsg = (err?.message || '').toLowerCase();
+      if (
+        err?.code === '23505' ||
+        rawMsg.includes('already registered') ||
+        rawMsg.includes('already exists') ||
+        rawMsg.includes('user_already_exists')
+      ) {
+        const msg = 'An account with this email already exists.';
+        setCustFormErrors((prev) => ({ ...prev, email: msg }));
+        addToast(`${msg} Please use a different email.`, 'error');
+      } else {
+        addToast(err?.message || 'Failed to update customer', 'error');
+      }
+    } finally {
+      setIsSubmittingCust(false);
     }
   };
 
@@ -376,6 +469,12 @@ export const CustomersPage = () => {
       errors.email = 'Email is required.';
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newCustForm.email.trim())) {
       errors.email = 'Enter a valid email address.';
+    } else {
+      const normalizedEmail = newCustForm.email.trim().toLowerCase();
+      if (customers.some((c) => (c.email || '').trim().toLowerCase() === normalizedEmail)) {
+        errors.email = 'An account with this email already exists.';
+        addToast('An account with this email already exists. Please use a different email.', 'error');
+      }
     }
     if (newCustForm.phone.trim() && !/^[+\d\s().-]{7,20}$/.test(newCustForm.phone.trim())) {
       errors.phone = 'Enter a valid phone number.';
@@ -396,13 +495,30 @@ export const CustomersPage = () => {
 
   const handleCreateCustomerSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmittingCust) return;
     if (!validateAddCustomer()) return;
     if (!isSupabaseConfigured || !supabase) {
       addToast('Supabase is not configured', 'error');
       return;
     }
 
+    setIsSubmittingCust(true);
+    const trimmedEmail = newCustForm.email.trim();
     try {
+      const { data: existingUsers, error: emailCheckErr } = await supabase
+        .from('users')
+        .select('id')
+        .ilike('email', trimmedEmail)
+        .limit(1);
+
+      if (emailCheckErr) throw emailCheckErr;
+      if (existingUsers && existingUsers.length > 0) {
+        const msg = 'An account with this email already exists.';
+        setCustFormErrors((prev) => ({ ...prev, email: msg }));
+        addToast(`${msg} Please use a different email.`, 'error');
+        return;
+      }
+
       const { createClient } = await import('@supabase/supabase-js');
       const tempClient = createClient(
         import.meta.env.VITE_SUPABASE_URL,
@@ -446,19 +562,16 @@ export const CustomersPage = () => {
             city: newCustForm.city || null,
             state: newCustForm.state || null,
             zip: newCustForm.zip || null,
+            information_source: formatInformationSource(
+              newCustForm.informationSource,
+              newCustForm.informationSourceOther
+            ),
+            installation_environment: newCustForm.installationEnvironment || 'Closet',
             install_status: 'Pending',
           },
           { onConflict: 'user_id' }
         );
       if (custUpsertErr) throw custUpsertErr;
-
-      setCustomerSystemMeta((prev) => ({
-        ...prev,
-        [userId]: {
-          informationSource: newCustForm.informationSource || 'Homeowner',
-          installationEnvironment: newCustForm.installationEnvironment || 'Closet',
-        },
-      }));
 
       await fetchCustomers();
       setIsAddCustModalOpen(false);
@@ -477,11 +590,26 @@ export const CustomersPage = () => {
         state: '',
         zip: '',
         informationSource: 'Homeowner',
+        informationSourceOther: '',
         installationEnvironment: 'Closet',
       });
       addToast(`Customer "${newCustForm.name.trim()}" created successfully`, 'success');
     } catch (err) {
-      addToast(err?.message || 'Failed to create customer', 'error');
+      const rawMsg = (err?.message || '').toLowerCase();
+      if (
+        err?.code === '23505' ||
+        rawMsg.includes('already registered') ||
+        rawMsg.includes('already exists') ||
+        rawMsg.includes('user_already_exists')
+      ) {
+        const msg = 'An account with this email already exists.';
+        setCustFormErrors((prev) => ({ ...prev, email: msg }));
+        addToast(`${msg} Please use a different email.`, 'error');
+      } else {
+        addToast(err?.message || 'Failed to create customer', 'error');
+      }
+    } finally {
+      setIsSubmittingCust(false);
     }
   };
 
@@ -536,19 +664,37 @@ export const CustomersPage = () => {
       setCustEditForm((prev) => ({ ...prev, ...patch }));
     } else {
       setNewCustForm((prev) => ({ ...prev, ...patch }));
-      const keys = Object.keys(patch);
-      setCustFormErrors((prev) => {
-        if (!keys.some((k) => prev[k])) return prev;
-        const next = { ...prev };
-        keys.forEach((k) => delete next[k]);
-        return next;
-      });
     }
+    const keys = Object.keys(patch);
+    setCustFormErrors((prev) => {
+      if (!keys.some((k) => prev[k])) return prev;
+      const next = { ...prev };
+      keys.forEach((k) => delete next[k]);
+      return next;
+    });
   };
   const closeCustSheet = () => {
+    if (isSubmittingCust) return;
     setIsAddCustModalOpen(false);
     setIsEditingCust(false);
     setCustFormErrors({});
+    setShowNewCustPassword(false);
+    setShowConfirmCustPassword(false);
+    setNewCustForm({
+      avatar: '',
+      name: '',
+      email: '',
+      phone: '',
+      password: '',
+      confirmPassword: '',
+      address: '',
+      city: '',
+      state: '',
+      zip: '',
+      informationSource: 'Homeowner',
+      informationSourceOther: '',
+      installationEnvironment: 'Closet',
+    });
   };
 
   const customerFormSheet = (
@@ -564,20 +710,18 @@ export const CustomersPage = () => {
       icon={isCustEditMode ? Edit2 : Plus}
       footer={
         <div className="flex items-center justify-end gap-2.5 w-full">
-          <button
-            type="button"
-            onClick={closeCustSheet}
-            className="px-4 py-2 rounded-xl water-pill text-slate-600 dark:text-slate-300 font-semibold text-xs"
-          >
+          <Button variant="secondary" disabled={isSubmittingCust} onClick={closeCustSheet}>
             Cancel
-          </button>
-          <button
-            type="submit"
-            form="unified-customer-form"
-            className="px-5 py-2 rounded-xl clean-pill-active font-semibold shadow-sm text-xs"
-          >
-            {isCustEditMode ? 'Save Changes' : 'Create Customer'}
-          </button>
+          </Button>
+          <Button type="submit" form="unified-customer-form" loading={isSubmittingCust}>
+            {isSubmittingCust
+              ? isCustEditMode
+                ? 'Saving...'
+                : 'Creating...'
+              : isCustEditMode
+                ? 'Save Changes'
+                : 'Create Customer'}
+          </Button>
         </div>
       }
     >
@@ -616,7 +760,7 @@ export const CustomersPage = () => {
               required
               placeholder="j.palmer@example.com"
               value={activeCustForm?.email || ''}
-              error={!isCustEditMode ? custFormErrors.email : undefined}
+              error={custFormErrors.email}
               onChange={(e) => updateCustForm({ email: e.target.value })}
             />
 
@@ -627,20 +771,19 @@ export const CustomersPage = () => {
               value={activeCustForm?.phone || ''}
               error={!isCustEditMode ? custFormErrors.phone : undefined}
               onChange={(e) => updateCustForm({ phone: e.target.value })}
-              className="font-mono"
             />
           </div>
 
           {isCustEditMode && (
             <div>
-              <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Status *
+              <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                Status <span className="text-red-500">*</span>
               </label>
               <CustomSelect
                 value={custEditForm.status}
                 onChange={(e) => setCustEditForm((prev) => ({ ...prev, status: e.target.value }))}
-                className="w-full font-mono"
-                size="lg"
+                className="w-full"
+                size="md"
               >
                 <option value="Active">Active</option>
                 <option value="Inactive">Inactive</option>
@@ -683,7 +826,6 @@ export const CustomersPage = () => {
               placeholder="95814"
               value={activeCustForm?.zip || ''}
               onChange={(e) => updateCustForm({ zip: e.target.value })}
-              className="font-mono"
             />
           </div>
         </div>
@@ -695,7 +837,7 @@ export const CustomersPage = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block font-mono text-[10.5px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+              <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                 Information Source
               </label>
               <CustomSelect
@@ -713,7 +855,7 @@ export const CustomersPage = () => {
             </div>
 
             <div>
-              <label className="block font-mono text-[10.5px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+              <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                 Installation Environment
               </label>
               <CustomSelect
@@ -730,6 +872,16 @@ export const CustomersPage = () => {
               </CustomSelect>
             </div>
           </div>
+
+          {(activeCustForm?.informationSource || 'Homeowner') === 'Other' && (
+            <InputField
+              label="Specify Information Source"
+              type="text"
+              placeholder="e.g. General Contractor, Referral, Inspector..."
+              value={activeCustForm?.informationSourceOther || ''}
+              onChange={(e) => updateCustForm({ informationSourceOther: e.target.value })}
+            />
+          )}
         </div>
 
         {!isCustEditMode && (
@@ -1159,10 +1311,11 @@ export const CustomersPage = () => {
               </div>
             </div>
 
-            {/* System Selection & Site Context (Mock UI State) */}
+            {/* System Selection & Site Context */}
             {(() => {
-              const sysMeta = getCustomerSystemMeta(selectedCust);
-              const isHomeownerSource = sysMeta.informationSource === 'Homeowner';
+              const infoSource = selectedCust.informationSource || 'Homeowner';
+              const installEnv = selectedCust.installationEnvironment || 'Closet';
+              const isHomeownerSource = infoSource === 'Homeowner';
               return (
                 <div className="water-card p-6 rounded-2xl border border-slate-200/80 dark:border-white/10 shadow-water space-y-4">
                   <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
@@ -1189,7 +1342,7 @@ export const CustomersPage = () => {
                           Information Source
                         </span>
                         <span className="font-semibold text-slate-900 dark:text-white">
-                          {sysMeta.informationSource}
+                          {infoSource}
                         </span>
                       </div>
                       <BadgePill
@@ -1205,7 +1358,7 @@ export const CustomersPage = () => {
                         Installation Environment
                       </span>
                       <span className="font-semibold text-slate-900 dark:text-white">
-                        {sysMeta.installationEnvironment}
+                        {installEnv}
                       </span>
                     </div>
                   </div>
@@ -1332,17 +1485,19 @@ export const CustomersPage = () => {
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
+        compact
         icon={Users}
         title="Customers"
         subtitle="Customer accounts, batch associations, and delivery status."
         actions={
-          <Button onClick={() => setIsAddCustModalOpen(true)}>
+          <Button icon={Plus} onClick={() => setIsAddCustModalOpen(true)}>
             Add Customer
           </Button>
         }
       />
 
       <DataTable
+        compact
         columns={columns}
         data={customers}
         onRowClick={(row) => {
@@ -1351,7 +1506,12 @@ export const CustomersPage = () => {
           setProfileTab('overview');
           setSearchParams({ profile: row.id });
         }}
-        searchPlaceholder="Search customer name, email, phone, address..."
+        searchPlaceholder="Search customers..."
+        searchMaxWidthClass="md:max-w-xs"
+        alignFiltersLeft
+        filters={custFilterOptions}
+        activeFilters={custFilters}
+        onFilterChange={(k, v) => setCustFilters((prev) => ({ ...prev, [k]: v }))}
         pageSize={10}
         rowActions={(row) => [
           {

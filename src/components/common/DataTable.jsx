@@ -6,6 +6,8 @@ import {
   Search,
   Filter,
   X,
+  List,
+  LayoutGrid,
 } from 'lucide-react';
 import { StatusPill } from './StatusPill';
 import { RowActionsMenu } from './RowActionsMenu';
@@ -55,6 +57,7 @@ export const DataTable = ({
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(initialPageSize);
+  const [viewMode, setViewMode] = useState('list');
 
   // Sorting
   const handleSort = (key) => {
@@ -146,13 +149,65 @@ export const DataTable = ({
 
   const hasRowActions = typeof rowActions === 'function';
 
-  return (
-    <div className="water-card rounded-[20px] overflow-hidden w-full bg-white dark:bg-[#1A1D21] border border-slate-200/90 border-b-[3px] border-b-slate-300/80 dark:border-white/10 dark:border-b-black/70 ring-1 ring-inset ring-white/90 dark:ring-white/10 shadow-[0_6px_16px_-4px_rgba(15,23,42,0.10),0_2px_6px_-1px_rgba(15,23,42,0.06)] dark:shadow-[0_10px_24px_-6px_rgba(0,0,0,0.55),0_2px_6px_-1px_rgba(0,0,0,0.4)]">
-      {/* Toolbar */}
-      <div
-        className={`${compact ? 'px-3 pt-4 pb-2.5 sm:px-4 sm:pt-4 sm:pb-2.5' : 'p-3.5 sm:p-5'
-          } border-b border-slate-200/70 dark:border-white/5 bg-white/70 dark:bg-[#1A1D21]/70 backdrop-blur-md flex flex-col md:flex-row md:items-center md:justify-between gap-3 sm:gap-3.5`}
+  const renderCellValue = (col, row) => {
+    const value = row[col.key];
+    if (col.render) return col.render(value, row);
+    if (col.isStatus) return <StatusPill status={value} />;
+    if (col.isMono) {
+      return (
+        <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 truncate block">
+          {value}
+        </span>
+      );
+    }
+    return (
+      <span className="text-slate-700 dark:text-slate-200 truncate block">
+        {value}
+      </span>
+    );
+  };
+
+  const viewToggle = (
+    <div
+      role="group"
+      aria-label="View mode"
+      className={`inline-flex items-center p-0.5 ${compact ? 'h-9' : 'h-10'} rounded-xl bg-white dark:bg-[#1E2228] border border-slate-300/90 dark:border-[#383E47] shadow-2xs flex-shrink-0`}
+    >
+      <button
+        type="button"
+        onClick={() => setViewMode('list')}
+        title="List view"
+        aria-label="List view"
+        aria-pressed={viewMode === 'list'}
+        className={`inline-flex items-center justify-center h-full aspect-square rounded-lg transition-colors cursor-pointer ${
+          viewMode === 'list'
+            ? 'bg-[#5A633C] dark:bg-[#A4A77E] text-white dark:text-[#121417] shadow-xs'
+            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#2A2F37]'
+        }`}
       >
+        <List className="w-4 h-4" strokeWidth={2.5} />
+      </button>
+      <button
+        type="button"
+        onClick={() => setViewMode('grid')}
+        title="Grid view"
+        aria-label="Grid view"
+        aria-pressed={viewMode === 'grid'}
+        className={`inline-flex items-center justify-center h-full aspect-square rounded-lg transition-colors cursor-pointer ${
+          viewMode === 'grid'
+            ? 'bg-[#5A633C] dark:bg-[#A4A77E] text-white dark:text-[#121417] shadow-xs'
+            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#2A2F37]'
+        }`}
+      >
+        <LayoutGrid className="w-4 h-4" strokeWidth={2.5} />
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="w-full space-y-3">
+      {/* Toolbar */}
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 sm:gap-3.5">
         <div
           className={
             alignFiltersLeft
@@ -224,16 +279,97 @@ export const DataTable = ({
             {!alignFiltersLeft && actions && (
               <div className="w-full sm:w-auto flex-shrink-0">{actions}</div>
             )}
+
+            {!alignFiltersLeft && viewToggle}
           </div>
         </div>
 
-        {alignFiltersLeft && actions && (
-          <div className="w-full sm:w-auto flex-shrink-0">{actions}</div>
+        {(alignFiltersLeft && (actions || true)) && (
+          <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0 self-end md:self-auto">
+            {actions && <div className="w-full sm:w-auto flex-shrink-0">{actions}</div>}
+            {viewToggle}
+          </div>
         )}
       </div>
 
-      {/* Table Element - Responsive scroll container, no layout breaks */}
-      <div className="w-full overflow-x-auto scrollbar-none">
+      {/* Table Card or Grid View */}
+      {viewMode === 'grid' ? (
+        paginatedData.length === 0 ? (
+          <div className="water-card rounded-[20px] w-full bg-white dark:bg-[#1A1D21] border border-[#A4A77E]/45 dark:border-[#A4A77E]/25 py-16 px-4 text-center">
+            <div className="flex flex-col items-center justify-center text-center max-w-sm mx-auto">
+              <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mb-3">
+                <Search className="w-6 h-6" />
+              </div>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-white mb-1">
+                {emptyTitle}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {emptyMessage}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+            {paginatedData.map((row, idx) => {
+              const avatarCol = tableColumns.find((c) => c.key === 'avatar');
+              const primaryCol = tableColumns.find((c) => c.key !== 'avatar');
+              const detailCols = tableColumns.filter(
+                (c) => c.key !== 'avatar' && c.key !== primaryCol?.key
+              );
+
+              return (
+                <div
+                  key={row.id || idx}
+                  onClick={() => onRowClick && onRowClick(row)}
+                  className={`water-card rounded-2xl p-4 bg-white dark:bg-[#1A1D21] border border-[#A4A77E]/45 dark:border-[#A4A77E]/25 shadow-sm flex flex-col gap-3 transition-all ${
+                    onRowClick
+                      ? 'cursor-pointer hover:border-[#5A633C]/70 dark:hover:border-[#A4A77E]/60 hover:bg-[#F8FAF6]/60 dark:hover:bg-[#222720]/50 hover:shadow-md'
+                      : ''
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {avatarCol && (
+                        <div className="flex-shrink-0">{renderCellValue(avatarCol, row)}</div>
+                      )}
+                      {primaryCol && (
+                        <div className="min-w-0 text-sm font-semibold text-slate-900 dark:text-white">
+                          {renderCellValue(primaryCol, row)}
+                        </div>
+                      )}
+                    </div>
+                    {hasRowActions && (
+                      <div className="flex-shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <RowActionsMenu items={rowActions(row)} />
+                      </div>
+                    )}
+                  </div>
+
+                  {detailCols.length > 0 && (
+                    <div className="space-y-2 pt-2.5 border-t border-slate-100 dark:border-white/[0.06] text-xs">
+                      {detailCols.map((col) => (
+                        <div
+                          key={col.key}
+                          className="flex items-center justify-between gap-3 min-w-0"
+                        >
+                          <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500 flex-shrink-0">
+                            {col.label}
+                          </span>
+                          <div className="min-w-0 text-right">
+                            {renderCellValue(col, row)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )
+      ) : (
+      <div className="water-card rounded-[20px] overflow-hidden w-full bg-white dark:bg-[#1A1D21] border border-slate-200/90 border-b-[3px] border-b-slate-300/80 dark:border-white/10 dark:border-b-black/70 ring-1 ring-inset ring-white/90 dark:ring-white/10 shadow-[0_6px_16px_-4px_rgba(15,23,42,0.10),0_2px_6px_-1px_rgba(15,23,42,0.06)] dark:shadow-[0_10px_24px_-6px_rgba(0,0,0,0.55),0_2px_6px_-1px_rgba(0,0,0,0.4)]">
+        <div className="w-full overflow-x-auto scrollbar-none">
         <table className="w-full text-left border-collapse table-fixed min-w-[620px] md:min-w-0">
           <thead>
             <tr className="border-b border-slate-200/80 dark:border-white/5 bg-[#F3F5F0] dark:bg-[#1E2227] text-slate-600 dark:text-slate-300 font-sans text-[11px] font-bold uppercase tracking-wider">
@@ -307,33 +443,17 @@ export const DataTable = ({
                   className={`group ${compact ? 'h-[41px]' : 'h-[44px]'} transition-colors duration-150 ${onRowClick ? 'cursor-pointer hover:bg-[#A4A77E]/10 dark:hover:bg-[#A4A77E]/10' : ''
                     }`}
                 >
-                  {tableColumns.map((col) => {
-                    const value = row[col.key];
-
-                    return (
-                      <td
-                        key={col.key}
-                        className={`px-4 lg:px-5 py-1.5 ${col.hideOnMobile ? 'hidden md:table-cell' : ''
-                          } ${col.hideBelowLg ? 'hidden lg:table-cell' : ''} ${col.hideBelowXl ? 'hidden xl:table-cell' : ''
-                          } ${col.tdClassName || ''
-                          }`}
-                      >
-                        {col.render ? (
-                          col.render(value, row)
-                        ) : col.isStatus ? (
-                          <StatusPill status={value} />
-                        ) : col.isMono ? (
-                          <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 truncate block">
-                            {value}
-                          </span>
-                        ) : (
-                          <span className="text-slate-700 dark:text-slate-200 truncate block">
-                            {value}
-                          </span>
-                        )}
-                      </td>
-                    );
-                  })}
+                  {tableColumns.map((col) => (
+                    <td
+                      key={col.key}
+                      className={`px-4 lg:px-5 py-1.5 ${col.hideOnMobile ? 'hidden md:table-cell' : ''
+                        } ${col.hideBelowLg ? 'hidden lg:table-cell' : ''} ${col.hideBelowXl ? 'hidden xl:table-cell' : ''
+                        } ${col.tdClassName || ''
+                        }`}
+                    >
+                      {renderCellValue(col, row)}
+                    </td>
+                  ))}
 
                   {hasRowActions && (
                     <td
@@ -351,13 +471,12 @@ export const DataTable = ({
             )}
           </tbody>
         </table>
+        </div>
       </div>
+      )}
 
       {/* Pagination Footer */}
-      <div
-        className={`${compact ? 'p-2.5 sm:px-4 sm:py-2.5' : 'p-3 sm:p-4'
-          } border-t border-slate-200/70 dark:border-white/5 bg-white/50 dark:bg-[#1A1D21]/50 backdrop-blur-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-[#6D6E71] dark:text-[#8D8E92]`}
-      >
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-1 pt-1 text-xs text-[#6D6E71] dark:text-[#8D8E92]">
         <div className="flex items-center flex-wrap sm:flex-nowrap gap-2.5 sm:gap-3 w-full sm:w-auto">
           {/* Entries Counter */}
           <div className="inline-flex items-center gap-1.5 text-[11.5px] sm:text-xs text-slate-600 dark:text-slate-300 font-sans">
