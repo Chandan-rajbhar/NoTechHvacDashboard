@@ -1,8 +1,9 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
 import { AdminLayout } from './layouts/AdminLayout';
 import { ToastContainer } from './components/common/Toast';
+import { SplashScreen } from './components/common/SplashScreen';
 
 // Code-split Lazy Loaded Pages
 const LoginPage = lazy(() =>
@@ -66,24 +67,41 @@ const SettingsPage = lazy(() =>
   import('./pages/System/SettingsPage').then((m) => ({ default: m.SettingsPage }))
 );
 
-// Loading Fallback with Skeleton Placeholder
-const PageLoader = () => (
-  <div className="space-y-6 animate-pulse">
-    <div className="h-10 bg-slate-200 dark:bg-slate-800 rounded-xl w-64" />
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      {[1, 2, 3, 4].map((i) => (
-        <div key={i} className="h-28 bg-slate-200 dark:bg-slate-800 rounded-2xl" />
-      ))}
+// Loading Fallback with Skeleton Placeholder (also signals initial splash when suspended)
+const PageLoader = ({ onSuspendChange }) => {
+  useEffect(() => {
+    onSuspendChange?.(1);
+    return () => onSuspendChange?.(-1);
+  }, [onSuspendChange]);
+
+  return (
+    <div className="space-y-6 animate-pulse">
+      <div className="h-10 bg-slate-200 dark:bg-slate-800 rounded-xl w-64" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {[1, 2, 3, 4].map((i) => (
+          <div key={i} className="h-28 bg-slate-200 dark:bg-slate-800 rounded-2xl" />
+        ))}
+      </div>
+      <div className="h-96 bg-slate-200 dark:bg-slate-800 rounded-2xl" />
     </div>
-    <div className="h-96 bg-slate-200 dark:bg-slate-800 rounded-2xl" />
-  </div>
-);
+  );
+};
+
+const isPageRefresh = (() => {
+  try {
+    const navEntry = performance.getEntriesByType?.('navigation')?.[0];
+    if (navEntry?.type) return navEntry.type === 'reload';
+    return performance?.navigation?.type === 1;
+  } catch {
+    return false;
+  }
+})();
 
 // Protected Route Layout: Redirects to /login if not authenticated
 const ProtectedLayout = () => {
   const { isAuthenticated, authLoading } = useApp();
   if (authLoading) {
-    return (
+    return isPageRefresh ? null : (
       <div className="p-8">
         <PageLoader />
       </div>
@@ -96,10 +114,10 @@ const ProtectedLayout = () => {
 };
 
 // Public Login Route: Redirects to / if already authenticated
-const PublicLoginRoute = () => {
+const PublicLoginRoute = ({ onSuspendChange }) => {
   const { isAuthenticated, authLoading } = useApp();
   if (authLoading) {
-    return (
+    return isPageRefresh ? null : (
       <div className="p-8">
         <PageLoader />
       </div>
@@ -109,26 +127,56 @@ const PublicLoginRoute = () => {
     return <Navigate to="/" replace />;
   }
   return (
-    <Suspense fallback={<PageLoader />}>
+    <Suspense fallback={<PageLoader onSuspendChange={onSuspendChange} />}>
       <LoginPage />
     </Suspense>
   );
 };
 
+const SplashOverlay = ({ suspenseCount }) => {
+  const { authLoading } = useApp();
+  const [showSplash, setShowSplash] = useState(isPageRefresh);
+  const [minDelayDone, setMinDelayDone] = useState(false);
+
+  useEffect(() => {
+    if (!isPageRefresh) return;
+    const t = setTimeout(() => setMinDelayDone(true), 450);
+    return () => clearTimeout(t);
+  }, []);
+
+  if (!showSplash) return null;
+
+  const isReady = !authLoading && minDelayDone && suspenseCount === 0;
+
+  return (
+    <SplashScreen
+      isReady={isReady}
+      onComplete={() => setShowSplash(false)}
+    />
+  );
+};
+
 export default function App() {
+  const [suspenseCount, setSuspenseCount] = useState(0);
+  const handleSuspendChange = React.useCallback((delta) => {
+    setSuspenseCount((c) => Math.max(0, c + delta));
+  }, []);
+  const loaderFallback = <PageLoader onSuspendChange={handleSuspendChange} />;
+
   return (
     <AppProvider>
+      <SplashOverlay suspenseCount={suspenseCount} />
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <Routes>
           {/* Public Login Route */}
-          <Route path="/login" element={<PublicLoginRoute />} />
+          <Route path="/login" element={<PublicLoginRoute onSuspendChange={handleSuspendChange} />} />
 
           {/* Protected Console Routes */}
           <Route path="/" element={<ProtectedLayout />}>
             <Route
               index
               element={
-                <Suspense fallback={<PageLoader />}>
+                <Suspense fallback={loaderFallback}>
                   <DashboardOverview />
                 </Suspense>
               }
@@ -136,7 +184,7 @@ export default function App() {
             <Route
               path="reservations"
               element={
-                <Suspense fallback={<PageLoader />}>
+                <Suspense fallback={loaderFallback}>
                   <ReservationsPage />
                 </Suspense>
               }
@@ -144,7 +192,7 @@ export default function App() {
             <Route
               path="units"
               element={
-                <Suspense fallback={<PageLoader />}>
+                <Suspense fallback={loaderFallback}>
                   <UnitsPage />
                 </Suspense>
               }
@@ -152,7 +200,7 @@ export default function App() {
             <Route
               path="pricing"
               element={
-                <Suspense fallback={<PageLoader />}>
+                <Suspense fallback={loaderFallback}>
                   <PricingPage />
                 </Suspense>
               }
@@ -160,7 +208,7 @@ export default function App() {
             <Route
               path="contractor-approvals"
               element={
-                <Suspense fallback={<PageLoader />}>
+                <Suspense fallback={loaderFallback}>
                   <ContractorApprovalsPage />
                 </Suspense>
               }
@@ -168,7 +216,7 @@ export default function App() {
             <Route
               path="contractors"
               element={
-                <Suspense fallback={<PageLoader />}>
+                <Suspense fallback={loaderFallback}>
                   <ContractorsDirectoryPage />
                 </Suspense>
               }
@@ -176,7 +224,7 @@ export default function App() {
             <Route
               path="training-questionnaire"
               element={
-                <Suspense fallback={<PageLoader />}>
+                <Suspense fallback={loaderFallback}>
                   <TrainingQuestionnairePage />
                 </Suspense>
               }
@@ -184,7 +232,7 @@ export default function App() {
             <Route
               path="installations-qc"
               element={
-                <Suspense fallback={<PageLoader />}>
+                <Suspense fallback={loaderFallback}>
                   <InstallationsQcPage />
                 </Suspense>
               }
@@ -192,7 +240,7 @@ export default function App() {
             <Route
               path="customers"
               element={
-                <Suspense fallback={<PageLoader />}>
+                <Suspense fallback={loaderFallback}>
                   <CustomersPage />
                 </Suspense>
               }
@@ -200,7 +248,7 @@ export default function App() {
             <Route
               path="scheduling"
               element={
-                <Suspense fallback={<PageLoader />}>
+                <Suspense fallback={loaderFallback}>
                   <SchedulingPage />
                 </Suspense>
               }
@@ -208,7 +256,7 @@ export default function App() {
             <Route
               path="inquiries-chatbot"
               element={
-                <Suspense fallback={<PageLoader />}>
+                <Suspense fallback={loaderFallback}>
                   <InquiriesChatbotPage />
                 </Suspense>
               }
@@ -217,7 +265,7 @@ export default function App() {
             <Route
               path="investor-overview"
               element={
-                <Suspense fallback={<PageLoader />}>
+                <Suspense fallback={loaderFallback}>
                   <InvestorOverviewPage />
                 </Suspense>
               }
@@ -225,7 +273,7 @@ export default function App() {
             <Route
               path="investors"
               element={
-                <Suspense fallback={<PageLoader />}>
+                <Suspense fallback={loaderFallback}>
                   <InvestorsPage />
                 </Suspense>
               }
@@ -233,7 +281,7 @@ export default function App() {
             <Route
               path="allocation-requests"
               element={
-                <Suspense fallback={<PageLoader />}>
+                <Suspense fallback={loaderFallback}>
                   <AllocationRequestsPage />
                 </Suspense>
               }
@@ -241,7 +289,7 @@ export default function App() {
             <Route
               path="funding-round"
               element={
-                <Suspense fallback={<PageLoader />}>
+                <Suspense fallback={loaderFallback}>
                   <FundingRoundPage />
                 </Suspense>
               }
@@ -249,7 +297,7 @@ export default function App() {
             <Route
               path="data-room"
               element={
-                <Suspense fallback={<PageLoader />}>
+                <Suspense fallback={loaderFallback}>
                   <DataRoomPage />
                 </Suspense>
               }
@@ -257,7 +305,7 @@ export default function App() {
             <Route
               path="users-roles"
               element={
-                <Suspense fallback={<PageLoader />}>
+                <Suspense fallback={loaderFallback}>
                   <UsersRolesPage />
                 </Suspense>
               }
@@ -265,7 +313,7 @@ export default function App() {
             <Route
               path="payments"
               element={
-                <Suspense fallback={<PageLoader />}>
+                <Suspense fallback={loaderFallback}>
                   <PaymentsPage />
                 </Suspense>
               }
@@ -273,7 +321,7 @@ export default function App() {
             <Route
               path="settings"
               element={
-                <Suspense fallback={<PageLoader />}>
+                <Suspense fallback={loaderFallback}>
                   <SettingsPage />
                 </Suspense>
               }
