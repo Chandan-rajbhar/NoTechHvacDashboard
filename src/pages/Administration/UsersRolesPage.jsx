@@ -813,20 +813,12 @@ export const UsersRolesPage = () => {
       icon={isEditMode ? Edit2 : UserPlus}
       footer={
         <div className="flex items-center justify-end gap-2.5 w-full">
-          <button
-            type="button"
-            onClick={closeUserSheet}
-            className="px-4 py-2 rounded-xl water-pill font-semibold text-xs text-slate-700 dark:text-slate-300"
-          >
+          <Button variant="secondary" onClick={closeUserSheet}>
             Cancel
-          </button>
-          <button
-            type="submit"
-            form="unified-user-form"
-            className="px-5 py-2 rounded-xl clean-pill-active font-semibold shadow-sm text-xs"
-          >
+          </Button>
+          <Button type="submit" form="unified-user-form">
             {isEditMode ? 'Save Details' : 'Create User'}
-          </button>
+          </Button>
         </div>
       }
     >
@@ -888,8 +880,8 @@ export const UsersRolesPage = () => {
               <CustomSelect
                 value={activeFormData.role}
                 onChange={(e) => updateFormData({ role: e.target.value })}
-                className="w-full font-mono"
-                size="lg"
+                className="w-full"
+                size="md"
               >
                 <option value="Customer">Customer</option>
                 <option value="Contractor">Contractor</option>
@@ -911,8 +903,8 @@ export const UsersRolesPage = () => {
                 <CustomSelect
                   value={editUserData.status}
                   onChange={(e) => setEditUserData((prev) => ({ ...prev, status: e.target.value }))}
-                  className="w-full font-mono"
-                  size="lg"
+                  className="w-full"
+                  size="md"
                 >
                   <option value="Active">Active</option>
                   <option value="Inactive">Inactive</option>
@@ -937,7 +929,6 @@ export const UsersRolesPage = () => {
               value={newUserData.password}
               onChange={(e) => updateFormData({ password: e.target.value })}
               error={formErrors.password}
-              className="font-mono"
               rightElement={
                 <button
                   type="button"
@@ -959,7 +950,6 @@ export const UsersRolesPage = () => {
               value={newUserData.confirmPassword}
               onChange={(e) => updateFormData({ confirmPassword: e.target.value })}
               error={formErrors.confirmPassword}
-              className="font-mono"
               rightElement={
                 <button
                   type="button"
@@ -1676,7 +1666,7 @@ export const UsersRolesPage = () => {
         subtitle="User directory across platform roles, access scopes, and system permissions."
         actions={
           <div className="flex items-center gap-2">
-            <Button onClick={() => setIsAddUserModalOpen(true)}>
+            <Button icon={Plus} onClick={() => setIsAddUserModalOpen(true)}>
               Add User
             </Button>
           </div>
@@ -1747,194 +1737,175 @@ export const UsersRolesPage = () => {
         icon={Eye}
         footer={
           <div className="flex items-center justify-end gap-2.5 w-full">
-            <button
-              type="button"
-              onClick={() => setIsViewingProfile(false)}
-              className="px-4 py-2 rounded-xl water-pill font-semibold text-xs text-slate-700 dark:text-slate-300"
-            >
+            <Button variant="secondary" onClick={() => setIsViewingProfile(false)}>
               Close
-            </button>
+            </Button>
             {selectedUser && (
-              <button
-                type="button"
+              <Button
+                icon={Edit2}
                 onClick={() => {
                   setIsViewingProfile(false);
                   handleOpenEditUser(selectedUser);
                 }}
-                className="px-5 py-2 rounded-xl clean-pill-active font-semibold shadow-sm text-xs"
               >
                 Edit User
-              </button>
+              </Button>
             )}
           </div>
         }
       >
-        {selectedUser && (
-          <div className="space-y-5 text-xs">
-            {/* Hero Profile Card */}
-            <div className="rounded-2xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1E2228] overflow-hidden shadow-sm">
-              <div className="h-16 bg-gradient-to-r from-[#121417] via-[#262B25] to-[#73784F]/80 dark:from-[#16191D] dark:to-[#4E5637]/60 relative" />
-              <div className="px-5 pb-5 -mt-10">
-                <div className="flex items-end justify-between gap-4">
+        {selectedUser && (() => {
+          const isActive = (selectedUser.status || 'Active') === 'Active';
+          const roleVariants = {
+            'Super Admin': 'olive',
+            Customer: 'blue',
+            Contractor: 'amber',
+            Investor: 'purple',
+          };
+
+          return (
+            <div className="space-y-4 text-sm font-sans">
+              {/* Hero Profile Card */}
+              <div className="p-5 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-[#F8FAF6]/70 dark:bg-[#1E2228] shadow-2xs">
+                <div className="flex items-center gap-4">
                   <div className="relative flex-shrink-0">
-                    {selectedUser.avatar ? (
-                      <img
-                        src={selectedUser.avatar}
-                        alt={selectedUser.name}
-                        className="w-20 h-20 rounded-2xl object-cover border-4 border-white dark:border-[#1E2228] shadow-md bg-white dark:bg-[#22262C]"
-                      />
-                    ) : (
-                      <div className="w-20 h-20 rounded-2xl bg-[#EAECE0] dark:bg-[#2A2E25] border-4 border-white dark:border-[#1E2228] shadow-md flex items-center justify-center font-mono font-bold text-xl text-[#4E5637] dark:text-[#C5CAB0]">
-                        {(selectedUser.name || 'U')
-                          .split(' ')
-                          .filter(Boolean)
-                          .slice(0, 2)
-                          .map((p) => p[0].toUpperCase())
-                          .join('')}
-                      </div>
-                    )}
+                    <Avatar
+                      src={selectedUser.avatar}
+                      name={selectedUser.name}
+                      size="xl"
+                      rounded="full"
+                    />
                     <span
-                      title={(selectedUser.status || 'Active') === 'Active' ? 'Active' : 'Inactive'}
-                      className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full border-2 border-white dark:border-[#1E2228] ${(selectedUser.status || 'Active') === 'Active'
-                        ? 'bg-emerald-500'
-                        : 'bg-slate-400'
-                        }`}
+                      title={isActive ? 'Active' : 'Inactive'}
+                      className={`absolute bottom-0.5 right-0.5 w-4 h-4 rounded-full border-2 border-white dark:border-[#1E2228] ${
+                        isActive ? 'bg-emerald-500' : 'bg-slate-400'
+                      }`}
                     />
                   </div>
 
-                  <div className="flex items-center gap-2 pb-1">
-                    <span className="font-mono text-[10.5px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider bg-[#121417] text-white dark:bg-[#A4A77E] dark:text-[#121417]">
-                      {selectedUser.role}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold font-mono ${(selectedUser.status || 'Active') === 'Active'
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-900/50'
-                        : 'bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800/60 dark:text-slate-400 dark:border-slate-700'
-                        }`}
-                    >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${(selectedUser.status || 'Active') === 'Active'
-                          ? 'bg-emerald-500'
-                          : 'bg-slate-400'
-                          }`}
-                      />
-                      {(selectedUser.status || 'Active') === 'Active' ? 'Active' : 'Inactive'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="mt-3">
-                  <h3 className="font-bold text-lg text-slate-900 dark:text-white leading-tight truncate">
-                    {selectedUser.name}
-                  </h3>
-                  <p className="font-mono text-xs text-[#6D6E71] dark:text-[#8D8E92] truncate mt-0.5">
-                    {selectedUser.email}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Contact & Account Details */}
-            <div>
-              <p className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mb-2.5 px-1">
-                Account Information
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="sm:col-span-2 p-3.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-[#A4A77E]/15 text-[#5E633C] dark:text-[#C5CAB0] flex items-center justify-center flex-shrink-0">
-                    <Mail className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 block">
-                      Email Address
-                    </span>
-                    <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white truncate block mt-0.5">
-                      {selectedUser.email || '—'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#2B3037] text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
-                    <Phone className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 block">
-                      Phone
-                    </span>
-                    <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white truncate block mt-0.5">
-                      {selectedUser.phone || '—'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#2B3037] text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
-                    <Shield className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 block">
-                      Role
-                    </span>
-                    <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white truncate block mt-0.5">
-                      {selectedUser.role || '—'}
-                    </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <h3 className="font-bold text-lg text-slate-900 dark:text-white leading-tight truncate">
+                        {selectedUser.name}
+                      </h3>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <BadgePill variant={roleVariants[selectedUser.role] || 'slate'}>
+                          {selectedUser.role || 'User'}
+                        </BadgePill>
+                        <BadgePill variant={isActive ? 'emerald' : 'slate'}>
+                          {isActive ? 'Active' : 'Inactive'}
+                        </BadgePill>
+                      </div>
+                    </div>
+                    <p className="text-xs sm:text-sm text-[#6D6E71] dark:text-[#8D8E92] truncate mt-1">
+                      {selectedUser.email}
+                    </p>
                   </div>
                 </div>
               </div>
-            </div>
 
-            {/* Activity Timestamps */}
-            <div>
-              <p className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mb-2.5 px-1">
-                Activity & Timestamps
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="sm:col-span-2 p-3.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
-                    <Clock className="w-4 h-4" />
+              {/* Contact & Account Details */}
+              <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-3">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Account Information
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="sm:col-span-2 p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center gap-3 shadow-2xs">
+                    <div className="w-8 h-8 rounded-lg bg-[#A4A77E]/15 text-[#5E633C] dark:text-[#C5CAB0] flex items-center justify-center flex-shrink-0">
+                      <Mail className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                        Email Address
+                      </span>
+                      <span className="text-sm font-semibold text-slate-900 dark:text-white truncate block mt-0.5">
+                        {selectedUser.email || '—'}
+                      </span>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 block">
-                      Last Login
-                    </span>
-                    <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white block mt-0.5">
-                      {selectedUser.lastLogin || 'Never'}
-                    </span>
+
+                  <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center gap-3 shadow-2xs">
+                    <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#2B3037] text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
+                      <Phone className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                        Phone
+                      </span>
+                      <span className="text-sm font-semibold text-slate-900 dark:text-white truncate block mt-0.5">
+                        {selectedUser.phone || '—'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center gap-3 shadow-2xs">
+                    <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#2B3037] text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
+                      <Shield className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                        Role
+                      </span>
+                      <span className="text-sm font-semibold text-slate-900 dark:text-white truncate block mt-0.5">
+                        {selectedUser.role || '—'}
+                      </span>
+                    </div>
                   </div>
                 </div>
+              </div>
 
-                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#2B3037] text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
-                    <Calendar className="w-4 h-4" />
+              {/* Activity Timestamps */}
+              <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-3">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Activity &amp; Timestamps
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="sm:col-span-2 p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center gap-3 shadow-2xs">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
+                      <Clock className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                        Last Login
+                      </span>
+                      <span className="text-sm font-semibold text-slate-900 dark:text-white block mt-0.5">
+                        {selectedUser.lastLogin || 'Never'}
+                      </span>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 block">
-                      Created At
-                    </span>
-                    <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white block mt-0.5">
-                      {selectedUser.joinedDate || '—'}
-                    </span>
-                  </div>
-                </div>
 
-                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#2B3037] text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
-                    <RefreshCw className="w-4 h-4" />
+                  <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center gap-3 shadow-2xs">
+                    <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#2B3037] text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
+                      <Calendar className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                        Created At
+                      </span>
+                      <span className="text-sm font-semibold text-slate-900 dark:text-white block mt-0.5">
+                        {selectedUser.joinedDate || '—'}
+                      </span>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 block">
-                      Updated At
-                    </span>
-                    <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white block mt-0.5">
-                      {selectedUser.updatedAt || '—'}
-                    </span>
+
+                  <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center gap-3 shadow-2xs">
+                    <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#2B3037] text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
+                      <RefreshCw className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                        Updated At
+                      </span>
+                      <span className="text-sm font-semibold text-slate-900 dark:text-white block mt-0.5">
+                        {selectedUser.updatedAt || '—'}
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </SlideOverPanel>
 
       {/* Delete User Confirmation Modal */}

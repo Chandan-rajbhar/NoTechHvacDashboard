@@ -102,7 +102,7 @@ export const SlideOverPanel = ({
 
           {/* Sticky Footer */}
           {footer && (
-            <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-slate-200 dark:border-[#383E47] bg-slate-50 dark:bg-[#16191D] flex items-center justify-end gap-2.5 sm:gap-3 flex-shrink-0 flex-wrap">
+            <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-slate-200 dark:border-[#383E47] bg-[#F8FAF6]/90 dark:bg-[#1E2227]/90 backdrop-blur-md flex items-center justify-end gap-2.5 sm:gap-3 flex-shrink-0 flex-wrap">
               {footer}
             </div>
           )}

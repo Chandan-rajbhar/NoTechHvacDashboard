@@ -16,6 +16,28 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 
+const ROUTE_LABELS = {
+  '/': 'Dashboard Overview',
+  '/reservations': 'Reservations',
+  '/units': 'Units & Compartments',
+  '/pricing': 'Pricing & Options',
+  '/contractor-approvals': 'Contractor Approvals',
+  '/contractors': 'Contractors Directory',
+  '/training-questionnaire': 'Training & Questionnaire',
+  '/installations-qc': 'Installations & QC',
+  '/customers': 'Customers',
+  '/scheduling': 'Scheduling & Time Slots',
+  '/inquiries-chatbot': 'Inquiries & Chatbot',
+  '/investor-overview': 'Investor Overview',
+  '/investors': 'Investors',
+  '/allocation-requests': 'Allocation Requests',
+  '/funding-round': 'Funding Round',
+  '/data-room': 'Data Room',
+  '/users-roles': 'User Management',
+  '/payments': 'Payments & Deposits',
+  '/settings': 'Console Settings',
+};
+
 export const TopBar = () => {
   const {
     isDark,
@@ -75,12 +97,18 @@ export const TopBar = () => {
           {/* Desktop Sidebar Toggle Button: Compact clean white matching top bar, snug to sidebar */}
           <button
             onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-            className="hidden lg:flex items-center justify-center w-7 h-7 rounded-md bg-white dark:bg-[#22262C] border border-slate-200/90 dark:border-[#383E47] text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-[#2B3037] shadow-xs transition-all cursor-pointer"
+            className="hidden lg:flex items-center justify-center w-7 h-7 rounded-md bg-white dark:bg-[#22262C] border border-slate-200/90 dark:border-[#383E47] text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-[#2B3037] shadow-xs transition-all cursor-pointer flex-shrink-0"
             title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
             <PanelLeft className="w-4 h-4 text-slate-700 dark:text-slate-200" />
           </button>
+
+          {/* Selected Tab Name */}
+          <span className="hidden lg:inline-block h-4 w-px bg-slate-200 dark:bg-white/10 flex-shrink-0" />
+          <span className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
+            {ROUTE_LABELS[location.pathname] || 'Admin Console'}
+          </span>
         </div>
 
         {/* Right Actions: Theme Toggle, Bell, Profile */}

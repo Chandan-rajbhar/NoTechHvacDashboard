@@ -11,7 +11,7 @@ import { StatusPill } from './StatusPill';
 import { RowActionsMenu } from './RowActionsMenu';
 import { CustomSelect } from './CustomSelect';
 import { IconButton } from './IconButton';
-import { SearchInput } from './SearchInput';
+import { InputField } from './InputField';
 import { EmptyState } from './EmptyState';
 import {
   Pagination,
@@ -161,7 +161,9 @@ export const DataTable = ({
           }
         >
           {/* Search */}
-          <SearchInput
+          <InputField
+            isSearch
+            type="text"
             value={searchTerm}
             onChange={(e) => {
               setSearchTerm(e.target.value);
@@ -173,7 +175,7 @@ export const DataTable = ({
             }}
             placeholder={searchPlaceholder}
             size={compact ? 'sm' : 'md'}
-            className={`max-w-full ${searchMaxWidthClass}`}
+            containerClassName={`flex-1 max-w-full ${searchMaxWidthClass}`}
           />
 
           {/* Filters and Actions */}

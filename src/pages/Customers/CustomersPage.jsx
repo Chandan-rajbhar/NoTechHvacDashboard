@@ -747,7 +747,6 @@ export const CustomersPage = () => {
               value={newCustForm.password}
               error={custFormErrors.password}
               onChange={(e) => updateCustForm({ password: e.target.value })}
-              className="font-mono"
               rightElement={
                 <button
                   type="button"
@@ -769,7 +768,6 @@ export const CustomersPage = () => {
               value={newCustForm.confirmPassword}
               error={custFormErrors.confirmPassword}
               onChange={(e) => updateCustForm({ confirmPassword: e.target.value })}
-              className="font-mono"
               rightElement={
                 <button
                   type="button"

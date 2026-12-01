@@ -207,8 +207,8 @@ export const CustomSelect = ({
         target: { value: opt.value, name },
         currentTarget: { value: opt.value, name },
         value: opt.value,
-        preventDefault: () => {},
-        stopPropagation: () => {},
+        preventDefault: () => { },
+        stopPropagation: () => { },
       };
       onChange(syntheticEvent, opt.value);
     }
@@ -242,10 +242,10 @@ export const CustomSelect = ({
     }
   };
 
-  // Size styling tokens
+  // Size styling tokens (aligned with InputField)
   const sizeClasses = {
-    sm: 'h-8 py-1 pl-2.5 pr-7 text-xs',
-    md: 'h-9 sm:h-10 py-2 pl-3 pr-8 text-xs sm:text-sm',
+    sm: 'h-9 py-1.5 pl-3 pr-8 text-sm',
+    md: 'h-[38px] py-2 pl-3.5 pr-9 text-sm',
     lg: 'h-11 py-2.5 pl-3.5 pr-9 text-sm',
   };
 
@@ -269,13 +269,11 @@ export const CustomSelect = ({
         onKeyDown={handleTriggerKeyDown}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
-        className={`group relative inline-flex items-center justify-between select-none cursor-pointer outline-none rounded-xl border ${
-          isOpen
-            ? 'border-[#A4A77E] ring-2 ring-[#A4A77E]/25 dark:border-[#A4A77E] dark:ring-[#A4A77E]/25 bg-white dark:bg-[#22262C]'
-            : 'border-slate-200/90 dark:border-white/10 hover:border-[#A4A77E] dark:hover:border-[#A4A77E] bg-white dark:bg-[#22262C] hover:bg-slate-50 dark:hover:bg-[#282D34]'
-        } ${sizeClasses[size] || sizeClasses.md} ${
-          isMono ? 'font-mono' : 'font-sans'
-        } ${disabled ? 'opacity-50 cursor-not-allowed' : ''} ${className}`}
+        className={`group relative inline-flex items-center justify-between select-none cursor-pointer outline-none rounded-xl border shadow-2xs transition-all ${isOpen
+          ? 'border-transparent ring-2 ring-[#A4A77E] bg-white dark:bg-[#22262C]'
+          : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] focus:ring-2 focus:ring-[#A4A77E] focus:border-transparent'
+          } ${sizeClasses[size] || sizeClasses.md} ${isMono ? 'font-mono' : 'font-sans'
+          } ${disabled ? 'opacity-50 cursor-not-allowed' : ''} ${className}`}
         {...props}
       >
         <span className="flex items-center gap-2 truncate">
@@ -288,9 +286,8 @@ export const CustomSelect = ({
         </span>
 
         <ChevronDown
-          className={`w-3.5 h-3.5 text-slate-400 dark:text-slate-400 group-hover:text-[#A4A77E] absolute right-2.5 pointer-events-none ${
-            isOpen ? 'rotate-180 text-[#A4A77E]' : ''
-          }`}
+          className={`w-3.5 h-3.5 text-slate-400 dark:text-slate-400 group-hover:text-[#A4A77E] absolute right-2.5 pointer-events-none ${isOpen ? 'rotate-180 text-[#A4A77E]' : ''
+            }`}
         />
       </button>
 
@@ -326,19 +323,16 @@ export const CustomSelect = ({
                     aria-selected={isSelected}
                     onClick={() => handleSelect(opt)}
                     onMouseEnter={() => setHighlightedIndex(idx)}
-                    className={`relative flex items-center justify-between w-full px-2.5 py-1.5 rounded-lg ${
-                      size === 'sm' ? 'text-xs' : 'text-xs md:text-sm'
-                    } cursor-pointer select-none outline-none ${
-                      isMono ? 'font-mono' : 'font-sans'
-                    } ${
-                      opt.disabled
+                    className={`relative flex items-center justify-between w-full px-2.5 py-1.5 rounded-lg ${size === 'sm' ? 'text-xs' : 'text-xs md:text-sm'
+                      } cursor-pointer select-none outline-none ${isMono ? 'font-mono' : 'font-sans'
+                      } ${opt.disabled
                         ? 'opacity-40 cursor-not-allowed text-slate-400'
                         : isSelected
-                        ? 'bg-[#A4A77E]/20 text-[#4E5434] dark:text-[#D7DBB0] font-semibold'
-                        : isHighlighted
-                        ? 'bg-[#A4A77E]/10 dark:bg-white/5 text-slate-900 dark:text-white'
-                        : 'text-slate-700 dark:text-slate-300 hover:bg-[#A4A77E]/10 dark:hover:bg-white/5'
-                    }`}
+                          ? 'bg-[#A4A77E]/20 text-[#4E5434] dark:text-[#D7DBB0] font-semibold'
+                          : isHighlighted
+                            ? 'bg-[#A4A77E]/10 dark:bg-white/5 text-slate-900 dark:text-white'
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-[#A4A77E]/10 dark:hover:bg-white/5'
+                      }`}
                   >
                     <div className="flex items-center gap-2 truncate">
                       {opt.icon && <opt.icon className="w-3.5 h-3.5 flex-shrink-0" />}

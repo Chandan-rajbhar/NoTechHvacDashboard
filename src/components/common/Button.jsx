@@ -4,7 +4,7 @@ import { Loader2 } from 'lucide-react';
 const VARIANT_CLASSES = {
   primary: 'clean-pill-active shadow-sm',
   secondary:
-    'border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1A1D21] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#252A30] shadow-2xs',
+    'border border-slate-300 dark:border-[#383E47] bg-white dark:bg-[#1A1D21] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#252A30] shadow-2xs',
   danger:
     'bg-red-600 hover:bg-red-700 text-white border border-red-600 shadow-sm',
   ghost:
