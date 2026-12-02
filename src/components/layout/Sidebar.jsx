@@ -58,7 +58,7 @@ export const Sidebar = () => {
     {
       group: 'STORE & PRODUCTION',
       items: [
-        { path: '/', label: 'Dashboard Overview', icon: LayoutDashboard },
+        { path: '/', label: 'Overview', icon: LayoutDashboard },
         { path: '/reservations', label: 'Reservations', icon: Layers, badge: '142' },
         { path: '/units', label: 'Units & Compartments', icon: Box },
         { path: '/pricing', label: 'Pricing & Options', icon: Tags },
@@ -66,7 +66,6 @@ export const Sidebar = () => {
     },
     {
       group: 'CONTRACTOR NETWORK',
-      badge: 'Auth Team',
       items: [
         { path: '/contractor-approvals', label: 'Contractor Approvals', icon: UserCheck, countBadge: '4' },
         { path: '/contractors', label: 'Contractors', icon: HardHat },

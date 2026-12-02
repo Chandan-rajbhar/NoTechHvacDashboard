@@ -1,35 +1,106 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Layers,
-  Search,
-  Filter,
-  Plus,
   Mail,
-  RefreshCw,
-  Edit,
-  ExternalLink,
   ShieldCheck,
-  Calendar,
   Clock,
-  ArrowRight,
-  User,
   CheckCircle,
   Eye,
   Trash2,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
+import { Button } from '../../components/common/Button';
+import { Avatar } from '../../components/common/Avatar';
+import { KpiCard } from '../../components/common/KpiCard';
 import { DataTable } from '../../components/common/DataTable';
 import { CustomSelect } from '../../components/common/CustomSelect';
 import { StatusPill } from '../../components/common/StatusPill';
 import { SlideOverPanel } from '../../components/common/SlideOverPanel';
+import { InputField } from '../../components/common/InputField';
+import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { Timeline } from '../../components/common/Timeline';
-import { MockService } from '../../data/mockService';
-import { INFORMATION_SOURCES, INSTALLATION_ENVIRONMENTS } from '../../data/mockData';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useApp } from '../../context/AppContext';
+
+const buildTimeline = (row) => {
+  const stage = row.production_stage || 'Reservation';
+  const progress = Number(row.production_progress) || 0;
+  const paid = row.fee_status === 'Paid';
+  const isCompleted = row.status === 'Completed' || row.status === 'Installed' || stage === 'Installed';
+  const isScheduled = row.status === 'Scheduled' || progress >= 65 || isCompleted;
+
+  return [
+    {
+      label: 'Reservation & $200 Deposit',
+      date: paid ? 'Checkout Paid' : 'Pending Checkout',
+      completed: paid,
+    },
+    {
+      label: 'Production Batch & Assembly',
+      date: row.batch_code || 'Awaiting Batch',
+      completed: Boolean(row.batch_code) || progress >= 25,
+    },
+    {
+      label: 'Quality Check & Calibration',
+      date: stage === 'Quality Check' || progress >= 65 ? 'Verified' : 'Pending',
+      completed: progress >= 65 || isCompleted,
+    },
+    {
+      label: 'Installation Scheduled',
+      date: isScheduled && row.scheduled_date ? `${row.scheduled_date}${row.installation_time_slot ? ` (${row.installation_time_slot})` : ''}` : 'Pending Milestone',
+      completed: isScheduled && Boolean(row.scheduled_date),
+    },
+    {
+      label: 'System Installed & Activated',
+      date: isCompleted ? 'Completed' : 'Pending',
+      completed: isCompleted,
+    },
+  ];
+};
+
+const mapDbReservationToUi = (row) => {
+  const cust = row.customer || {};
+  const user = cust.user || {};
+  const custAddress = [cust.address, cust.city, cust.state, cust.zip].filter(Boolean).join(', ');
+
+  return {
+    id: row.id,
+    queuePosition: row.queue_position ?? null,
+    batchNumber: row.batch_code || '',
+    customerId: row.customer_id || cust.id || null,
+    customerAvatar: user.avatar_url || '',
+    customerName: user.full_name || row.customer_name || 'Customer',
+    customerEmail: user.email || row.customer_email || '',
+    customerPhone: user.phone || row.customer_phone || '—',
+    address: row.address || custAddress || '—',
+    region: row.region || 'Northern California Regional Hub',
+    tonnage: row.tonnage || '3.0 Ton',
+    configuration: row.configuration || 'Upflow Configuration',
+    frontPanelColor: row.color_code || '#373A3C',
+    frontPanelColorName: row.color_name || 'Dark Gray (Default)',
+    informationSource: row.information_source || cust.information_source || 'Homeowner',
+    installationEnvironment: row.installation_environment || cust.installation_environment || 'Closet',
+    productionStage: row.production_stage || 'Reservation',
+    productionProgressPercent: Number(row.production_progress) || 0,
+    feeStatus: row.fee_status || 'Pending',
+    reservationFee: Number(row.deposit_paid) || 200,
+    totalAmount: Number(row.total_amount) || 0,
+    status: row.status || 'Pending Deposit',
+    estimatedFulfillment: row.estimated_fulfillment || '',
+    installationDate: row.scheduled_date || '',
+    installationTimeSlot: row.installation_time_slot || '10 AM – 1 PM',
+    assignedContractorName: cust.assigned_contractor_name || '',
+    assignedContractorCompany: '',
+    compartments: [],
+    timeline: buildTimeline(row),
+    createdAt: row.created_at,
+  };
+};
 
 export const ReservationsPage = () => {
   const { addToast } = useApp();
-  const [reservations, setReservations] = useState(() => MockService.getReservations());
+  const [reservations, setReservations] = useState([]);
+  const [loadingReservations, setLoadingReservations] = useState(false);
   const [selectedRes, setSelectedRes] = useState(null);
   const [activeFilters, setActiveFilters] = useState({
     productionStage: 'all',
@@ -41,32 +112,113 @@ export const ReservationsPage = () => {
   const [reassignModalOpen, setReassignModalOpen] = useState(false);
   const [newBatchNumber, setNewBatchNumber] = useState('');
 
-  // Create Batch Modal
-  const [createModalOpen, setCreateModalOpen] = useState(false);
-  const [newBatchForm, setNewBatchForm] = useState({
-    customerName: '',
-    customerEmail: '',
-    customerPhone: '',
-    address: '',
-    region: 'Northern California Regional Hub',
-    tonnage: '3.0 Ton',
-    configuration: 'Upflow Configuration',
-    frontPanelColor: '#373A3C',
-    frontPanelColorName: 'Dark Gray (Default)',
-    installationDate: '2026-11-20',
-    installationTimeSlot: '10 AM – 1 PM',
-  });
+  // Change Production Stage Modal
+  const [stageModalOpen, setStageModalOpen] = useState(false);
+  const [newProductionStage, setNewProductionStage] = useState('Reservation');
 
-  // Edit Reservation Mode in SlideOverPanel
-  const [isEditingRes, setIsEditingRes] = useState(false);
-  const [editForm, setEditForm] = useState(null);
+  // Change Status Modal
+  const [statusModalOpen, setStatusModalOpen] = useState(false);
+  const [newStatus, setNewStatus] = useState('Pending Deposit');
 
-  // Table Columns with clean non-wrapping formatting (Configuration & Panel Color in Slide-Over Panel)
+  // Set Est. Fulfillment Date Modal
+  const [fulfillmentModalOpen, setFulfillmentModalOpen] = useState(false);
+  const [newFulfillmentDate, setNewFulfillmentDate] = useState('');
+
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const openDetails = (res) => {
+    setSelectedRes(res || null);
+  };
+
+  const fetchReservations = async () => {
+    if (!isSupabaseConfigured || !supabase) {
+      setReservations([]);
+      return;
+    }
+
+    setLoadingReservations(true);
+    try {
+      const { data, error } = await supabase
+        .from('reservations')
+        .select('*')
+        .order('queue_position', { ascending: true, nullsFirst: false })
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+
+      const rows = data || [];
+      const customerIds = [...new Set(rows.map((r) => r.customer_id).filter(Boolean))];
+      let customerMap = {};
+
+      if (customerIds.length > 0) {
+        try {
+          const { data: customerRows, error: customerError } = await supabase
+            .from('customers')
+            .select(
+              'id, user_id, address, city, state, zip, information_source, installation_environment, assigned_contractor_name'
+            )
+            .in('id', customerIds);
+
+          if (!customerError && customerRows?.length) {
+            const userIds = [...new Set(customerRows.map((c) => c.user_id).filter(Boolean))];
+            let userMap = {};
+
+            if (userIds.length > 0) {
+              const { data: userRows, error: userError } = await supabase
+                .from('users')
+                .select('id, full_name, email, phone, avatar_url')
+                .in('id', userIds);
+
+              if (!userError && userRows?.length) {
+                userMap = Object.fromEntries(userRows.map((u) => [u.id, u]));
+              }
+            }
+
+            customerMap = Object.fromEntries(
+              customerRows.map((c) => [
+                c.id,
+                { ...c, user: c.user_id ? userMap[c.user_id] || null : null },
+              ])
+            );
+          }
+        } catch {
+          // Non-fatal: reservations still render using columns stored directly on reservations
+        }
+      }
+
+      const enriched = rows.map((row) => ({
+        ...row,
+        customer: row.customer_id ? customerMap[row.customer_id] || null : null,
+      }));
+
+      setReservations(enriched.map(mapDbReservationToUi));
+
+      if (selectedRes) {
+        const refreshed = mapped.find((r) => r.id === selectedRes.id);
+        if (refreshed) openDetails(refreshed);
+      }
+    } catch (err) {
+      addToast(err?.message || 'Failed to load reservations from Supabase', 'error');
+    } finally {
+      setLoadingReservations(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchReservations();
+  }, []);
+
   const isEarlyStage = (res) =>
     !res || res.productionStage === 'Reservation' || res.status === 'Pending Deposit';
 
   const isMilestoneReady = (res) =>
-    !!res && (res.productionProgressPercent >= 65 || res.status === 'Scheduled' || res.status === 'Completed');
+    !!res &&
+    (res.productionProgressPercent >= 65 ||
+      res.status === 'Scheduled' ||
+      res.status === 'Completed' ||
+      res.status === 'Installed');
 
   const columns = [
     {
@@ -79,7 +231,7 @@ export const ReservationsPage = () => {
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-bold bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0] border border-[#A4A77E]/30">
           #{val || '—'}
         </span>
-      )
+      ),
     },
     {
       key: 'batchNumber',
@@ -89,33 +241,36 @@ export const ReservationsPage = () => {
       isMono: true,
       render: (val, row) => (
         <div className="truncate">
-          {isEarlyStage(row) ? (
+          {isEarlyStage(row) && !val ? (
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-slate-100 text-slate-500 dark:bg-white/5 dark:text-slate-400 border border-slate-200/80 dark:border-white/10">
               Not Batched
             </span>
           ) : (
             <span className="font-mono font-bold text-slate-900 dark:text-white text-xs block truncate">
-              {val}
+              {val || 'Not Batched'}
             </span>
           )}
         </div>
-      )
+      ),
     },
     {
       key: 'customerName',
       label: 'Customer',
       sortable: true,
-      width: '18%',
+      width: '20%',
       render: (val, row) => (
-        <div className="truncate">
-          <div className="font-semibold text-slate-900 dark:text-white text-xs truncate">
-            {val}
-          </div>
-          <div className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] mt-0.5 truncate">
-            {row.customerEmail}
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Avatar src={row.customerAvatar} name={val} size="sm" />
+          <div className="min-w-0">
+            <div className="font-semibold text-slate-900 dark:text-white text-xs truncate">
+              {val}
+            </div>
+            <div className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] truncate">
+              {row.customerEmail || '—'}
+            </div>
           </div>
         </div>
-      )
+      ),
     },
     {
       key: 'tonnage',
@@ -126,7 +281,7 @@ export const ReservationsPage = () => {
         <span className="font-semibold text-xs text-slate-800 dark:text-slate-200">
           {val}
         </span>
-      )
+      ),
     },
     {
       key: 'reservationFee',
@@ -135,20 +290,20 @@ export const ReservationsPage = () => {
       width: '12%',
       render: (val, row) => (
         <div className="font-mono text-xs truncate">
-          {row.feeStatus === 'Paid' && !isEarlyStage(row) ? (
+          {row.feeStatus === 'Paid' ? (
             <div className="inline-flex items-center gap-1.5">
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/40">
-                {row.feeStatus}
+                Paid
               </span>
               <span className="font-bold text-slate-900 dark:text-white">${val}</span>
             </div>
           ) : (
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border border-amber-200/70 dark:border-amber-800/40">
-              Pending
+              {row.feeStatus || 'Pending'}
             </span>
           )}
         </div>
-      )
+      ),
     },
     {
       key: 'productionProgressPercent',
@@ -159,7 +314,6 @@ export const ReservationsPage = () => {
         <div className="w-full max-w-[160px]">
           <div className="flex items-center justify-between text-[10.5px] font-sans text-[#6D6E71] mb-1">
             <span className="truncate">{row.productionStage}</span>
-            <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{val}%</span>
           </div>
           <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
             <div
@@ -168,7 +322,7 @@ export const ReservationsPage = () => {
             />
           </div>
         </div>
-      )
+      ),
     },
     {
       key: 'estimatedFulfillment',
@@ -178,9 +332,9 @@ export const ReservationsPage = () => {
       hideBelowXl: true,
       render: (val, row) => (
         <span className="font-mono text-xs text-slate-700 dark:text-slate-300 truncate block">
-          {isMilestoneReady(row) ? val : 'Pending Milestone'}
+          {isMilestoneReady(row) && val ? val : 'Pending Milestone'}
         </span>
-      )
+      ),
     },
     {
       key: 'status',
@@ -188,7 +342,7 @@ export const ReservationsPage = () => {
       sortable: true,
       width: '10%',
       isStatus: true,
-    }
+    },
   ];
 
   const filterOptions = [
@@ -201,7 +355,7 @@ export const ReservationsPage = () => {
         { label: 'Quality Check', value: 'Quality' },
         { label: 'Ready', value: 'Ready' },
         { label: 'Installed', value: 'Installed' },
-      ]
+      ],
     },
     {
       key: 'tonnage',
@@ -212,7 +366,7 @@ export const ReservationsPage = () => {
         { label: '3.0 Ton', value: '3.0' },
         { label: '4.0 Ton', value: '4.0' },
         { label: '5.0 Ton', value: '5.0' },
-      ]
+      ],
     },
     {
       key: 'feeStatus',
@@ -221,359 +375,358 @@ export const ReservationsPage = () => {
         { label: 'Paid', value: 'Paid' },
         { label: 'Pending', value: 'Pending' },
         { label: 'Refunded', value: 'Refunded' },
-      ]
-    }
+      ],
+    },
   ];
 
   const handleFilterChange = (key, value) => {
-    setActiveFilters(prev => ({ ...prev, [key]: value }));
+    setActiveFilters((prev) => ({ ...prev, [key]: value }));
   };
 
   const handleResendEmail = () => {
     if (!selectedRes) return;
-    addToast(`Confirmation and fulfillment timeline email dispatched to ${selectedRes.customerEmail}`, 'success');
+    addToast(
+      `Confirmation and fulfillment timeline email dispatched to ${selectedRes.customerEmail || selectedRes.customerName}`,
+      'success'
+    );
   };
 
-  const handleOpenEdit = () => {
-    setEditForm({
-      customerName: selectedRes.customerName,
-      customerEmail: selectedRes.customerEmail,
-      customerPhone: selectedRes.customerPhone,
-      address: selectedRes.address,
-      tonnage: selectedRes.tonnage,
-      configuration: selectedRes.configuration,
-      informationSource: selectedRes.informationSource || 'Homeowner',
-      installationEnvironment: selectedRes.installationEnvironment || 'Closet',
-      frontPanelColor: selectedRes.frontPanelColor,
-      frontPanelColorName: selectedRes.frontPanelColorName,
-      productionStage: selectedRes.productionStage,
-      productionProgressPercent: selectedRes.productionProgressPercent,
-      status: selectedRes.status,
-      estimatedFulfillment: selectedRes.estimatedFulfillment,
-      installationDate: selectedRes.installationDate,
-      installationTimeSlot: selectedRes.installationTimeSlot,
-    });
-    setIsEditingRes(true);
-  };
-
-  const handleSaveEdit = (e) => {
+  const handleSetFulfillmentSubmit = async (e) => {
     e.preventDefault();
-    if (!selectedRes || !editForm) return;
+    if (!selectedRes || !supabase || isSubmitting) return;
 
-    MockService.updateReservation(selectedRes.id, editForm);
-    const updatedList = MockService.getReservations();
-    setReservations(updatedList);
-    setSelectedRes(prev => ({ ...prev, ...editForm }));
-    setIsEditingRes(false);
-    addToast(`Reservation ${selectedRes.id} successfully updated!`, 'success');
+    setIsSubmitting(true);
+    try {
+      const { error } = await supabase
+        .from('reservations')
+        .update({ estimated_fulfillment: newFulfillmentDate || null })
+        .eq('id', selectedRes.id);
+
+      if (error) throw error;
+
+      await fetchReservations();
+      setFulfillmentModalOpen(false);
+      addToast(
+        newFulfillmentDate
+          ? `Estimated fulfillment updated to ${newFulfillmentDate}`
+          : 'Estimated fulfillment cleared',
+        'success'
+      );
+    } catch (err) {
+      addToast(err?.message || 'Failed to update estimated fulfillment', 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleDeleteReservation = (id) => {
-    if (!window.confirm(`Are you sure you want to cancel and remove reservation ${id}?`)) return;
+  const confirmDeleteReservation = async () => {
+    if (!deleteTarget || !supabase || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      const { error } = await supabase
+        .from('reservations')
+        .delete()
+        .eq('id', deleteTarget.id);
+      if (error) throw error;
 
-    MockService.deleteReservation(id);
-    setReservations(MockService.getReservations());
-    setSelectedRes(null);
-    setIsEditingRes(false);
-    addToast(`Reservation ${id} removed from production ledger.`, 'error');
+      setReservations((prev) => prev.filter((r) => r.id !== deleteTarget.id));
+      if (selectedRes?.id === deleteTarget.id) {
+        openDetails(null);
+      }
+      addToast(`Reservation removed from production ledger`, 'info');
+      setDeleteTarget(null);
+    } catch (err) {
+      addToast(err?.message || 'Failed to delete reservation', 'error');
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
-  const handleCreateBatchSubmit = (e) => {
+  const handleReassignBatchSubmit = async (e) => {
     e.preventDefault();
-    if (!newBatchForm.customerName.trim()) return;
+    if (!newBatchNumber.trim() || !selectedRes || !supabase || isSubmitting) return;
 
-    const created = MockService.createReservation(newBatchForm);
-    setReservations(MockService.getReservations());
-    setCreateModalOpen(false);
-    setNewBatchForm({
-      customerName: '',
-      customerEmail: '',
-      customerPhone: '',
-      address: '',
-      region: 'Northern California Regional Hub',
-      tonnage: '3.0 Ton',
-      configuration: 'Upflow Configuration',
-      frontPanelColor: '#373A3C',
-      frontPanelColorName: 'Dark Gray (Default)',
-      installationDate: '2026-11-20',
-      installationTimeSlot: '10 AM – 1 PM',
-    });
-    addToast(`Production Batch ${created.batchNumber} created successfully!`, 'success');
+    setIsSubmitting(true);
+    try {
+      const { error } = await supabase
+        .from('reservations')
+        .update({ batch_code: newBatchNumber.trim() })
+        .eq('id', selectedRes.id);
+      if (error) throw error;
+
+      await fetchReservations();
+      setReassignModalOpen(false);
+      setNewBatchNumber('');
+      addToast(`Successfully reassigned reservation to ${newBatchNumber.trim()}`, 'success');
+    } catch (err) {
+      addToast(err?.message || 'Failed to reassign batch', 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleReassignBatchSubmit = (e) => {
+  const STAGE_PROGRESS_MAP = {
+    Reservation: 0,
+    'Assembly & Pre-Calibration': 35,
+    'Quality Check': 70,
+    Ready: 90,
+    Installed: 100,
+  };
+
+  const handleChangeStageSubmit = async (e) => {
     e.preventDefault();
-    if (!newBatchNumber.trim() || !selectedRes) return;
+    if (!newProductionStage || !selectedRes || !supabase || isSubmitting) return;
 
-    MockService.updateReservation(selectedRes.id, {
-      batchNumber: newBatchNumber.trim(),
-    });
+    setIsSubmitting(true);
+    try {
+      const progress = STAGE_PROGRESS_MAP[newProductionStage] ?? selectedRes.productionProgressPercent ?? 0;
+      const { error } = await supabase
+        .from('reservations')
+        .update({
+          production_stage: newProductionStage,
+          production_progress: progress,
+        })
+        .eq('id', selectedRes.id);
+      if (error) throw error;
 
-    const updated = MockService.getReservations();
-    setReservations(updated);
-    setSelectedRes(prev => ({ ...prev, batchNumber: newBatchNumber.trim() }));
-    setReassignModalOpen(false);
-    setNewBatchNumber('');
-    addToast(`Successfully reassigned reservation to ${newBatchNumber.trim()}`, 'success');
+      await fetchReservations();
+      setStageModalOpen(false);
+      addToast(`Production stage updated to ${newProductionStage}`, 'success');
+    } catch (err) {
+      addToast(err?.message || 'Failed to update production stage', 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleChangeStatusSubmit = async (e) => {
+    e.preventDefault();
+    if (!newStatus || !selectedRes || !supabase || isSubmitting) return;
+
+    setIsSubmitting(true);
+    try {
+      const { error } = await supabase
+        .from('reservations')
+        .update({ status: newStatus })
+        .eq('id', selectedRes.id);
+      if (error) throw error;
+
+      await fetchReservations();
+      setStatusModalOpen(false);
+      addToast(`Reservation status updated to ${newStatus}`, 'success');
+    } catch (err) {
+      addToast(err?.message || 'Failed to update status', 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        compact
         icon={Layers}
         title="Reservations"
         subtitle="Manage customer system configurations, batch allocations, and deposit fulfillment timelines."
-        actions={
-          <div className="flex items-center gap-2.5">
-            <button
-              onClick={() => setCreateModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold clean-pill-active transition-all shadow-water"
-            >
-              <span>Create Production Batch</span>
-            </button>
-            <button
-              onClick={() => {
-                setReservations(MockService.getReservations());
-                addToast('Reservations synchronized with manufacturing queue', 'info');
-              }}
-              className="p-2.5 rounded-xl water-pill text-slate-600 dark:text-slate-300"
-              title="Refresh"
-            >
-              <RefreshCw className="w-4 h-4" />
-            </button>
-          </div>
-        }
       />
 
-      {/* Compact Pipeline Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="water-card rounded-2xl p-4 border border-slate-200/80 dark:border-white/10 flex items-center justify-between">
-          <div>
-            <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-slate-500 block">
-              Active Queue
-            </span>
-            <span className="text-xl font-extrabold font-mono text-slate-900 dark:text-white mt-0.5 block">
-              {reservations.length}
-            </span>
-          </div>
-          <div className="w-9 h-9 rounded-xl bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0] flex items-center justify-center">
-            <Layers className="w-4 h-4" />
-          </div>
-        </div>
-
-        <div className="water-card rounded-2xl p-4 border border-slate-200/80 dark:border-white/10 flex items-center justify-between">
-          <div>
-            <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-slate-500 block">
-              In Production
-            </span>
-            <span className="text-xl font-extrabold font-mono text-slate-900 dark:text-white mt-0.5 block">
-              {reservations.filter(r => !isEarlyStage(r) && r.status !== 'Completed').length}
-            </span>
-          </div>
-          <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-            <Clock className="w-4 h-4" />
-          </div>
-        </div>
-
-        <div className="water-card rounded-2xl p-4 border border-slate-200/80 dark:border-white/10 flex items-center justify-between">
-          <div>
-            <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-slate-500 block">
-              Milestone Ready
-            </span>
-            <span className="text-xl font-extrabold font-mono text-emerald-600 dark:text-emerald-400 mt-0.5 block">
-              {reservations.filter(isMilestoneReady).length}
-            </span>
-          </div>
-          <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-            <CheckCircle className="w-4 h-4" />
-          </div>
-        </div>
-
-        <div className="water-card rounded-2xl p-4 border border-slate-200/80 dark:border-white/10 flex items-center justify-between">
-          <div>
-            <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-slate-500 block">
-              Pending Checkout
-            </span>
-            <span className="text-xl font-extrabold font-mono text-slate-900 dark:text-white mt-0.5 block">
-              {reservations.filter(r => r.feeStatus !== 'Paid').length}
-            </span>
-          </div>
-          <div className="w-9 h-9 rounded-xl bg-slate-200/60 dark:bg-white/10 text-slate-600 dark:text-slate-300 flex items-center justify-center">
-            <ShieldCheck className="w-4 h-4" />
-          </div>
-        </div>
+      {/* 4 Standard KPI Overview Cards matching User Management */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 w-full">
+        <KpiCard
+          compact
+          accent="olive"
+          title="Active Queue"
+          value={reservations.length}
+          icon={Layers}
+          subtext="Total queued reservations"
+        />
+        <KpiCard
+          compact
+          accent="amber"
+          title="In Production"
+          value={reservations.filter((r) => !isEarlyStage(r) && r.status !== 'Completed').length}
+          icon={Clock}
+          subtext="Active assembly & QC"
+        />
+        <KpiCard
+          compact
+          accent="emerald"
+          title="Milestone Ready"
+          value={reservations.filter(isMilestoneReady).length}
+          icon={CheckCircle}
+          subtext="Ready for scheduling"
+        />
+        <KpiCard
+          compact
+          accent="blue"
+          title="Pending Checkout"
+          value={reservations.filter((r) => r.feeStatus !== 'Paid').length}
+          icon={ShieldCheck}
+          subtext="Awaiting $200 deposit"
+        />
       </div>
 
-      {/* Main Table with Filters & Search (Spans Full Width Fluidly) */}
+      {/* Main Table with Filters & Search */}
       <DataTable
+        compact
         columns={columns}
         data={reservations}
-        onRowClick={(row) => {
-          setSelectedRes(row);
-          setIsEditingRes(false);
-        }}
-        searchPlaceholder="Search by Batch #, customer, email, address..."
+        onRowClick={(row) => openDetails(row)}
+        searchPlaceholder="Search reservations..."
+        searchMaxWidthClass="md:max-w-xs"
+        alignFiltersLeft
         filters={filterOptions}
         activeFilters={activeFilters}
         onFilterChange={handleFilterChange}
-        pageSize={8}
+        pageSize={10}
         rowActions={(row) => [
           {
             label: 'View Details',
             icon: Eye,
-            onClick: () => {
-              setSelectedRes(row);
-              setIsEditingRes(false);
-            },
-          },
-          {
-            label: 'Edit Details',
-            icon: Edit,
-            onClick: () => {
-              setSelectedRes(row);
-              setEditForm({ ...row });
-              setIsEditingRes(true);
-            },
+            onClick: () => openDetails(row),
           },
           { divider: true },
           {
-            label: 'Delete',
+            label: 'Delete Reservation',
             icon: Trash2,
             variant: 'danger',
-            onClick: () => handleDeleteReservation(row.id),
-            confirmMessage: `Are you sure you want to delete reservation ${row.batchNumber || row.id}?`,
+            onClick: () => setDeleteTarget(row),
           },
         ]}
+        emptyTitle={loadingReservations ? 'Loading reservations...' : 'No reservations found'}
+        emptyMessage={
+          loadingReservations
+            ? 'Fetching customer reservations from Supabase.'
+            : 'Customer reservations placed from the Website or Mobile App will appear here.'
+        }
       />
 
-      {/* Slide-In Details Panel */}
+      {/* Slide-In Details & Operations Panel */}
       <SlideOverPanel
         isOpen={!!selectedRes}
         onClose={() => {
-          setSelectedRes(null);
-          setIsEditingRes(false);
+          if (isSubmitting) return;
+          openDetails(null);
         }}
         title={
           selectedRes
-            ? isEarlyStage(selectedRes)
+            ? isEarlyStage(selectedRes) && !selectedRes.batchNumber
               ? `Queue #${selectedRes.queuePosition || '—'}`
-              : `Batch: ${selectedRes.batchNumber}`
+              : `Batch: ${selectedRes.batchNumber || `Queue #${selectedRes.queuePosition || '—'}`}`
             : ''
         }
         subtitle={selectedRes ? `System Reservation · ${selectedRes.customerName}` : ''}
-        idChip={selectedRes?.id}
         icon={Layers}
         footer={
-          <div className="w-full">
-            {!isEditingRes ? (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3 text-xs">
-                  <span className="font-mono text-[#6D6E71] dark:text-[#8D8E92]">
-                    Fulfillment:{' '}
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">
-                      {isMilestoneReady(selectedRes) ? selectedRes?.estimatedFulfillment : 'Pending Milestone'}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteReservation(selectedRes.id)}
-                    className="inline-flex items-center gap-1 font-mono text-red-600 dark:text-red-400 hover:underline font-semibold"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Delete Reservation</span>
-                  </button>
-                </div>
-                <div className="flex items-center justify-end gap-2 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={handleOpenEdit}
-                    className="px-3.5 py-2 rounded-xl water-pill text-xs font-semibold text-[#555D50] dark:text-[#BFC399] hover:bg-[#A4A77E]/10"
-                  >
-                    Edit Details
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNewBatchNumber(`NT-BATCH-2026-${Math.floor(100 + Math.random() * 900)}`);
-                      setReassignModalOpen(true);
-                    }}
-                    className="px-3.5 py-2 rounded-xl water-pill text-xs font-semibold text-slate-700 dark:text-slate-200"
-                  >
-                    Reassign Batch
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleResendEmail}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold clean-pill-active transition-all"
-                  >
-                    <Mail className="w-3.5 h-3.5" />
-                    <span>Resend Email</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex items-center justify-between w-full flex-wrap gap-2">
-                <span className="text-xs font-mono text-amber-600 font-semibold">Editing Reservation Mode</span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingRes(false)}
-                    className="px-4 py-2 rounded-xl water-pill text-xs font-semibold text-slate-700 dark:text-slate-300"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSaveEdit}
-                    className="px-5 py-2 rounded-xl bg-[#A4A77E] text-[#121417] text-xs font-bold font-mono shadow-sm hover:brightness-105"
-                  >
-                    Save Changes
-                  </button>
-                </div>
-              </div>
-            )}
+          <div className="w-full space-y-3">
+            <div className="flex items-center justify-between gap-3 text-xs">
+              <span className="font-sans text-[#6D6E71] dark:text-[#8D8E92]">
+                Fulfillment:{' '}
+                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                  {isMilestoneReady(selectedRes) && selectedRes?.estimatedFulfillment
+                    ? selectedRes.estimatedFulfillment
+                    : 'Pending Milestone'}
+                </span>
+              </span>
+            </div>
+            <div className="flex items-center justify-end gap-2 flex-wrap">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setNewStatus(selectedRes?.status || 'Pending Deposit');
+                  setStatusModalOpen(true);
+                }}
+              >
+                Change Status
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setNewProductionStage(selectedRes?.productionStage || 'Reservation');
+                  setStageModalOpen(true);
+                }}
+              >
+                Change Stage
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setNewBatchNumber(
+                    selectedRes?.batchNumber ||
+                    `NT-BATCH-2026-${Math.floor(100 + Math.random() * 900)}`
+                  );
+                  setReassignModalOpen(true);
+                }}
+              >
+                Reassign Batch
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setNewFulfillmentDate(selectedRes?.estimatedFulfillment || '');
+                  setFulfillmentModalOpen(true);
+                }}
+              >
+                Set Fulfillment
+              </Button>
+              <Button size="sm" icon={Mail} disabled={isSubmitting} onClick={handleResendEmail}>
+                Resend Email
+              </Button>
+            </div>
           </div>
         }
       >
-        {selectedRes && !isEditingRes && (
-          <div className="space-y-6">
+        {selectedRes && (
+          <div className="space-y-5 font-sans">
             {/* Key Figures Banner */}
             <div className="grid grid-cols-3 gap-3">
               <div className="p-3.5 rounded-xl water-card">
-                <div className="text-[10px] font-mono uppercase text-[#6D6E71]">Queue Position</div>
-                <div className="text-lg font-extrabold text-slate-900 dark:text-white mt-0.5 tabular-nums">
+                <div className="text-[10.5px] uppercase font-semibold text-[#6D6E71]">Queue Position</div>
+                <div className="text-lg font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
                   #{selectedRes.queuePosition || '—'}
                 </div>
-                <span className="text-[10px] text-emerald-600 font-bold uppercase">
-                  {selectedRes.feeStatus === 'Paid' && !isEarlyStage(selectedRes)
+                <span className="text-[10.5px] text-emerald-600 font-semibold">
+                  {selectedRes.feeStatus === 'Paid'
                     ? `Checkout Paid ($${selectedRes.reservationFee})`
-                    : 'In Queue · Checkout Later'}
+                    : 'Pending Checkout'}
                 </span>
               </div>
               <div className="p-3.5 rounded-xl water-card">
-                <div className="text-[10px] font-mono uppercase text-[#6D6E71]">Est. Fulfillment</div>
+                <div className="text-[10.5px] uppercase font-semibold text-[#6D6E71]">Est. Fulfillment</div>
                 <div className="text-xs font-bold text-slate-900 dark:text-white mt-1 truncate">
-                  {isMilestoneReady(selectedRes) ? selectedRes.estimatedFulfillment : 'Pending Milestone'}
+                  {isMilestoneReady(selectedRes) && selectedRes.estimatedFulfillment
+                    ? selectedRes.estimatedFulfillment
+                    : 'Pending Milestone'}
                 </div>
-                <span className="text-[10px] text-[#6D6E71]">
+                <span className="text-[10.5px] text-[#6D6E71]">
                   {isMilestoneReady(selectedRes) ? 'Pre-Cal Target' : 'Awaiting Build Progress'}
                 </span>
               </div>
               <div className="p-3.5 rounded-xl water-card">
-                <div className="text-[10px] font-mono uppercase text-[#6D6E71]">Installation</div>
-                {isMilestoneReady(selectedRes) ? (
+                <div className="text-[10.5px] uppercase font-semibold text-[#6D6E71]">Installation</div>
+                {isMilestoneReady(selectedRes) && selectedRes.installationDate ? (
                   <>
                     <div className="text-xs font-bold text-slate-900 dark:text-white mt-1">
                       {selectedRes.installationDate}
                     </div>
-                    <span className="text-[10px] text-[#73784F] dark:text-[#A4A77E] font-mono">{selectedRes.installationTimeSlot}</span>
+                    <span className="text-[10.5px] text-[#73784F] dark:text-[#A4A77E] font-medium">
+                      {selectedRes.installationTimeSlot}
+                    </span>
                   </>
                 ) : (
                   <>
                     <div className="text-xs font-bold text-amber-600 dark:text-amber-400 mt-1">
                       Scheduling Locked
                     </div>
-                    <span className="text-[10px] text-[#6D6E71]">After milestone completion</span>
+                    <span className="text-[10.5px] text-[#6D6E71]">After milestone completion</span>
                   </>
                 )}
               </div>
@@ -582,10 +735,12 @@ export const ReservationsPage = () => {
             {/* Customer & Address Details */}
             <div className="p-4 rounded-xl water-card space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-mono uppercase text-[#6D6E71] font-bold">
+                <span className="text-xs uppercase text-[#6D6E71] font-semibold">
                   Customer Profile
                 </span>
-                <span className="font-mono text-[10px] text-[#A4A77E] font-bold">{selectedRes.region}</span>
+                <span className="text-[11px] text-[#73784F] dark:text-[#A4A77E] font-semibold">
+                  {selectedRes.region}
+                </span>
               </div>
               <div className="font-bold text-slate-900 dark:text-white text-sm">
                 {selectedRes.customerName}
@@ -593,56 +748,67 @@ export const ReservationsPage = () => {
               <div className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
                 {selectedRes.address}
               </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono pt-1 text-slate-700 dark:text-slate-300">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs pt-1 text-slate-700 dark:text-slate-300">
                 <span>Phone: {selectedRes.customerPhone}</span>
                 <span className="hidden sm:inline">•</span>
-                <span className="break-all">Email: {selectedRes.customerEmail}</span>
+                <span className="break-all">Email: {selectedRes.customerEmail || '—'}</span>
               </div>
             </div>
 
-            {/* System Specs Card (Orientation & Panel Color) */}
-            <div className="p-4.5 rounded-2xl water-card border border-[#CCD4BE]/70 dark:border-[#384435] bg-gradient-to-br from-[#F8FAF6] to-[#EFF4EB] dark:from-[#1E251E] dark:to-[#171D17] space-y-3.5 shadow-sm">
+            {/* System Specs Card (Customer-Submitted Read-Only) */}
+            <div className="p-4 rounded-2xl water-card border border-[#CCD4BE]/70 dark:border-[#384435] bg-gradient-to-br from-[#F8FAF6] to-[#EFF4EB] dark:from-[#1E251E] dark:to-[#171D17] space-y-3.5 shadow-sm">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-mono uppercase text-[#465B43] dark:text-[#BFC399] font-bold">
-                  System Configuration & Panel Spectrum
+                <span className="text-xs uppercase text-[#465B43] dark:text-[#BFC399] font-bold">
+                  Customer System Configuration
                 </span>
-                <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-[#121417] text-white dark:bg-[#A4A77E] dark:text-[#121417] font-bold">
+                <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#121417] text-white dark:bg-[#A4A77E] dark:text-[#121417] font-bold">
                   {selectedRes.tonnage}
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-4 text-xs">
+              <div className="grid grid-cols-2 gap-3 text-xs">
                 <div className="p-3 rounded-xl bg-white/80 dark:bg-[#22262C] border border-white/80 dark:border-[#383E47] shadow-sm">
-                  <span className="text-[10.5px] font-mono uppercase text-[#6D6E71] block mb-0.5">Airflow Orientation</span>
-                  <div className="font-bold text-slate-900 dark:text-white">{selectedRes.configuration}</div>
-                  <span className="text-[10px] text-slate-500 block mt-1">24" clearance • 2'x6' framing</span>
+                  <span className="text-[10.5px] uppercase text-[#6D6E71] block mb-0.5">
+                    Airflow Orientation
+                  </span>
+                  <div className="font-bold text-slate-900 dark:text-white">
+                    {selectedRes.configuration}
+                  </div>
                 </div>
                 <div className="p-3 rounded-xl bg-white/80 dark:bg-[#22262C] border border-white/80 dark:border-[#383E47] shadow-sm">
-                  <span className="text-[10.5px] font-mono uppercase text-[#6D6E71] block mb-0.5">Architectural Panel Color</span>
+                  <span className="text-[10.5px] uppercase text-[#6D6E71] block mb-0.5">
+                    Panel Color
+                  </span>
                   <div className="flex items-center gap-2 mt-1">
                     <span
                       className="w-5 h-5 rounded-md border border-black/15 shadow-sm flex-shrink-0"
                       style={{ backgroundColor: selectedRes.frontPanelColor }}
                     />
                     <div>
-                      <div className="font-bold text-slate-900 dark:text-white leading-tight">{selectedRes.frontPanelColorName}</div>
-                      <span className="font-mono text-[9.5px] text-[#6D6E71]">{selectedRes.frontPanelColor}</span>
+                      <div className="font-bold text-slate-900 dark:text-white leading-tight">
+                        {selectedRes.frontPanelColorName}
+                      </div>
+                      <span className="font-mono text-[10px] text-[#6D6E71]">
+                        {selectedRes.frontPanelColor}
+                      </span>
                     </div>
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-white/80 dark:bg-[#22262C] border border-white/80 dark:border-[#383E47] shadow-sm">
-                  <span className="text-[10.5px] font-mono uppercase text-[#6D6E71] block mb-0.5">Information Source</span>
-                  <div className="font-bold text-slate-900 dark:text-white">{selectedRes.informationSource || 'Homeowner'}</div>
-                  <span className="text-[10px] text-slate-500 block mt-1">
-                    {(selectedRes.informationSource || 'Homeowner') === 'Homeowner'
-                      ? 'Pending contractor sizing check'
-                      : 'Verified spec source'}
+                  <span className="text-[10.5px] uppercase text-[#6D6E71] block mb-0.5">
+                    Information Source
                   </span>
+                  <div className="font-bold text-slate-900 dark:text-white">
+                    {selectedRes.informationSource}
+                  </div>
                 </div>
                 <div className="p-3 rounded-xl bg-white/80 dark:bg-[#22262C] border border-white/80 dark:border-[#383E47] shadow-sm">
-                  <span className="text-[10.5px] font-mono uppercase text-[#6D6E71] block mb-0.5">Installation Environment</span>
-                  <div className="font-bold text-slate-900 dark:text-white">{selectedRes.installationEnvironment || 'Closet'}</div>
-                  <span className="text-[10px] text-slate-500 block mt-1">Jobsite placement profile</span>
+                  <span className="text-[10.5px] uppercase text-[#6D6E71] block mb-0.5">
+                    Installation Environment
+                  </span>
+                  <div className="font-bold text-slate-900 dark:text-white">
+                    {selectedRes.installationEnvironment}
+                  </div>
                 </div>
               </div>
             </div>
@@ -650,498 +816,212 @@ export const ReservationsPage = () => {
             {/* Assigned Contractor */}
             <div className="p-3.5 rounded-xl water-card flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-mono uppercase text-[#465B43] dark:text-[#BFC399] font-bold">
+                <span className="text-[10.5px] uppercase text-[#465B43] dark:text-[#BFC399] font-semibold">
                   Assigned Certified Technician
                 </span>
                 <p className="text-xs font-bold text-slate-900 dark:text-white mt-0.5">
                   {selectedRes.assignedContractorName || 'Pending Contractor Assignment'}
                 </p>
-                <p className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92]">
-                  {selectedRes.assignedContractorCompany}
-                </p>
               </div>
-            </div>
-
-            {/* 4 Compartments & RFID Status */}
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <h4 className="text-xs font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
-                  4 Modular Compartments
-                </h4>
-                <span className="text-[10.5px] font-mono text-[#A4A77E]">RFID Validated</span>
-              </div>
-
-              {(selectedRes.compartments || []).length === 0 ? (
-                <div className="p-4 rounded-xl border border-dashed border-slate-200 dark:border-[#383E47] text-center text-xs text-slate-500 dark:text-slate-400">
-                  Compartment RFID tags will be allocated once batch production starts.
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {(selectedRes.compartments || []).map((comp) => (
-                    <div
-                      key={comp.id}
-                      className="p-3 rounded-xl water-card flex items-center justify-between text-xs shadow-sm"
-                    >
-                      <div>
-                        <div className="font-bold text-slate-900 dark:text-white">
-                          {comp.name}
-                        </div>
-                        <div className="font-mono text-[11px] text-[#6D6E71] dark:text-[#8D8E92] mt-0.5">
-                          Tag: {comp.rfidTag}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-[10.5px] font-bold text-emerald-600 dark:text-emerald-400">
-                          {comp.health}%
-                        </span>
-                        <StatusPill status={comp.status} size="xs" />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
 
             {/* Production Timeline */}
             <div className="p-4 rounded-xl water-card border border-slate-200/80 dark:border-white/10 space-y-4">
               <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-[#2B3037]">
-                <h4 className="text-xs font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
                   Order &amp; Assembly Lifecycle
                 </h4>
-                <span className="text-[10.5px] font-mono font-bold text-[#73784F] dark:text-[#A4A77E]">
-                  {(selectedRes.timeline || []).filter(s => s.completed).length}/{(selectedRes.timeline || []).length} Completed
+                <span className="text-[11px] font-semibold text-[#73784F] dark:text-[#A4A77E]">
+                  {selectedRes.timeline.filter((s) => s.completed).length}/{selectedRes.timeline.length} Completed
                 </span>
               </div>
               <Timeline steps={selectedRes.timeline} />
             </div>
           </div>
         )}
-
-        {/* Edit Form Mode */}
-        {selectedRes && isEditingRes && editForm && (
-          <form onSubmit={handleSaveEdit} className="space-y-4 text-xs">
-            <div className="p-4 rounded-xl water-card space-y-3">
-              <h4 className="font-mono font-bold uppercase text-[#6D6E71] text-[11px]">Customer Contact</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Customer Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={editForm.customerName}
-                    onChange={(e) => setEditForm(prev => ({ ...prev, customerName: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Customer Email</label>
-                  <input
-                    type="email"
-                    required
-                    value={editForm.customerEmail}
-                    onChange={(e) => setEditForm(prev => ({ ...prev, customerEmail: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Customer Phone</label>
-                  <input
-                    type="text"
-                    value={editForm.customerPhone}
-                    onChange={(e) => setEditForm(prev => ({ ...prev, customerPhone: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Jobsite Address</label>
-                  <input
-                    type="text"
-                    value={editForm.address}
-                    onChange={(e) => setEditForm(prev => ({ ...prev, address: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-xl water-card space-y-3">
-              <h4 className="font-mono font-bold uppercase text-[#6D6E71] text-[11px]">System Specifications</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Tonnage Tier</label>
-                  <CustomSelect
-                    value={editForm.tonnage}
-                    onChange={(e) => setEditForm(prev => ({ ...prev, tonnage: e.target.value }))}
-                    className="w-full"
-                    size="md"
-                  >
-                    <option value="2.0 Ton">2.0 Ton (900 – 1,200 sq ft)</option>
-                    <option value="2.5 Ton">2.5 Ton (1,200 – 1,500 sq ft)</option>
-                    <option value="3.0 Ton">3.0 Ton (1,500 – 1,900 sq ft)</option>
-                    <option value="4.0 Ton">4.0 Ton (1,900 – 2,500 sq ft)</option>
-                    <option value="5.0 Ton">5.0 Ton (2,500 – 3,200 sq ft)</option>
-                  </CustomSelect>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Airflow Orientation</label>
-                  <CustomSelect
-                    value={editForm.configuration}
-                    onChange={(e) => setEditForm(prev => ({ ...prev, configuration: e.target.value }))}
-                    className="w-full"
-                    size="md"
-                  >
-                    <option value="Upflow Configuration">Upflow Configuration</option>
-                    <option value="Downflow Configuration">Downflow Configuration</option>
-                    <option value="Horizontal Configuration">Horizontal Configuration</option>
-                  </CustomSelect>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Information Source</label>
-                  <CustomSelect
-                    value={editForm.informationSource || 'Homeowner'}
-                    onChange={(e) => setEditForm(prev => ({ ...prev, informationSource: e.target.value }))}
-                    className="w-full"
-                    size="md"
-                  >
-                    {INFORMATION_SOURCES.map((src) => (
-                      <option key={src} value={src}>{src}</option>
-                    ))}
-                  </CustomSelect>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Installation Environment</label>
-                  <CustomSelect
-                    value={editForm.installationEnvironment || 'Closet'}
-                    onChange={(e) => setEditForm(prev => ({ ...prev, installationEnvironment: e.target.value }))}
-                    className="w-full"
-                    size="md"
-                  >
-                    {INSTALLATION_ENVIRONMENTS.map((env) => (
-                      <option key={env} value={env}>{env}</option>
-                    ))}
-                  </CustomSelect>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Front Panel Color</label>
-                <CustomSelect
-                  value={editForm.frontPanelColorName}
-                  onChange={(e) => {
-                    const colorMap = {
-                      'Dark Gray (Default)': '#373A3C',
-                      'Light Military Green': '#B0B49B',
-                      'Army Tan': '#C2B59B',
-                      'NATO Green': '#465B43',
-                      'RAF Blue/Grey': '#5D6D7E',
-                      'Desert Sand': '#C8B89A',
-                    };
-                    setEditForm(prev => ({
-                      ...prev,
-                      frontPanelColorName: e.target.value,
-                      frontPanelColor: colorMap[e.target.value] || '#373A3C'
-                    }));
-                  }}
-                  className="w-full"
-                  size="md"
-                >
-                  <option value="Dark Gray (Default)">Dark Gray (Default) #373A3C</option>
-                  <option value="Light Military Green">Light Military Green #B0B49B</option>
-                  <option value="Army Tan">Army Tan #C2B59B</option>
-                  <option value="NATO Green">NATO Green #465B43</option>
-                  <option value="RAF Blue/Grey">RAF Blue/Grey #5D6D7E</option>
-                  <option value="Desert Sand">Desert Sand #C8B89A</option>
-                </CustomSelect>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-xl water-card space-y-3">
-              <h4 className="font-mono font-bold uppercase text-[#6D6E71] text-[11px]">Production & Dispatch</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Production Stage</label>
-                  <CustomSelect
-                    value={editForm.productionStage}
-                    onChange={(e) => setEditForm(prev => ({ ...prev, productionStage: e.target.value }))}
-                    className="w-full"
-                    size="md"
-                  >
-                    <option value="Reservation">Reservation</option>
-                    <option value="Assembly & Pre-Calibration">Assembly & Pre-Calibration</option>
-                    <option value="Quality Check">Quality Check</option>
-                    <option value="Ready">Ready</option>
-                    <option value="Installed">Installed</option>
-                  </CustomSelect>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Status Pill</label>
-                  <CustomSelect
-                    value={editForm.status}
-                    onChange={(e) => setEditForm(prev => ({ ...prev, status: e.target.value }))}
-                    className="w-full"
-                    size="md"
-                  >
-                    <option value="In Production">In Production</option>
-                    <option value="Scheduled">Scheduled</option>
-                    <option value="Completed">Completed</option>
-                    <option value="Pending Deposit">Pending Deposit</option>
-                    <option value="On Hold">On Hold</option>
-                  </CustomSelect>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Installation Date</label>
-                  <input
-                    type="date"
-                    value={editForm.installationDate}
-                    onChange={(e) => setEditForm(prev => ({ ...prev, installationDate: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Time Slot Window</label>
-                  <CustomSelect
-                    value={editForm.installationTimeSlot}
-                    onChange={(e) => setEditForm(prev => ({ ...prev, installationTimeSlot: e.target.value }))}
-                    className="w-full font-mono"
-                    size="md"
-                  >
-                    <option value="7 AM – 10 AM">7 AM – 10 AM</option>
-                    <option value="10 AM – 1 PM">10 AM – 1 PM</option>
-                    <option value="1 PM – 4 PM">1 PM – 4 PM</option>
-                    <option value="4 PM – 7 PM">4 PM – 7 PM</option>
-                    <option value="7 PM – 10 PM">7 PM – 10 PM</option>
-                  </CustomSelect>
-                </div>
-              </div>
-            </div>
-          </form>
-        )}
       </SlideOverPanel>
 
-      {/* Reassign Batch Modal */}
-      {reassignModalOpen && (
+      {/* Set Est. Fulfillment Date Modal */}
+      {fulfillmentModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 drawer-backdrop">
-          <div className="water-card rounded-2xl w-full max-w-sm p-6 bg-white dark:bg-[#1A1D21] border border-white/20 shadow-2xl animate-scale-up">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-mono mb-2">
-              Reassign Production Batch
+          <div className="water-card rounded-2xl w-full max-w-sm p-6 bg-white dark:bg-[#1A1D21] border border-slate-200 dark:border-white/15 shadow-2xl animate-scale-up font-sans">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-1.5">
+              Set Estimated Fulfillment
             </h3>
             <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] mb-4">
-              Enter the new production batch number for reservation <span className="font-mono font-bold">{selectedRes?.id}</span>.
+              Choose the target fulfillment date for {selectedRes?.customerName}.
             </p>
 
-            <form onSubmit={handleReassignBatchSubmit} className="space-y-4 text-xs">
-              <div>
-                <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  New Batch Number
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newBatchNumber}
-                  onChange={(e) => setNewBatchNumber(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#A4A77E]"
-                />
-              </div>
+            <form onSubmit={handleSetFulfillmentSubmit} className="space-y-4 text-xs">
+              <InputField
+                label="Est. Fulfillment Date"
+                type="date"
+                value={newFulfillmentDate}
+                onChange={(e) => setNewFulfillmentDate(e.target.value)}
+              />
 
               <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setReassignModalOpen(false)}
-                  className="px-4 py-2 rounded-xl water-pill font-semibold"
+                <Button
+                  variant="secondary"
+                  disabled={isSubmitting}
+                  onClick={() => setFulfillmentModalOpen(false)}
                 >
                   Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl clean-pill-active font-semibold shadow-sm"
-                >
-                  Confirm Reassignment
-                </button>
+                </Button>
+                <Button type="submit" loading={isSubmitting}>
+                  {isSubmitting ? 'Saving...' : 'Save Date'}
+                </Button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* Create Production Batch SlideOverPanel */}
-      <SlideOverPanel
-        isOpen={createModalOpen}
-        onClose={() => setCreateModalOpen(false)}
-        title="Create New Production Batch & Reservation"
-        subtitle="Locks chassis assembly line quota and logs $200 deposit fee."
-        idChip="$200 DEPOSIT"
-        footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setCreateModalOpen(false)}
-              className="px-4 py-2 rounded-xl water-pill font-semibold text-slate-600 dark:text-slate-300"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              form="create-batch-form"
-              className="px-5 py-2 rounded-xl clean-pill-active font-semibold shadow-sm"
-            >
-              Create Batch & Lock Deposit
-            </button>
-          </>
-        }
-      >
-        <form id="create-batch-form" onSubmit={handleCreateBatchSubmit} className="space-y-4 text-xs">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Customer Name *
-              </label>
-              <input
+      {/* Change Status Modal */}
+      {statusModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 drawer-backdrop">
+          <div className="water-card rounded-2xl w-full max-w-sm p-6 bg-white dark:bg-[#1A1D21] border border-slate-200 dark:border-white/15 shadow-2xl animate-scale-up font-sans">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-1.5">
+              Change Reservation Status
+            </h3>
+            <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] mb-4">
+              Select the current status for {selectedRes?.customerName}.
+            </p>
+
+            <form onSubmit={handleChangeStatusSubmit} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Status
+                </label>
+                <CustomSelect
+                  value={newStatus}
+                  onChange={(e) => setNewStatus(e.target.value)}
+                  className="w-full"
+                  size="lg"
+                >
+                  <option value="Pending Deposit">Pending Deposit</option>
+                  <option value="In Production">In Production</option>
+                  <option value="Scheduled">Scheduled</option>
+                  <option value="Completed">Completed</option>
+                  <option value="On Hold">On Hold</option>
+                  <option value="Cancelled">Cancelled</option>
+                </CustomSelect>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <Button
+                  variant="secondary"
+                  disabled={isSubmitting}
+                  onClick={() => setStatusModalOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" loading={isSubmitting}>
+                  {isSubmitting ? 'Saving...' : 'Update Status'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Change Production Stage Modal */}
+      {stageModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 drawer-backdrop">
+          <div className="water-card rounded-2xl w-full max-w-sm p-6 bg-white dark:bg-[#1A1D21] border border-slate-200 dark:border-white/15 shadow-2xl animate-scale-up font-sans">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-1.5">
+              Change Production Stage
+            </h3>
+            <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] mb-4">
+              Select the current production stage for {selectedRes?.customerName}.
+            </p>
+
+            <form onSubmit={handleChangeStageSubmit} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Production Stage
+                </label>
+                <CustomSelect
+                  value={newProductionStage}
+                  onChange={(e) => setNewProductionStage(e.target.value)}
+                  className="w-full"
+                  size="lg"
+                >
+                  <option value="Reservation">Reservation</option>
+                  <option value="Assembly & Pre-Calibration">Assembly &amp; Pre-Calibration</option>
+                  <option value="Quality Check">Quality Check</option>
+                  <option value="Ready">Ready</option>
+                  <option value="Installed">Installed</option>
+                </CustomSelect>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <Button
+                  variant="secondary"
+                  disabled={isSubmitting}
+                  onClick={() => setStageModalOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" loading={isSubmitting}>
+                  {isSubmitting ? 'Saving...' : 'Update Stage'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Reassign Batch Modal */}
+      {reassignModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 drawer-backdrop">
+          <div className="water-card rounded-2xl w-full max-w-sm p-6 bg-white dark:bg-[#1A1D21] border border-slate-200 dark:border-white/15 shadow-2xl animate-scale-up font-sans">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-1.5">
+              Reassign Production Batch
+            </h3>
+            <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] mb-4">
+              Enter the production batch number for {selectedRes?.customerName}.
+            </p>
+
+            <form onSubmit={handleReassignBatchSubmit} className="space-y-4 text-xs">
+              <InputField
+                label="New Batch Number"
                 type="text"
                 required
-                placeholder="e.g. Jessica Palmer"
-                value={newBatchForm.customerName}
-                onChange={(e) => setNewBatchForm(prev => ({ ...prev, customerName: e.target.value }))}
-                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
+                value={newBatchNumber}
+                onChange={(e) => setNewBatchNumber(e.target.value)}
               />
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Email Address *
-              </label>
-              <input
-                type="email"
-                required
-                placeholder="j.palmer@example.com"
-                value={newBatchForm.customerEmail}
-                onChange={(e) => setNewBatchForm(prev => ({ ...prev, customerEmail: e.target.value }))}
-                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-              />
-            </div>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Phone Number
-              </label>
-              <input
-                type="text"
-                placeholder="(555) 789-0123"
-                value={newBatchForm.customerPhone}
-                onChange={(e) => setNewBatchForm(prev => ({ ...prev, customerPhone: e.target.value }))}
-                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Jobsite Street Address
-              </label>
-              <input
-                type="text"
-                placeholder="1204 Oak Ridge Dr, Roseville CA"
-                value={newBatchForm.address}
-                onChange={(e) => setNewBatchForm(prev => ({ ...prev, address: e.target.value }))}
-                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-              />
-            </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <Button
+                  variant="secondary"
+                  disabled={isSubmitting}
+                  onClick={() => setReassignModalOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" loading={isSubmitting}>
+                  {isSubmitting ? 'Saving...' : 'Confirm Reassignment'}
+                </Button>
+              </div>
+            </form>
           </div>
+        </div>
+      )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Tonnage Capacity
-              </label>
-              <CustomSelect
-                value={newBatchForm.tonnage}
-                onChange={(e) => setNewBatchForm(prev => ({ ...prev, tonnage: e.target.value }))}
-                className="w-full"
-                size="md"
-              >
-                <option value="2.0 Ton">2.0 Ton (900 – 1,200 sq ft)</option>
-                <option value="2.5 Ton">2.5 Ton (1,200 – 1,500 sq ft)</option>
-                <option value="3.0 Ton">3.0 Ton (1,500 – 1,900 sq ft - Popular)</option>
-                <option value="4.0 Ton">4.0 Ton (1,900 – 2,500 sq ft)</option>
-                <option value="5.0 Ton">5.0 Ton (2,500 – 3,200 sq ft)</option>
-              </CustomSelect>
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Airflow Configuration
-              </label>
-              <CustomSelect
-                value={newBatchForm.configuration}
-                onChange={(e) => setNewBatchForm(prev => ({ ...prev, configuration: e.target.value }))}
-                className="w-full"
-                size="md"
-              >
-                <option value="Upflow Configuration">Upflow Configuration</option>
-                <option value="Downflow Configuration">Downflow Configuration</option>
-                <option value="Horizontal Configuration">Horizontal Configuration</option>
-              </CustomSelect>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Front Panel Architectural Color
-              </label>
-              <CustomSelect
-                value={newBatchForm.frontPanelColorName}
-                onChange={(e) => {
-                  const colorMap = {
-                    'Dark Gray (Default)': '#373A3C',
-                    'Light Military Green': '#B0B49B',
-                    'Army Tan': '#C2B59B',
-                    'NATO Green': '#465B43',
-                    'RAF Blue/Grey': '#5D6D7E',
-                    'Desert Sand': '#C8B89A',
-                  };
-                  setNewBatchForm(prev => ({
-                    ...prev,
-                    frontPanelColorName: e.target.value,
-                    frontPanelColor: colorMap[e.target.value] || '#373A3C'
-                  }));
-                }}
-                className="w-full"
-                size="md"
-              >
-                <option value="Dark Gray (Default)">Dark Gray (Default)</option>
-                <option value="Light Military Green">Light Military Green</option>
-                <option value="Army Tan">Army Tan</option>
-                <option value="NATO Green">NATO Green</option>
-                <option value="RAF Blue/Grey">RAF Blue/Grey</option>
-                <option value="Desert Sand">Desert Sand</option>
-              </CustomSelect>
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Target Installation Window
-              </label>
-              <CustomSelect
-                value={newBatchForm.installationTimeSlot}
-                onChange={(e) => setNewBatchForm(prev => ({ ...prev, installationTimeSlot: e.target.value }))}
-                className="w-full font-mono"
-                size="md"
-              >
-                <option value="7 AM – 10 AM">7 AM – 10 AM</option>
-                <option value="10 AM – 1 PM">10 AM – 1 PM</option>
-                <option value="1 PM – 4 PM">1 PM – 4 PM</option>
-                <option value="4 PM – 7 PM">4 PM – 7 PM</option>
-                <option value="7 PM – 10 PM">7 PM – 10 PM</option>
-              </CustomSelect>
-            </div>
-          </div>
-        </form>
-      </SlideOverPanel>
+      {/* Delete Reservation Confirmation Modal */}
+      <ConfirmModal
+        isOpen={!!deleteTarget}
+        onClose={() => {
+          if (!isDeleting) setDeleteTarget(null);
+        }}
+        onConfirm={confirmDeleteReservation}
+        loading={isDeleting}
+        title="Delete Reservation"
+        message={`Are you sure you want to delete reservation "${deleteTarget?.batchNumber || `Queue #${deleteTarget?.queuePosition || '—'}`}" for ${deleteTarget?.customerName || 'this customer'}? This action cannot be undone.`}
+        confirmLabel="Delete Reservation"
+        variant="danger"
+      />
     </div>
   );
 };

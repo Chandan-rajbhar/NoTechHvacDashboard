@@ -17,7 +17,7 @@ import {
 import { useApp } from '../../context/AppContext';
 
 const ROUTE_LABELS = {
-  '/': 'Dashboard Overview',
+  '/': 'Overview',
   '/reservations': 'Reservations',
   '/units': 'Units & Compartments',
   '/pricing': 'Pricing & Options',

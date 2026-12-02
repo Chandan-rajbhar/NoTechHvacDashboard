@@ -313,20 +313,37 @@ create trigger on_contractor_deleted
 -- ==============================================================================
 -- 5. Reservations & Batch Tracking
 -- ==============================================================================
+create sequence if not exists public.reservations_queue_seq start 1;
+
 create table if not exists public.reservations (
   id uuid primary key default gen_random_uuid(),
-  batch_code text unique not null,
+  batch_code text unique,
+  queue_position integer default nextval('public.reservations_queue_seq'),
   customer_id uuid references public.customers(id) on delete set null,
   customer_name text not null,
-  region text not null,
+  customer_email text,
+  customer_phone text,
+  address text,
+  region text not null default 'Northern California Regional Hub',
   tonnage text not null,
   configuration text not null,
-  color_code text,
-  status text not null default 'Pending'
-    check (status in ('Pending', 'Pre-Calibration', 'Ready for Dispatch', 'In Transit', 'Installed', 'Cancelled')),
+  color_code text default '#373A3C',
+  color_name text default 'Dark Gray (Default)',
+  information_source text default 'Homeowner',
+  installation_environment text default 'Closet',
+  production_stage text not null default 'Reservation',
+  production_progress integer not null default 0,
+  fee_status text not null default 'Pending',
+  status text not null default 'Pending Deposit'
+    check (status in (
+      'Pending Deposit', 'In Production', 'Scheduled', 'Completed', 'On Hold', 'Cancelled',
+      'Pending', 'Pre-Calibration', 'Ready for Dispatch', 'In Transit', 'Installed'
+    )),
   total_amount numeric(12, 2) not null default 0,
   deposit_paid numeric(12, 2) not null default 0,
+  estimated_fulfillment date,
   scheduled_date date,
+  installation_time_slot text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

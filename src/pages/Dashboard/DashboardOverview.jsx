@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -152,7 +152,7 @@ export const DashboardOverview = () => {
       {/* Page Header */}
       <PageHeader
         icon={LayoutDashboard}
-        title="Operations & Production Overview"
+        title="Overview"
         subtitle="Real-time assembly telemetry, contractor network dispatch, and No-Tech HVAC Compliance Team oversight."
         actions={
           <div className="flex items-center gap-2">
