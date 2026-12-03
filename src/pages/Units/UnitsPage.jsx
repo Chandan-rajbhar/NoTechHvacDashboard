@@ -5,7 +5,6 @@ import {
   Snowflake,
   Flame,
   Cpu,
-  RefreshCw,
   Edit,
   CheckCircle,
   Tag,
@@ -16,15 +15,15 @@ import {
   Plus,
   Trash2,
   Check,
-  X,
-  Layers,
   Eye,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
+import { Button } from '../../components/common/Button';
 import { DataTable } from '../../components/common/DataTable';
 import { CustomSelect } from '../../components/common/CustomSelect';
-import { StatusPill } from '../../components/common/StatusPill';
 import { SlideOverPanel } from '../../components/common/SlideOverPanel';
+import { InputField } from '../../components/common/InputField';
+import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { MockService } from '../../data/mockService';
 import { useApp } from '../../context/AppContext';
 
@@ -56,6 +55,38 @@ export const UnitsPage = () => {
   // Edit RFID Modal State
   const [editRfidModalOpen, setEditRfidModalOpen] = useState(false);
   const [newRfidTag, setNewRfidTag] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [activeFilters, setActiveFilters] = useState({
+    category: 'all',
+    status: 'all',
+  });
+
+  const handleFilterChange = (key, value) => {
+    setActiveFilters((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const filterOptions = [
+    {
+      key: 'category',
+      label: 'All Categories',
+      options: [
+        { label: 'Mechanical Subsystem', value: 'Mechanical Subsystem' },
+        { label: 'Thermal & Refrigerant', value: 'Thermal & Refrigerant' },
+        { label: 'Combustion & Thermal', value: 'Combustion & Thermal' },
+        { label: 'Electrical & Smart Control', value: 'Electrical & Smart Control' },
+        { label: 'Filtration & Airflow', value: 'Filtration & Airflow' },
+      ],
+    },
+    {
+      key: 'status',
+      label: 'All Statuses',
+      options: [
+        { label: 'Active', value: 'Active' },
+        { label: 'In Stock', value: 'In Stock' },
+        { label: 'Low Stock', value: 'Low Stock' },
+      ],
+    },
+  ];
 
   // Icon mapping
   const getIcon = (iconName) => {
@@ -192,16 +223,16 @@ export const UnitsPage = () => {
     addToast(`Specifications for ${editFormData.shortName} updated successfully`, 'success');
   };
 
-  const handleDeleteCompartment = (id, name) => {
-    if (window.confirm(`Are you sure you want to remove ${name} from the hardware registry?`)) {
-      const updated = MockService.deleteCompartment(id);
-      setCompartments(updated);
-      if (selectedComp?.id === id) {
-        setSelectedComp(null);
-        setIsEditingComp(false);
-      }
-      addToast(`${name} removed from hardware registry`, 'info');
+  const confirmDeleteCompartment = () => {
+    if (!deleteTarget) return;
+    const updated = MockService.deleteCompartment(deleteTarget.id);
+    setCompartments(updated);
+    if (selectedComp?.id === deleteTarget.id) {
+      setSelectedComp(null);
+      setIsEditingComp(false);
     }
+    addToast(`${deleteTarget.shortName} removed from hardware registry`, 'info');
+    setDeleteTarget(null);
   };
 
   const handleCreateModule = (e) => {
@@ -238,79 +269,36 @@ export const UnitsPage = () => {
   return (
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        compact
         icon={Box}
         title="Units & Compartments"
         subtitle="Modular slide-out hardware registries, RFID tracking, and component replacement cycles."
         actions={
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                setCompartments(MockService.getCompartments());
-                addToast('Hardware registry synchronized', 'info');
-              }}
-              className="p-2.5 rounded-xl water-pill text-slate-600 dark:text-slate-300"
-              title="Refresh Registry"
-            >
-              <RefreshCw className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setIsAddModalOpen(true)}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold clean-pill-active transition-all shadow-water"
-            >
-              <span>Register Module</span>
-            </button>
-          </div>
+          <Button
+            size="md"
+            icon={Plus}
+            onClick={() => setIsAddModalOpen(true)}
+          >
+            Register Module
+          </Button>
         }
       />
 
-      {/* Summary Cards with Water Shine & Liquid Glass */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 w-full">
-        {compartments.map((comp) => {
-          const Icon = getIcon(comp.iconName);
-          return (
-            <div
-              key={comp.id}
-              onClick={() => {
-                setSelectedComp(comp);
-                setIsEditingComp(false);
-              }}
-              className="water-card water-shine rounded-2xl p-5 border border-white/80 dark:border-white/10 hover:shadow-water-lg hover:-translate-y-0.5 transition-all cursor-pointer group"
-            >
-              <div className="flex items-center justify-between mb-3">
-                <div
-                  className="w-11 h-11 rounded-xl flex items-center justify-center border water-pill group-hover:scale-105 transition-transform"
-                  style={{
-                    color: comp.colorAccent || '#A4A77E',
-                  }}
-                >
-                  <Icon className="w-5 h-5" />
-                </div>
-                <StatusPill status={comp.status} size="xs" />
-              </div>
-              <h4 className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                {comp.shortName}
-              </h4>
-              <div className="font-mono text-[10.5px] text-[#6D6E71] dark:text-[#8D8E92] mt-0.5 truncate">
-                {comp.rfidTag}
-              </div>
-              <div className="mt-3.5 pt-2.5 border-t border-slate-100/90 dark:border-white/5 flex items-center justify-between text-xs font-mono">
-                <span className="text-[#6D6E71]">Stock: {comp.stockCount}</span>
-                <span className="text-emerald-600 dark:text-emerald-400 font-bold">{comp.health}% Health</span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Compartments Data Table (Fluid full width) */}
+      {/* Compartments Data Table */}
       <DataTable
+        compact
         columns={columns}
         data={compartments}
         onRowClick={(row) => {
           setSelectedComp(row);
           setIsEditingComp(false);
         }}
-        searchPlaceholder="Search compartment name, RFID tag, specs..."
+        searchPlaceholder="Search compartment, RFID tag..."
+        searchMaxWidthClass="md:max-w-xs"
+        alignFiltersLeft
+        filters={filterOptions}
+        activeFilters={activeFilters}
+        onFilterChange={handleFilterChange}
         pageSize={10}
         rowActions={(row) => [
           {
@@ -335,8 +323,7 @@ export const UnitsPage = () => {
             label: 'Delete Module',
             icon: Trash2,
             variant: 'danger',
-            onClick: () => handleDeleteCompartment(row.id, row.shortName),
-            confirmMessage: `Are you sure you want to remove ${row.shortName} from the hardware registry?`,
+            onClick: () => setDeleteTarget(row),
           },
         ]}
       />
@@ -354,57 +341,55 @@ export const UnitsPage = () => {
         icon={IconComp}
         footer={
           <div className="flex items-center justify-between w-full">
-            <button
-              type="button"
-              onClick={() => handleDeleteCompartment(selectedComp.id, selectedComp.shortName)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
+            <Button
+              variant="danger"
+              size="sm"
+              icon={Trash2}
+              onClick={() => setDeleteTarget(selectedComp)}
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete Module</span>
-            </button>
+              Delete Module
+            </Button>
             <div className="flex items-center gap-2">
               {!isEditingComp ? (
                 <>
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={Tag}
                     onClick={() => {
                       setNewRfidTag(selectedComp?.rfidTag || '');
                       setEditRfidModalOpen(true);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold water-pill transition-colors shadow-sm"
                   >
-                    <Tag className="w-3.5 h-3.5" />
-                    <span>Quick RFID</span>
-                  </button>
-                  <button
-                    type="button"
+                    Quick RFID
+                  </Button>
+                  <Button
+                    size="sm"
+                    icon={Edit}
                     onClick={() => {
                       setIsEditingComp(true);
                       setEditFormData({ ...selectedComp });
                     }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold clean-pill-active transition-colors shadow-sm"
                   >
-                    <Edit className="w-3.5 h-3.5" />
-                    <span>Edit Specs</span>
-                  </button>
+                    Edit Specs
+                  </Button>
                 </>
               ) : (
                 <>
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     onClick={() => setIsEditingComp(false)}
-                    className="px-3.5 py-2 rounded-xl text-xs font-semibold water-pill transition-colors"
                   >
                     Cancel
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    size="sm"
+                    icon={Check}
                     onClick={handleSaveCompEdit}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#A4A77E] text-[#121417] hover:bg-[#868962] transition-colors shadow-sm font-mono font-bold"
                   >
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Save Changes</span>
-                  </button>
+                    Save Changes
+                  </Button>
                 </>
               )}
             </div>
@@ -424,74 +409,54 @@ export const UnitsPage = () => {
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block font-mono text-[10.5px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                        Module Name
-                      </label>
-                      <input
-                        type="text"
-                        value={editFormData.shortName}
-                        onChange={(e) => setEditFormData({ ...editFormData, shortName: e.target.value })}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1A1D21] text-slate-900 dark:text-white text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-mono text-[10.5px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                        RFID Tag
-                      </label>
-                      <input
-                        type="text"
-                        value={editFormData.rfidTag}
-                        onChange={(e) => setEditFormData({ ...editFormData, rfidTag: e.target.value })}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1A1D21] text-slate-900 dark:text-white font-mono text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-mono text-[10.5px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                        Replacement Cycle
-                      </label>
-                      <input
-                        type="text"
-                        value={editFormData.replacementCycle}
-                        onChange={(e) => setEditFormData({ ...editFormData, replacementCycle: e.target.value })}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1A1D21] text-slate-900 dark:text-white text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-mono text-[10.5px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                        Warehouse Stock Units
-                      </label>
-                      <input
-                        type="number"
-                        value={editFormData.stockCount}
-                        onChange={(e) => setEditFormData({ ...editFormData, stockCount: Number(e.target.value) })}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1A1D21] text-slate-900 dark:text-white text-xs font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-mono text-[10.5px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                        Component Health %
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        value={editFormData.health}
-                        onChange={(e) => setEditFormData({ ...editFormData, health: Number(e.target.value) })}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1A1D21] text-slate-900 dark:text-white text-xs font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-mono text-[10.5px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                        List Price ($)
-                      </label>
-                      <input
-                        type="number"
-                        value={editFormData.price}
-                        onChange={(e) => setEditFormData({ ...editFormData, price: Number(e.target.value) })}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1A1D21] text-slate-900 dark:text-white text-xs font-mono"
-                      />
-                    </div>
+                    <InputField
+                      label="Module Name"
+                      type="text"
+                      size="sm"
+                      value={editFormData.shortName}
+                      onChange={(e) => setEditFormData({ ...editFormData, shortName: e.target.value })}
+                    />
+                    <InputField
+                      label="RFID Tag"
+                      type="text"
+                      size="sm"
+                      className="font-mono"
+                      value={editFormData.rfidTag}
+                      onChange={(e) => setEditFormData({ ...editFormData, rfidTag: e.target.value })}
+                    />
+                    <InputField
+                      label="Replacement Cycle"
+                      type="text"
+                      size="sm"
+                      value={editFormData.replacementCycle}
+                      onChange={(e) => setEditFormData({ ...editFormData, replacementCycle: e.target.value })}
+                    />
+                    <InputField
+                      label="Warehouse Stock Units"
+                      type="number"
+                      size="sm"
+                      className="font-mono"
+                      value={editFormData.stockCount}
+                      onChange={(e) => setEditFormData({ ...editFormData, stockCount: Number(e.target.value) })}
+                    />
+                    <InputField
+                      label="Component Health %"
+                      type="number"
+                      min="0"
+                      max="100"
+                      size="sm"
+                      className="font-mono"
+                      value={editFormData.health}
+                      onChange={(e) => setEditFormData({ ...editFormData, health: Number(e.target.value) })}
+                    />
+                    <InputField
+                      label="List Price ($)"
+                      type="number"
+                      size="sm"
+                      className="font-mono"
+                      value={editFormData.price}
+                      onChange={(e) => setEditFormData({ ...editFormData, price: Number(e.target.value) })}
+                    />
                   </div>
 
                   <div>
@@ -617,62 +582,52 @@ export const UnitsPage = () => {
         subtitle="Add a new modular component into the No-Tech zero-refrigerant-loss hardware catalog."
         footer={
           <>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               onClick={() => setIsAddModalOpen(false)}
-              className="px-4 py-2 rounded-xl water-pill font-semibold"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               form="register-module-form"
-              className="px-5 py-2 rounded-xl clean-pill-active font-semibold shadow-sm"
             >
               Register Component
-            </button>
+            </Button>
           </>
         }
       >
         <form id="register-module-form" onSubmit={handleCreateModule} className="space-y-4 text-xs">
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Full Module Name *
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. MERV-13 HEPA Filtration Cartridge"
-                value={newCompData.name}
-                onChange={(e) => setNewCompData({ ...newCompData, name: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/90 dark:bg-[#22262C] text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Short Tag / Code
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. Filtration Compartment"
-                value={newCompData.shortName}
-                onChange={(e) => setNewCompData({ ...newCompData, shortName: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/90 dark:bg-[#22262C] text-slate-900 dark:text-white"
-              />
-            </div>
+            <InputField
+              label="Full Module Name"
+              required
+              type="text"
+              size="sm"
+              placeholder="e.g. MERV-13 HEPA Filtration Cartridge"
+              value={newCompData.name}
+              onChange={(e) => setNewCompData({ ...newCompData, name: e.target.value })}
+            />
+            <InputField
+              label="Short Tag / Code"
+              type="text"
+              size="sm"
+              placeholder="e.g. Filtration Compartment"
+              value={newCompData.shortName}
+              onChange={(e) => setNewCompData({ ...newCompData, shortName: e.target.value })}
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
+              <label className="block font-mono text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1.5">
                 Category Subsystem
               </label>
               <CustomSelect
                 value={newCompData.category}
                 onChange={(e) => setNewCompData({ ...newCompData, category: e.target.value })}
                 className="w-full"
-                size="md"
+                size="sm"
               >
                 <option value="Mechanical Subsystem">Mechanical Subsystem</option>
                 <option value="Thermal & Refrigerant">Thermal & Refrigerant</option>
@@ -681,54 +636,41 @@ export const UnitsPage = () => {
                 <option value="Filtration & Airflow">Filtration & Airflow</option>
               </CustomSelect>
             </div>
-            <div>
-              <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                RFID Tracking Identifier
-              </label>
-              <input
-                type="text"
-                placeholder="Auto-generated if blank (RFID-NT-...)"
-                value={newCompData.rfidTag}
-                onChange={(e) => setNewCompData({ ...newCompData, rfidTag: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/90 dark:bg-[#22262C] font-mono text-slate-900 dark:text-white"
-              />
-            </div>
+            <InputField
+              label="RFID Tracking Identifier"
+              type="text"
+              size="sm"
+              className="font-mono"
+              placeholder="Auto-generated if blank (RFID-NT-...)"
+              value={newCompData.rfidTag}
+              onChange={(e) => setNewCompData({ ...newCompData, rfidTag: e.target.value })}
+            />
           </div>
 
           <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Cycle (Years)
-              </label>
-              <input
-                type="text"
-                value={newCompData.replacementCycle}
-                onChange={(e) => setNewCompData({ ...newCompData, replacementCycle: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/90 dark:bg-[#22262C] text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Stock Units
-              </label>
-              <input
-                type="number"
-                value={newCompData.stockCount}
-                onChange={(e) => setNewCompData({ ...newCompData, stockCount: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/90 dark:bg-[#22262C] text-slate-900 dark:text-white font-mono"
-              />
-            </div>
-            <div>
-              <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Price ($)
-              </label>
-              <input
-                type="number"
-                value={newCompData.price}
-                onChange={(e) => setNewCompData({ ...newCompData, price: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/90 dark:bg-[#22262C] text-slate-900 dark:text-white font-mono"
-              />
-            </div>
+            <InputField
+              label="Cycle (Years)"
+              type="text"
+              size="sm"
+              value={newCompData.replacementCycle}
+              onChange={(e) => setNewCompData({ ...newCompData, replacementCycle: e.target.value })}
+            />
+            <InputField
+              label="Stock Units"
+              type="number"
+              size="sm"
+              className="font-mono"
+              value={newCompData.stockCount}
+              onChange={(e) => setNewCompData({ ...newCompData, stockCount: e.target.value })}
+            />
+            <InputField
+              label="Price ($)"
+              type="number"
+              size="sm"
+              className="font-mono"
+              value={newCompData.price}
+              onChange={(e) => setNewCompData({ ...newCompData, price: e.target.value })}
+            />
           </div>
 
           <div>
@@ -771,39 +713,43 @@ export const UnitsPage = () => {
             </p>
 
             <form onSubmit={handleUpdateRfidSubmit} className="space-y-4 text-xs">
-              <div>
-                <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  RFID Tag Identifier
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newRfidTag}
-                  onChange={(e) => setNewRfidTag(e.target.value)}
-                  placeholder="RFID-NT-XXXX-XXX"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#A4A77E]"
-                />
-              </div>
+              <InputField
+                label="RFID Tag Identifier"
+                required
+                type="text"
+                size="sm"
+                className="font-mono"
+                value={newRfidTag}
+                onChange={(e) => setNewRfidTag(e.target.value)}
+                placeholder="RFID-NT-XXXX-XXX"
+              />
 
               <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
                   onClick={() => setEditRfidModalOpen(false)}
-                  className="px-4 py-2 rounded-xl water-pill font-semibold"
                 >
                   Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl clean-pill-active font-semibold shadow-sm"
-                >
+                </Button>
+                <Button type="submit">
                   Save Tag
-                </button>
+                </Button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      {/* Delete Module Confirmation Modal */}
+      <ConfirmModal
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDeleteCompartment}
+        title="Delete Module"
+        message={`Are you sure you want to remove "${deleteTarget?.shortName || 'this module'}" from the hardware registry?`}
+        confirmLabel="Delete Module"
+        variant="danger"
+      />
     </div>
   );
 };

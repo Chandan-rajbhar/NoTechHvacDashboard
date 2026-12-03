@@ -334,10 +334,9 @@ create table if not exists public.reservations (
   production_stage text not null default 'Reservation',
   production_progress integer not null default 0,
   fee_status text not null default 'Pending',
-  status text not null default 'Pending Deposit'
+  status text not null default 'Queued'
     check (status in (
-      'Pending Deposit', 'In Production', 'Scheduled', 'Completed', 'On Hold', 'Cancelled',
-      'Pending', 'Pre-Calibration', 'Ready for Dispatch', 'In Transit', 'Installed'
+      'Queued', 'In Production', 'Scheduled', 'Completed', 'On Hold', 'Cancelled'
     )),
   total_amount numeric(12, 2) not null default 0,
   deposit_paid numeric(12, 2) not null default 0,

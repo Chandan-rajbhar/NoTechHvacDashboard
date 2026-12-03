@@ -32,6 +32,8 @@ export const CustomSelect = ({
   name,
   id,
   fontMono = false,
+  displayLabel,
+  variant = 'default', // 'default' | 'button'
   ...props
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -242,14 +244,36 @@ export const CustomSelect = ({
     }
   };
 
-  // Size styling tokens (aligned with InputField)
-  const sizeClasses = {
-    sm: 'h-9 py-1.5 pl-3 pr-8 text-sm',
-    md: 'h-[38px] py-2 pl-3.5 pr-9 text-sm',
-    lg: 'h-11 py-2.5 pl-3.5 pr-9 text-sm',
-  };
+  const isButtonVariant = variant === 'button';
+
+  // Size styling tokens (aligned with InputField or Button)
+  const sizeClasses = isButtonVariant
+    ? {
+        sm: 'px-3 py-1.5 text-xs gap-1.5',
+        md: 'px-4 py-2 text-xs gap-2',
+        lg: 'px-5 py-2.5 text-xs sm:text-sm gap-2',
+      }
+    : {
+        sm: 'h-9 py-1.5 pl-3 pr-8 text-sm',
+        md: 'h-[38px] py-2 pl-3.5 pr-9 text-sm',
+        lg: 'h-11 py-2.5 pl-3.5 pr-9 text-sm',
+      };
 
   const isMono = fontMono;
+  const triggerText =
+    displayLabel !== undefined
+      ? displayLabel
+      : selectedOption
+        ? selectedOption.label
+        : placeholder;
+
+  const triggerVariantClasses = isButtonVariant
+    ? isOpen
+      ? 'justify-center font-semibold border border-[#A4A77E] ring-2 ring-[#A4A77E]/30 bg-slate-100 dark:bg-[#252A30] text-slate-800 dark:text-slate-100 shadow-2xs'
+      : 'justify-center font-semibold border border-slate-300 dark:border-[#383E47] bg-white dark:bg-[#1A1D21] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#252A30] shadow-2xs'
+    : isOpen
+      ? 'justify-between border border-transparent ring-2 ring-[#A4A77E] bg-white dark:bg-[#22262C] shadow-2xs'
+      : 'justify-between border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] focus:ring-2 focus:ring-[#A4A77E] focus:border-transparent shadow-2xs';
 
   return (
     <>
@@ -269,25 +293,36 @@ export const CustomSelect = ({
         onKeyDown={handleTriggerKeyDown}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
-        className={`group relative inline-flex items-center justify-between select-none cursor-pointer outline-none rounded-xl border shadow-2xs transition-all ${isOpen
-          ? 'border-transparent ring-2 ring-[#A4A77E] bg-white dark:bg-[#22262C]'
-          : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] focus:ring-2 focus:ring-[#A4A77E] focus:border-transparent'
-          } ${sizeClasses[size] || sizeClasses.md} ${isMono ? 'font-mono' : 'font-sans'
-          } ${disabled ? 'opacity-50 cursor-not-allowed' : ''} ${className}`}
+        className={`group relative inline-flex items-center select-none cursor-pointer outline-none rounded-xl transition-all ${triggerVariantClasses} ${
+          sizeClasses[size] || sizeClasses.md
+        } ${isMono ? 'font-mono' : 'font-sans'} ${
+          disabled ? 'opacity-50 cursor-not-allowed' : ''
+        } ${className}`}
         {...props}
       >
         <span className="flex items-center gap-2 truncate">
           {LeadingIcon && (
             <LeadingIcon className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#A4A77E] flex-shrink-0" />
           )}
-          <span className="truncate text-slate-800 dark:text-slate-100 font-medium">
-            {selectedOption ? selectedOption.label : placeholder}
+          <span
+            className={`truncate ${
+              isButtonVariant
+                ? 'font-semibold'
+                : 'text-slate-800 dark:text-slate-100 font-medium'
+            }`}
+          >
+            {triggerText}
           </span>
         </span>
 
         <ChevronDown
-          className={`w-3.5 h-3.5 text-slate-400 dark:text-slate-400 group-hover:text-[#A4A77E] absolute right-2.5 pointer-events-none ${isOpen ? 'rotate-180 text-[#A4A77E]' : ''
-            }`}
+          className={`w-3.5 h-3.5 pointer-events-none transition-transform ${
+            isButtonVariant
+              ? `opacity-70 flex-shrink-0 ${isOpen ? 'rotate-180' : ''}`
+              : `text-slate-400 dark:text-slate-400 group-hover:text-[#A4A77E] absolute right-2.5 ${
+                  isOpen ? 'rotate-180 text-[#A4A77E]' : ''
+                }`
+          }`}
         />
       </button>
 

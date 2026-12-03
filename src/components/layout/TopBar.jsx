@@ -38,6 +38,14 @@ const ROUTE_LABELS = {
   '/settings': 'Console Settings',
 };
 
+const getRouteLabel = (pathname) => {
+  if (ROUTE_LABELS[pathname]) return ROUTE_LABELS[pathname];
+  const match = Object.keys(ROUTE_LABELS)
+    .filter((key) => key !== '/')
+    .find((key) => pathname.startsWith(`${key}/`));
+  return match ? ROUTE_LABELS[match] : 'Admin Console';
+};
+
 export const TopBar = () => {
   const {
     isDark,
@@ -107,7 +115,7 @@ export const TopBar = () => {
           {/* Selected Tab Name */}
           <span className="hidden lg:inline-block h-4 w-px bg-slate-200 dark:bg-white/10 flex-shrink-0" />
           <span className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
-            {ROUTE_LABELS[location.pathname] || 'Admin Console'}
+            {getRouteLabel(location.pathname)}
           </span>
         </div>
 

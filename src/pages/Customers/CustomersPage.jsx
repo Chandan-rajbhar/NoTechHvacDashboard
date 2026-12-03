@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Users,
   Search,
@@ -114,6 +114,7 @@ const mapDbCustomerToUi = (row) => {
 
 export const CustomersPage = () => {
   const { addToast } = useApp();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [customers, setCustomers] = useState([]);
   const [loadingCustomers, setLoadingCustomers] = useState(true);
@@ -122,9 +123,42 @@ export const CustomersPage = () => {
   const [isSubmittingCust, setIsSubmittingCust] = useState(false);
   const [selectedCust, setSelectedCust] = useState(null);
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'profile'
-  const [profileTab, setProfileTab] = useState('overview'); // 'overview' | 'specs' | 'batch' | 'dispatch' | 'billing' | 'notes'
+  const [profileTab, setProfileTab] = useState('overview'); // 'overview' | 'reservations' | 'specs' | 'batch' | 'dispatch' | 'billing' | 'notes'
+  const [customerReservations, setCustomerReservations] = useState([]);
+  const [loadingReservations, setLoadingReservations] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
   const [newNote, setNewNote] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    const loadCustomerReservations = async () => {
+      if (viewMode !== 'profile' || !selectedCust?.id || !isSupabaseConfigured || !supabase) {
+        if (active) setCustomerReservations([]);
+        return;
+      }
+      setLoadingReservations(true);
+      try {
+        const { data, error } = await supabase
+          .from('reservations')
+          .select('*')
+          .eq('customer_id', selectedCust.id)
+          .order('created_at', { ascending: false });
+
+        if (!error && active) {
+          setCustomerReservations(data || []);
+        }
+      } catch {
+        if (active) setCustomerReservations([]);
+      } finally {
+        if (active) setLoadingReservations(false);
+      }
+    };
+
+    loadCustomerReservations();
+    return () => {
+      active = false;
+    };
+  }, [viewMode, selectedCust?.id]);
 
   const fetchCustomers = async ({ showToast = false } = {}) => {
     if (!isSupabaseConfigured || !supabase) {
@@ -1021,15 +1055,19 @@ export const CustomersPage = () => {
             <div className="grid grid-cols-3 gap-3 sm:gap-3.5 lg:w-auto w-full pt-4 lg:pt-0 border-t lg:border-t-0 border-slate-200/70 dark:border-[#2B3037]">
               <div className="px-4 py-3.5 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] text-center min-w-[110px]">
                 <span className="text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
-                  Status
+                  Reservations
                 </span>
-                <span
-                  className={`text-sm sm:text-base font-bold mt-1 block ${selectedCust.userStatus === 'Active'
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-slate-500 dark:text-slate-400'
-                    }`}
-                >
-                  {selectedCust.userStatus}
+                <span className="text-sm sm:text-base font-bold text-[#4E5637] dark:text-[#C5CAB0] mt-1 block font-mono">
+                  {customerReservations.length}
+                </span>
+              </div>
+
+              <div className="px-4 py-3.5 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] text-center min-w-[110px]">
+                <span className="text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
+                  Deposits Paid
+                </span>
+                <span className="text-sm sm:text-base font-bold text-emerald-600 dark:text-emerald-400 mt-1 block font-mono">
+                  ${customerReservations.reduce((sum, r) => sum + (r.fee_status === 'Paid' ? Number(r.deposit_paid || 0) : 0), 0).toLocaleString()}
                 </span>
               </div>
 
@@ -1041,15 +1079,6 @@ export const CustomersPage = () => {
                   {selectedCust.joinedDate}
                 </span>
               </div>
-
-              <div className="px-4 py-3.5 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] text-center min-w-[110px]">
-                <span className="text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
-                  Staff Notes
-                </span>
-                <span className="text-sm sm:text-base font-bold text-[#4E5637] dark:text-[#C5CAB0] mt-1 block">
-                  {selectedCust.notes?.length || 0}
-                </span>
-              </div>
             </div>
           </div>
         </div>
@@ -1058,6 +1087,7 @@ export const CustomersPage = () => {
         <div className="p-1.5 bg-white dark:bg-[#1A1D21] border border-slate-200/90 dark:border-white/10 rounded-2xl inline-flex items-center gap-1 overflow-x-auto scrollbar-none max-w-full shadow-2xs">
           {[
             { id: 'overview', title: 'Overview', icon: Eye },
+            { id: 'reservations', title: 'Reservations', badge: `${customerReservations.length}`, icon: ClipboardCheck },
             { id: 'specs', title: 'HVAC System & Telemetry', icon: Layers },
             { id: 'batch', title: 'Production Batch Flow', icon: Box },
             { id: 'dispatch', title: 'Installation & Dispatch', icon: Truck },
@@ -1333,53 +1363,361 @@ export const CustomersPage = () => {
           </div>
         )}
 
-        {/* TAB 2: HVAC SYSTEM & TELEMETRY */}
+        {/* TAB 2: RESERVATIONS */}
+        {profileTab === 'reservations' && (
+          <div className="space-y-4">
+            {loadingReservations ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 animate-pulse">
+                <div className="h-44 rounded-2xl bg-slate-200/70 dark:bg-slate-800" />
+                <div className="h-44 rounded-2xl bg-slate-200/70 dark:bg-slate-800" />
+                <div className="h-44 rounded-2xl bg-slate-200/70 dark:bg-slate-800" />
+              </div>
+            ) : customerReservations.length === 0 ? (
+              <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
+                <EmptyState
+                  dashed
+                  icon={ClipboardCheck}
+                  title="No Reservations Found"
+                  message="Reservations placed by this customer will appear here."
+                />
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {customerReservations.map((res) => (
+                  <div
+                    key={res.id}
+                    onClick={() => navigate(`/reservations/${res.id}`)}
+                    className="water-card p-5 rounded-2xl border border-white/80 dark:border-white/10 hover:border-[#A4A77E] shadow-water transition-all cursor-pointer flex flex-col justify-between gap-4"
+                  >
+                    {/* Card Header: Queue, Batch & Status */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0]">
+                          Queue #{res.queue_position ?? '—'}
+                        </span>
+                        <span className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-300">
+                          {res.batch_code || 'Not Batched'}
+                        </span>
+                      </div>
+                      <StatusPill status={res.status || 'Queued'} size="xs" />
+                    </div>
+
+                    {/* Unit Summary */}
+                    <div className="text-sm font-bold text-slate-900 dark:text-white">
+                      {res.tonnage || '3.0 Ton'} · {res.configuration || 'Upflow Configuration'}
+                    </div>
+
+                    {/* Required Details Grid */}
+                    <div className="grid grid-cols-2 gap-2.5 text-xs">
+                      <div className="p-2.5 rounded-xl bg-slate-50/90 dark:bg-[#1E2228] border border-slate-200/70 dark:border-[#383E47]">
+                        <span className="text-[10px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block">
+                          Stage
+                        </span>
+                        <span className="font-semibold text-slate-900 dark:text-white">
+                          {res.production_stage || 'Reservation'} ({Number(res.production_progress) || 0}%)
+                        </span>
+                      </div>
+
+                      <div className="p-2.5 rounded-xl bg-slate-50/90 dark:bg-[#1E2228] border border-slate-200/70 dark:border-[#383E47]">
+                        <span className="text-[10px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block">
+                          Est. Fulfillment
+                        </span>
+                        <span className="font-semibold text-slate-900 dark:text-white">
+                          {res.estimated_fulfillment || 'Not Set'}
+                        </span>
+                      </div>
+
+                      <div className="p-2.5 rounded-xl bg-slate-50/90 dark:bg-[#1E2228] border border-slate-200/70 dark:border-[#383E47]">
+                        <span className="text-[10px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block">
+                          Deposit
+                        </span>
+                        <span className="font-mono font-semibold text-slate-900 dark:text-white">
+                          ${Number(res.deposit_paid || 0).toLocaleString()} · {res.fee_status || 'Pending'}
+                        </span>
+                      </div>
+
+                      <div className="p-2.5 rounded-xl bg-slate-50/90 dark:bg-[#1E2228] border border-slate-200/70 dark:border-[#383E47]">
+                        <span className="text-[10px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block">
+                          Total
+                        </span>
+                        <span className="font-mono font-semibold text-slate-900 dark:text-white">
+                          ${Number(res.total_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Footer */}
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-[#2B3037] text-xs">
+                      <span className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92]">
+                        {res.scheduled_date ? `Scheduled: ${res.scheduled_date}` : 'Not Scheduled'}
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-semibold text-[#5A633C] dark:text-[#A4A77E]">
+                        <span>View Details</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 3: HVAC SYSTEM & TELEMETRY */}
         {profileTab === 'specs' && (
-          <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
-            <EmptyState
-              dashed
-              icon={Layers}
-              title="No HVAC System & Telemetry Data"
-              message="Unit specifications and telemetry records will appear here once linked."
-            />
-          </div>
+          customerReservations.length === 0 ? (
+            <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
+              <EmptyState
+                dashed
+                icon={Layers}
+                title="No HVAC System & Telemetry Data"
+                message="Unit specifications and configurations will appear here once reserved."
+              />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {customerReservations.map((res) => (
+                <div
+                  key={res.id}
+                  onClick={() => navigate(`/reservations/${res.id}`)}
+                  className="water-card p-5 rounded-2xl border border-white/80 dark:border-white/10 hover:border-[#A4A77E] shadow-water transition-all cursor-pointer space-y-3.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0]">
+                      Queue #{res.queue_position ?? '—'}
+                    </span>
+                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#121417] text-white dark:bg-[#A4A77E] dark:text-[#121417] font-bold">
+                      {res.tonnage || '3.0 Ton'}
+                    </span>
+                  </div>
+
+                  <div className="text-sm font-bold text-slate-900 dark:text-white">
+                    {res.configuration || 'Upflow Configuration'}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 text-xs">
+                    <div className="p-2.5 rounded-xl bg-slate-50/90 dark:bg-[#1E2228] border border-slate-200/70 dark:border-[#383E47]">
+                      <span className="text-[10px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block mb-1">
+                        Panel Color
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="w-4 h-4 rounded border border-black/15 flex-shrink-0"
+                          style={{ backgroundColor: res.color_code || '#373A3C' }}
+                        />
+                        <span className="font-semibold text-slate-900 dark:text-white truncate">
+                          {res.color_name || 'Standard'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="p-2.5 rounded-xl bg-slate-50/90 dark:bg-[#1E2228] border border-slate-200/70 dark:border-[#383E47]">
+                      <span className="text-[10px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block mb-1">
+                        Environment
+                      </span>
+                      <span className="font-semibold text-slate-900 dark:text-white">
+                        {res.installation_environment || 'Closet'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
         )}
 
-        {/* TAB 3: PRODUCTION BATCH FLOW */}
-        {profileTab === 'batch' && (
-          <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
-            <EmptyState
-              dashed
-              icon={Box}
-              title="No Production Batch Assigned"
-              message="Production batch allocations for this customer will appear here once assigned."
-            />
-          </div>
-        )}
+        {/* TAB 4: PRODUCTION BATCH FLOW */}
+        {profileTab === 'batch' && (() => {
+          const batched = customerReservations.filter((r) => Boolean(r.batch_code));
+          return batched.length === 0 ? (
+            <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
+              <EmptyState
+                dashed
+                icon={Box}
+                title="No Production Batch Assigned"
+                message="Production batch allocations for this customer will appear here once assigned."
+              />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {batched.map((res) => {
+                const progress = Number(res.production_progress) || 0;
+                return (
+                  <div
+                    key={res.id}
+                    onClick={() => navigate(`/reservations/${res.id}`)}
+                    className="water-card p-5 rounded-2xl border border-white/80 dark:border-white/10 hover:border-[#A4A77E] shadow-water transition-all cursor-pointer space-y-3.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">
+                        {res.batch_code}
+                      </span>
+                      <StatusPill status={res.status || 'In Production'} size="xs" />
+                    </div>
 
-        {/* TAB 4: INSTALLATION & DISPATCH */}
-        {profileTab === 'dispatch' && (
-          <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
-            <EmptyState
-              dashed
-              icon={Truck}
-              title="No Installation & Dispatch Records"
-              message="Contractor assignments and installation windows will appear here once scheduled."
-            />
-          </div>
-        )}
+                    <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Queue #{res.queue_position ?? '—'} · {res.tonnage || '3.0 Ton'}
+                    </div>
 
-        {/* TAB 5: BILLING & DEPOSITS */}
-        {profileTab === 'billing' && (
-          <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
-            <EmptyState
-              dashed
-              icon={DollarSign}
-              title="No Billing & Deposit Records"
-              message="Payment and reservation deposit transactions will appear here once recorded."
-            />
-          </div>
-        )}
+                    <div>
+                      <div className="flex items-center justify-between text-[11px] mb-1.5">
+                        <span className="text-[#6D6E71] dark:text-[#8D8E92]">
+                          {res.production_stage || 'Assembly & Pre-Calibration'}
+                        </span>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white">
+                          {progress}%
+                        </span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-[#22262C] overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#A4A77E]"
+                          style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] pt-1 border-t border-slate-100 dark:border-[#2B3037]">
+                      Est. Fulfillment: <strong className="text-slate-800 dark:text-slate-200">{res.estimated_fulfillment || 'Not Set'}</strong>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
+
+        {/* TAB 5: INSTALLATION & DISPATCH */}
+        {profileTab === 'dispatch' && (() => {
+          const scheduled = customerReservations.filter(
+            (r) => Boolean(r.scheduled_date) || r.status === 'Scheduled' || r.status === 'Completed'
+          );
+          return scheduled.length === 0 ? (
+            <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
+              <EmptyState
+                dashed
+                icon={Truck}
+                title="No Installation & Dispatch Records"
+                message="Contractor assignments and installation windows will appear here once scheduled."
+              />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {scheduled.map((res) => (
+                <div
+                  key={res.id}
+                  onClick={() => navigate(`/reservations/${res.id}`)}
+                  className="water-card p-5 rounded-2xl border border-white/80 dark:border-white/10 hover:border-[#A4A77E] shadow-water transition-all cursor-pointer space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0]">
+                      Queue #{res.queue_position ?? '—'}
+                    </span>
+                    <StatusPill status={res.status || 'Scheduled'} size="xs" />
+                  </div>
+
+                  <div className="text-sm font-bold text-slate-900 dark:text-white">
+                    {res.scheduled_date || 'Date Pending'}
+                  </div>
+
+                  <div className="space-y-1.5 text-xs text-[#6D6E71] dark:text-[#8D8E92]">
+                    <div>Time Slot: <strong className="text-slate-800 dark:text-slate-200">{res.installation_time_slot || '—'}</strong></div>
+                    <div>Region: <strong className="text-slate-800 dark:text-slate-200">{res.region || '—'}</strong></div>
+                    <div>Contractor: <strong className="text-slate-800 dark:text-slate-200">{selectedCust.assignedContractorName || 'Pending Assignment'}</strong></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        })()}
+
+        {/* TAB 6: BILLING & DEPOSITS */}
+        {profileTab === 'billing' && (() => {
+          const totalOrderValue = customerReservations.reduce((s, r) => s + Number(r.total_amount || 0), 0);
+          const totalDeposits = customerReservations.reduce(
+            (s, r) => s + (r.fee_status === 'Paid' ? Number(r.deposit_paid || 0) : 0),
+            0
+          );
+          const totalBalance = Math.max(0, totalOrderValue - totalDeposits);
+
+          return customerReservations.length === 0 ? (
+            <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
+              <EmptyState
+                dashed
+                icon={DollarSign}
+                title="No Billing & Deposit Records"
+                message="Payment and reservation deposit transactions will appear here once recorded."
+              />
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="water-card p-4 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
+                  <span className="text-[11px] uppercase tracking-wider font-semibold text-[#6D6E71] dark:text-[#8D8E92] block">
+                    Total Order Value
+                  </span>
+                  <span className="text-xl font-bold font-mono text-slate-900 dark:text-white mt-1 block">
+                    ${totalOrderValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+                <div className="water-card p-4 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
+                  <span className="text-[11px] uppercase tracking-wider font-semibold text-[#6D6E71] dark:text-[#8D8E92] block">
+                    Total Deposits Paid
+                  </span>
+                  <span className="text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1 block">
+                    ${totalDeposits.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+                <div className="water-card p-4 rounded-2xl border border-white/80 dark:border-white/10 shadow-water">
+                  <span className="text-[11px] uppercase tracking-wider font-semibold text-[#6D6E71] dark:text-[#8D8E92] block">
+                    Remaining Balance
+                  </span>
+                  <span className="text-xl font-bold font-mono text-slate-900 dark:text-white mt-1 block">
+                    ${totalBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {customerReservations.map((res) => {
+                  const total = Number(res.total_amount || 0);
+                  const deposit = Number(res.deposit_paid || 0);
+                  const balance = Math.max(0, total - (res.fee_status === 'Paid' ? deposit : 0));
+                  return (
+                    <div
+                      key={res.id}
+                      onClick={() => navigate(`/reservations/${res.id}`)}
+                      className="water-card p-5 rounded-2xl border border-white/80 dark:border-white/10 hover:border-[#A4A77E] shadow-water transition-all cursor-pointer space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0]">
+                          Queue #{res.queue_position ?? '—'}
+                        </span>
+                        <StatusPill status={res.fee_status || 'Pending'} size="xs" />
+                      </div>
+                      <div className="text-xs font-bold text-slate-900 dark:text-white">
+                        {res.tonnage || '3.0 Ton'} · {res.configuration || 'Upflow Configuration'}
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-xs pt-1">
+                        <div>
+                          <span className="text-[10px] uppercase text-[#6D6E71] block">Deposit</span>
+                          <span className="font-mono font-bold text-slate-900 dark:text-white">
+                            ${deposit.toLocaleString()}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] uppercase text-[#6D6E71] block">Balance Due</span>
+                          <span className="font-mono font-bold text-slate-900 dark:text-white">
+                            ${balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* TAB 6: STAFF ACTIVITY LOG & NOTES */}
         {profileTab === 'notes' && (

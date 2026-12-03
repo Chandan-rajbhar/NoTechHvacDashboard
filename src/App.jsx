@@ -15,6 +15,9 @@ const DashboardOverview = lazy(() =>
 const ReservationsPage = lazy(() =>
   import('./pages/Reservations/ReservationsPage').then((m) => ({ default: m.ReservationsPage }))
 );
+const ReservationDetailsPage = lazy(() =>
+  import('./pages/Reservations/ReservationDetailsPage').then((m) => ({ default: m.ReservationDetailsPage }))
+);
 const UnitsPage = lazy(() =>
   import('./pages/Units/UnitsPage').then((m) => ({ default: m.UnitsPage }))
 );
@@ -186,6 +189,14 @@ export default function App() {
               element={
                 <Suspense fallback={loaderFallback}>
                   <ReservationsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="reservations/:id"
+              element={
+                <Suspense fallback={loaderFallback}>
+                  <ReservationDetailsPage />
                 </Suspense>
               }
             />

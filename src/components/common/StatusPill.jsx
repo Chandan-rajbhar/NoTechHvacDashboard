@@ -37,6 +37,8 @@ export const StatusPill = ({ status, size = 'sm', className = '' }) => {
     normalized.includes('pending') ||
     normalized.includes('review') ||
     normalized.includes('scheduled') ||
+    normalized.includes('in production') ||
+    normalized.includes('on hold') ||
     normalized.includes('assembly') ||
     normalized.includes('progress') ||
     normalized.includes('almost full') ||
@@ -69,6 +71,7 @@ export const StatusPill = ({ status, size = 'sm', className = '' }) => {
     normalized.includes('hidden') ||
     normalized.includes('inactive') ||
     normalized.includes('draft') ||
+    normalized.includes('queued') ||
     normalized.includes('reservation') ||
     normalized.includes('upcoming') ||
     normalized.includes('en route')
