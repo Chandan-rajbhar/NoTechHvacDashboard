@@ -577,3 +577,36 @@ create policy "Admins full access on system_settings"
   on public.system_settings for all
   using (public.is_admin_user())
   with check (public.is_admin_user());
+
+-- ==============================================================================
+-- Service Regions (Hubs for Checkout & Contractor Matching)
+-- ==============================================================================
+create table if not exists public.regions (
+  id uuid primary key default gen_random_uuid(),
+  name text unique not null,
+  code text not null,
+  state text not null,
+  country text not null default 'United States',
+  timezone text,
+  cities text[] not null default '{}',
+  zip_codes text[] not null default '{}',
+  description text,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create trigger trg_regions_updated_at
+  before update on public.regions
+  for each row execute function public.set_updated_at();
+
+alter table public.regions enable row level security;
+
+create policy "Anyone can view active regions"
+  on public.regions for select
+  using (is_active = true);
+
+create policy "Admins full access on regions"
+  on public.regions for all
+  using (public.is_admin_user())
+  with check (public.is_admin_user());

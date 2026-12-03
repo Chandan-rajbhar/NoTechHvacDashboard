@@ -21,6 +21,7 @@ const ROUTE_LABELS = {
   '/reservations': 'Reservations',
   '/units': 'Units & Compartments',
   '/pricing': 'Pricing & Options',
+  '/regions': 'Regions',
   '/contractor-approvals': 'Contractor Approvals',
   '/contractors': 'Contractors',
   '/training-questionnaire': 'Training & Questionnaire',

@@ -5,6 +5,7 @@ import {
   Layers,
   Box,
   Tags,
+  MapPin,
   UserCheck,
   HardHat,
   GraduationCap,
@@ -62,6 +63,7 @@ export const Sidebar = () => {
         { path: '/reservations', label: 'Reservations', icon: Layers, badge: '142' },
         { path: '/units', label: 'Units & Compartments', icon: Box },
         { path: '/pricing', label: 'Pricing & Options', icon: Tags },
+        { path: '/regions', label: 'Regions', icon: MapPin },
       ],
     },
     {

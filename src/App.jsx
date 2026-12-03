@@ -24,6 +24,9 @@ const UnitsPage = lazy(() =>
 const PricingPage = lazy(() =>
   import('./pages/Pricing/PricingPage').then((m) => ({ default: m.PricingPage }))
 );
+const RegionsPage = lazy(() =>
+  import('./pages/Regions/RegionsPage').then((m) => ({ default: m.RegionsPage }))
+);
 const ContractorApprovalsPage = lazy(() =>
   import('./pages/Contractors/ContractorApprovalsPage').then((m) => ({ default: m.ContractorApprovalsPage }))
 );
@@ -213,6 +216,14 @@ export default function App() {
               element={
                 <Suspense fallback={loaderFallback}>
                   <PricingPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="regions"
+              element={
+                <Suspense fallback={loaderFallback}>
+                  <RegionsPage />
                 </Suspense>
               }
             />

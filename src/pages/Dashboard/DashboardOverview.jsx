@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -16,7 +16,6 @@ import {
   Sparkles,
   ShieldCheck,
   Send,
-  RefreshCw,
 } from 'lucide-react';
 import { CustomSelect } from '../../components/common/CustomSelect';
 import {
@@ -38,6 +37,7 @@ import { SlideOverPanel } from '../../components/common/SlideOverPanel';
 import { Timeline } from '../../components/common/Timeline';
 import { LocalMechanicalBadge } from '../../assets/logos';
 import { MockService } from '../../data/mockService';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useApp } from '../../context/AppContext';
 import {
   Pagination,
@@ -85,13 +85,84 @@ export const DashboardOverview = () => {
   const [newBatchCustomer, setNewBatchCustomer] = useState('');
   const [newBatchTonnage, setNewBatchTonnage] = useState('3.0');
 
-  // KPI Calculations
-  const totalReservations = 142; // Batch total
-  const unitsInProduction = 38;
-  const activeInstallations = 19;
-  const pendingApprovalsCount = approvals.filter(a => a.status === 'In Review' || a.status === 'Submitted').length;
-  const reservationRevenue = totalReservations * 200; // $200 deposit per unit
-  const openFlagsCount = flags.filter(f => f.status !== 'Resolved').length;
+  // Real KPI State from Supabase
+  const [kpiStats, setKpiStats] = useState({
+    totalReservations: 0,
+    queuedCount: 0,
+    scheduledCount: 0,
+    inProductionCount: 0,
+    qcOrReadyCount: 0,
+    approvedContractorsCount: 0,
+    pendingContractorsCount: 0,
+    depositsCollected: 0,
+    completedCount: 0,
+    stageCounts: {
+      reservation: 0,
+      assembly: 0,
+      qualityCheck: 0,
+      ready: 0,
+      installed: 0,
+    },
+  });
+
+  const fetchRealKpis = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase) return;
+    try {
+      const [resResult, contractorResult] = await Promise.all([
+        supabase
+          .from('reservations')
+          .select('status, production_stage, fee_status, deposit_paid'),
+        supabase
+          .from('contractors')
+          .select('approval_status'),
+      ]);
+
+      const resRows = resResult.data || [];
+      const contractorRows = contractorResult.data || [];
+
+      setKpiStats({
+        totalReservations: resRows.length,
+        queuedCount: resRows.filter((r) => r.status === 'Queued').length,
+        scheduledCount: resRows.filter((r) => r.status === 'Scheduled').length,
+        inProductionCount: resRows.filter((r) => r.status === 'In Production').length,
+        qcOrReadyCount: resRows.filter(
+          (r) =>
+            r.status === 'In Production' &&
+            (r.production_stage === 'Quality Check' || r.production_stage === 'Ready')
+        ).length,
+        approvedContractorsCount: contractorRows.filter(
+          (c) => c.approval_status === 'Approved'
+        ).length,
+        pendingContractorsCount: contractorRows.filter(
+          (c) => c.approval_status === 'Pending'
+        ).length,
+        depositsCollected: resRows.reduce(
+          (sum, r) => sum + (r.fee_status === 'Paid' ? Number(r.deposit_paid || 0) : 0),
+          0
+        ),
+        completedCount: resRows.filter((r) => r.status === 'Completed').length,
+        stageCounts: {
+          reservation: resRows.filter(
+            (r) => !r.production_stage || r.production_stage === 'Reservation'
+          ).length,
+          assembly: resRows.filter(
+            (r) => r.production_stage === 'Assembly & Pre-Calibration'
+          ).length,
+          qualityCheck: resRows.filter(
+            (r) => r.production_stage === 'Quality Check'
+          ).length,
+          ready: resRows.filter((r) => r.production_stage === 'Ready').length,
+          installed: resRows.filter((r) => r.production_stage === 'Installed').length,
+        },
+      });
+    } catch {
+      // Non-fatal
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchRealKpis();
+  }, [fetchRealKpis]);
 
   // Chart 1: Reservations by Region
   const regionChartData = [
@@ -102,13 +173,13 @@ export const DashboardOverview = () => {
     { region: 'Sierra Foothills', count: 16, fill: '#465B43' },
   ];
 
-  // Chart 2: Production Stage Funnel
+  // Chart 2: Production Stage Funnel (Real Data from Supabase)
   const funnelChartData = [
-    { stage: 'Reservation (20%)', count: 28, fill: '#6D6E71' },
-    { stage: 'Assembly & Pre-Cal (65%)', count: 44, fill: '#C2B59B' },
-    { stage: 'Quality Check (85%)', count: 31, fill: '#A4A77E' },
-    { stage: 'Ready for Dispatch (95%)', count: 22, fill: '#868962' },
-    { stage: 'Installed & Verified (100%)', count: 17, fill: '#465B43' },
+    { stage: 'Reservation (0%)', count: kpiStats.stageCounts.reservation, fill: '#6D6E71' },
+    { stage: 'Assembly & Pre-Cal (35%)', count: kpiStats.stageCounts.assembly, fill: '#C2B59B' },
+    { stage: 'Quality Check (70%)', count: kpiStats.stageCounts.qualityCheck, fill: '#A4A77E' },
+    { stage: 'Ready (90%)', count: kpiStats.stageCounts.ready, fill: '#868962' },
+    { stage: 'Installed (100%)', count: kpiStats.stageCounts.installed, fill: '#465B43' },
   ];
 
   // Chart 3: Installations by Time Slot (8 slots)
@@ -154,82 +225,45 @@ export const DashboardOverview = () => {
         icon={LayoutDashboard}
         title="Overview"
         subtitle="Real-time assembly telemetry, contractor network dispatch, and No-Tech HVAC Compliance Team oversight."
-        actions={
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setIsCreateBatchModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold clean-pill-active transition-all"
-            >
-              <span>Create Production Batch</span>
-            </button>
-            <button
-              onClick={() => {
-                setReservations(MockService.getReservations());
-                addToast('Telemetry refreshed from Northern California Hub', 'info');
-              }}
-              className="p-2.5 rounded-xl water-pill text-slate-600 dark:text-slate-300 transition-colors"
-              title="Refresh Data"
-            >
-              <RefreshCw className="w-4 h-4" />
-            </button>
-          </div>
-        }
       />
 
-      {/* 6 Key Performance Indicator Cards (Fluid width spanning all screens cleanly) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4 w-full">
+      {/* 4 Real-Data Key Performance Indicator Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 w-full">
         <KpiCard
-          title="Reservations Total"
-          value={totalReservations}
-          subtext="Batch systems total"
-          trend="+12% mo."
-          trendType="positive"
+          compact
+          accent="olive"
+          title="Total Reservations"
+          value={kpiStats.totalReservations}
+          subtext={`${kpiStats.queuedCount} Queued · ${kpiStats.scheduledCount} Scheduled`}
           icon={Layers}
           onClick={() => navigate('/reservations')}
         />
         <KpiCard
+          compact
+          accent="amber"
           title="In Production"
-          value={unitsInProduction}
-          subtext="NorCal line: 38/50"
-          progress={76}
+          value={kpiStats.inProductionCount}
+          subtext={`${kpiStats.qcOrReadyCount} in Quality Check / Ready`}
           icon={Box}
           onClick={() => navigate('/reservations')}
         />
         <KpiCard
-          title="Active Installs"
-          value={activeInstallations}
-          subtext="8 time slots"
-          trend="92% on-time"
-          trendType="positive"
-          icon={Wrench}
-          onClick={() => navigate('/installations-qc')}
-        />
-        <KpiCard
-          title="Pending Approvals"
-          value={pendingApprovalsCount}
-          subtext="Authorization queue"
-          trend="4 require review"
-          trendType="alert"
+          compact
+          accent="blue"
+          title="Active Contractors"
+          value={kpiStats.approvedContractorsCount}
+          subtext={`${kpiStats.pendingContractorsCount} pending approval`}
           icon={UserCheck}
-          onClick={() => navigate('/contractor-approvals')}
+          onClick={() => navigate('/contractors')}
         />
         <KpiCard
-          title="Deposit Revenue"
-          value={`$${reservationRevenue.toLocaleString()}`}
-          subtext="$200 fees locked"
-          trend="100% collected"
-          trendType="positive"
+          compact
+          accent="emerald"
+          title="Deposits Collected"
+          value={`$${kpiStats.depositsCollected.toLocaleString()}`}
+          subtext={`${kpiStats.completedCount} Completed installs`}
           icon={DollarSign}
           onClick={() => navigate('/payments')}
-        />
-        <KpiCard
-          title="Open QC Flags"
-          value={openFlagsCount}
-          subtext="Repeat fails: 2"
-          trend={openFlagsCount > 0 ? 'Action required' : 'All clear'}
-          trendType={openFlagsCount > 0 ? 'alert' : 'positive'}
-          icon={AlertTriangle}
-          onClick={() => navigate('/installations-qc')}
         />
       </div>
 
@@ -346,7 +380,7 @@ export const DashboardOverview = () => {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart layout="vertical" data={funnelChartData} margin={{ top: 5, right: 20, left: 20, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#E2E8F0" opacity={0.6} />
-                <XAxis type="number" tick={{ fontSize: 10, fill: '#6D6E71' }} />
+                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10, fill: '#6D6E71' }} />
                 <YAxis
                   dataKey="stage"
                   type="category"
@@ -363,6 +397,9 @@ export const DashboardOverview = () => {
                     fontSize: '12px',
                     fontFamily: 'JetBrains Mono'
                   }}
+                  labelStyle={{ color: '#C5CAB0', fontWeight: 700, marginBottom: '2px' }}
+                  itemStyle={{ color: '#F8FAFC', fontWeight: 600 }}
+                  formatter={(val) => [`${val} Units`, 'Count']}
                 />
                 <Bar dataKey="count" radius={[0, 6, 6, 0]}>
                   {funnelChartData.map((entry, idx) => (

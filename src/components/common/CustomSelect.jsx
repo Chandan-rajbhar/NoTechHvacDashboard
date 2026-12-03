@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Check } from 'lucide-react';
+import { ChevronDown, Check, Search } from 'lucide-react';
 
 /**
  * CustomSelect
@@ -34,15 +34,19 @@ export const CustomSelect = ({
   fontMono = false,
   displayLabel,
   variant = 'default', // 'default' | 'button'
+  searchable = false,
+  searchPlaceholder = 'Search...',
   ...props
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [internalValue, setInternalValue] = useState(defaultValue ?? '');
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
+  const [searchQuery, setSearchQuery] = useState('');
   const [coords, setCoords] = useState({ top: undefined, bottom: undefined, left: 0, width: 0, maxHeight: 260, placement: 'bottom' });
 
   const triggerRef = useRef(null);
   const menuRef = useRef(null);
+  const searchInputRef = useRef(null);
 
   // Controlled vs Uncontrolled value
   const currentValue = value !== undefined ? value : internalValue;
@@ -90,6 +94,20 @@ export const CustomSelect = ({
   const selectedOption = useMemo(() => {
     return parsedOptions.find((opt) => String(opt.value) === String(currentValue));
   }, [parsedOptions, currentValue]);
+
+  const visibleOptions = useMemo(() => {
+    if (!searchable || !searchQuery.trim()) return parsedOptions;
+    const q = searchQuery.trim().toLowerCase();
+    return parsedOptions.filter((opt) => String(opt.label).toLowerCase().includes(q));
+  }, [parsedOptions, searchable, searchQuery]);
+
+  useEffect(() => {
+    if (isOpen && searchable) {
+      setTimeout(() => searchInputRef.current?.focus(), 0);
+    } else if (!isOpen) {
+      setSearchQuery('');
+    }
+  }, [isOpen, searchable]);
 
   // Update dropdown portal position
   const updatePosition = useCallback(() => {
@@ -343,11 +361,43 @@ export const CustomSelect = ({
             role="listbox"
             className={`bg-white dark:bg-[#1E2227] border border-slate-200/90 dark:border-white/10 rounded-xl shadow-xl shadow-black/15 dark:shadow-black/60 p-1 overflow-hidden flex flex-col ${menuClassName}`}
           >
+            {searchable && (
+              <div
+                className="p-1.5 border-b border-slate-100 dark:border-white/10"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="relative flex items-center">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setHighlightedIndex(0);
+                    }}
+                    onKeyDown={(e) => {
+                      e.stopPropagation();
+                      if (e.key === 'Escape') {
+                        setIsOpen(false);
+                        triggerRef.current?.focus();
+                      }
+                    }}
+                    placeholder={searchPlaceholder}
+                    className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#15181C] border border-slate-200/80 dark:border-white/10 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-[#A4A77E]"
+                  />
+                </div>
+              </div>
+            )}
             <div
               className="overflow-y-auto overflow-x-hidden scrollbar-thin py-0.5 space-y-0.5"
-              style={{ maxHeight: coords.maxHeight ? `${coords.maxHeight - 10}px` : undefined }}
+              style={{
+                maxHeight: coords.maxHeight
+                  ? `${coords.maxHeight - (searchable ? 52 : 10)}px`
+                  : undefined,
+              }}
             >
-              {parsedOptions.map((opt, idx) => {
+              {visibleOptions.map((opt, idx) => {
                 const isSelected = String(opt.value) === String(currentValue);
                 const isHighlighted = idx === highlightedIndex;
 
@@ -386,7 +436,7 @@ export const CustomSelect = ({
                 );
               })}
 
-              {parsedOptions.length === 0 && (
+              {visibleOptions.length === 0 && (
                 <div className="px-3 py-2 text-xs text-slate-400 dark:text-slate-500 text-center">
                   No options
                 </div>
