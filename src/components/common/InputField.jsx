@@ -13,6 +13,7 @@ export const InputField = React.forwardRef(
       label,
       required,
       error,
+      leftElement,
       rightElement,
       isSearch = false,
       onClear,
@@ -27,7 +28,7 @@ export const InputField = React.forwardRef(
     const isSmall = size === 'sm';
     const isMedium = size === 'md';
     const showClear = isSearch && Boolean(value) && typeof onClear === 'function';
-    const hasLeadingIcon = isSearch;
+    const hasLeadingIcon = isSearch || Boolean(leftElement);
     const hasTrailing = Boolean(rightElement) || showClear;
 
     return (
@@ -39,13 +40,15 @@ export const InputField = React.forwardRef(
           </label>
         )}
         <div className={hasLeadingIcon || hasTrailing ? 'relative' : undefined}>
-          {isSearch && (
+          {isSearch ? (
             <Search
               className={cn(
                 isSmall ? 'w-3.5 h-3.5 left-3' : 'w-4 h-4 left-3.5',
                 'text-slate-400 absolute top-1/2 -translate-y-1/2 pointer-events-none'
               )}
             />
+          ) : (
+            leftElement
           )}
           <input
             ref={ref}

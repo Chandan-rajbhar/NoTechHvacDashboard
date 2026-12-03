@@ -13,8 +13,9 @@ import {
   Sparkles,
   Check,
 } from 'lucide-react';
-import notechIcon from '../../assets/notech-icon.png';
 import loginVideo from '../../assets/login-bg.mp4';
+import { InputField } from '../../components/common/InputField';
+import { Button } from '../../components/common/Button';
 import { useApp } from '../../context/AppContext';
 
 export const LoginPage = () => {
@@ -129,42 +130,95 @@ export const LoginPage = () => {
         <div className="absolute inset-0 bg-gradient-to-r from-black/65 via-black/30 to-black/10 pointer-events-none" />
         <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/30 pointer-events-none" />
 
-        {/* Top: Brand Logo */}
-        <div className="relative z-10 flex items-center gap-3.5">
-          <img
-            src={notechIcon}
-            alt="No-Tech HVAC"
-            className="h-10 sm:h-12 w-auto object-contain select-none drop-shadow-lg"
-          />
-          <div className="font-display flex items-center text-xl sm:text-2xl font-bold tracking-[-0.02em] drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)]">
-            <span className="text-white">No-Tech </span>
-            <span className="bg-gradient-to-r from-[#D8E6AF] via-[#9CB35F] to-[#788A4E] bg-clip-text text-transparent ml-1.5">HVAC</span>
-          </div>
+        {/* Top: Brand Logo (matching Sidebar) */}
+        <div className="relative z-10 flex items-center">
+          <svg
+            viewBox="0 0 320 78"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            className="h-11 sm:h-12 w-auto flex-shrink-0 select-none drop-shadow-lg"
+            aria-label="No-Tech HVAC Systems"
+          >
+            {/* N */}
+            <path d="M10 8H24L45 33.5V8H57V46H43L22 20.5V46H10V8Z" fill="#FFFFFF" />
+            {/* Orange slash on N */}
+            <polygon points="23.5,27 23.5,46 33,46 33,38.5" fill="#D14924" />
+            {/* O */}
+            <path
+              d="M72 8H103C107.4 8 111 11.6 111 16V38C111 42.4 107.4 46 103 46H72C67.6 46 64 42.4 64 38V16C64 11.6 67.6 8 72 8ZM76 18V36H99V18H76Z"
+              fill="#FFFFFF"
+            />
+            {/* T */}
+            <path d="M117 8H161V18H145V46H133V18H117V8Z" fill="#FFFFFF" />
+            {/* E */}
+            <path d="M167 8H206V18H179V22.5H199V31.5H179V36H206V46H167V8Z" fill="#FFFFFF" />
+            {/* C */}
+            <path
+              d="M220 8H253V18H224V36H253V46H220C215.6 46 212 42.4 212 38V16C212 11.6 215.6 8 220 8Z"
+              fill="#FFFFFF"
+            />
+            {/* H */}
+            <path d="M260 8H272V22H292V8H304V46H292V32H272V46H260V8Z" fill="#FFFFFF" />
+            {/* TM */}
+            <text
+              x="307"
+              y="14"
+              fill="#CBD5E1"
+              fontSize="7.5"
+              fontWeight="600"
+              fontFamily="system-ui, -apple-system, sans-serif"
+            >
+              TM
+            </text>
+            {/* Flanking lines + HVAC SYSTEMS */}
+            <line x1="10" y1="57" x2="72" y2="57" stroke="#64748B" strokeWidth="1.5" />
+            <text
+              x="157"
+              y="60.5"
+              textAnchor="middle"
+              fill="#E2E8F0"
+              fontSize="10.5"
+              fontWeight="700"
+              letterSpacing="4.5"
+              fontFamily="system-ui, -apple-system, sans-serif"
+            >
+              HVAC SYSTEMS
+            </text>
+            <line x1="242" y1="57" x2="304" y2="57" stroke="#64748B" strokeWidth="1.5" />
+            {/* ENGINEERED FOR SIMPLICITY. */}
+            <text
+              x="157"
+              y="73.5"
+              textAnchor="middle"
+              fill="#94A3B8"
+              fontSize="7.5"
+              fontWeight="500"
+              letterSpacing="3.4"
+              fontFamily="system-ui, -apple-system, sans-serif"
+            >
+              ENGINEERED FOR SIMPLICITY.
+            </text>
+          </svg>
         </div>
 
         {/* Middle: Headline, Value Proposition, and Concise Capability Grid */}
-        <div className="relative z-10 my-auto py-10 lg:py-0 max-w-xl">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-black/50 backdrop-blur-md border border-[#9CB35F]/35 text-[11px] font-mono font-semibold text-[#D8E6AF] uppercase tracking-[0.14em] mb-4 w-fit shadow-lg">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#9CB35F] animate-pulse" />
-            OPERATIONS CONSOLE
-          </div>
-
-          <h1 className="font-display text-3xl sm:text-4xl lg:text-[44px] font-bold text-white tracking-[-0.03em] leading-[1.12] drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] drop-shadow-[0_6px_20px_rgba(0,0,0,0.85)]">
+        <div className="relative z-10 my-auto mx-auto w-full py-10 lg:py-0 max-w-xl text-center">
+          <h1 className="font-sans text-3xl sm:text-4xl lg:text-[44px] font-bold text-white tracking-[-0.03em] leading-[1.12] drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] drop-shadow-[0_6px_20px_rgba(0,0,0,0.85)]">
             Operations &amp; <span className="bg-gradient-to-r from-[#D8E6AF] via-[#9CB35F] to-[#889C55] bg-clip-text text-transparent">Production Control</span>
           </h1>
 
-          <p className="mt-3.5 text-sm sm:text-base text-[#E2E6D5] font-normal leading-relaxed max-w-lg tracking-[-0.01em] drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)]">
+          <p className="mt-3.5 mx-auto text-sm sm:text-base text-[#E2E6D5] font-normal leading-relaxed max-w-lg tracking-[-0.01em] drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)]">
             Real-time assembly telemetry, contractor dispatch, and certified compliance.
           </p>
 
           {/* 3 Core Highlights - Clean Unified Engineering Spec-Shelf */}
-          <div className="mt-8 border border-white/15 bg-black/40 backdrop-blur-md rounded-2xl p-4 sm:p-5 shadow-2xl grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-0 max-w-xl">
+          <div className="mt-8 mx-auto border border-white/15 bg-black/40 backdrop-blur-md rounded-2xl p-4 sm:p-5 shadow-2xl grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-0 max-w-xl">
             <div className="sm:pr-5">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center justify-center gap-2">
                 <Layers className="w-3.5 h-3.5 text-[#9CB35F]" />
                 <span className="text-[11px] font-mono uppercase tracking-[0.12em] text-[#9CB35F]">01 &middot; Production</span>
               </div>
-              <div className="font-display text-sm sm:text-base font-bold text-white tracking-tight mt-1.5 drop-shadow-md">
+              <div className="font-sans text-sm sm:text-base font-bold text-white tracking-tight mt-1.5 drop-shadow-md">
                 Batch Tracking
               </div>
               <div className="text-xs text-[#CCD4BE] mt-0.5 leading-snug drop-shadow-sm">
@@ -173,11 +227,11 @@ export const LoginPage = () => {
             </div>
 
             <div className="sm:border-l sm:border-white/15 sm:px-5">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center justify-center gap-2">
                 <UserCheck className="w-3.5 h-3.5 text-[#9CB35F]" />
                 <span className="text-[11px] font-mono uppercase tracking-[0.12em] text-[#9CB35F]">02 &middot; Network</span>
               </div>
-              <div className="font-display text-sm sm:text-base font-bold text-white tracking-tight mt-1.5 drop-shadow-md">
+              <div className="font-sans text-sm sm:text-base font-bold text-white tracking-tight mt-1.5 drop-shadow-md">
                 Contractors
               </div>
               <div className="text-xs text-[#CCD4BE] mt-0.5 leading-snug drop-shadow-sm">
@@ -186,11 +240,11 @@ export const LoginPage = () => {
             </div>
 
             <div className="sm:border-l sm:border-white/15 sm:pl-5">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center justify-center gap-2">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#9CB35F]" />
                 <span className="text-[11px] font-mono uppercase tracking-[0.12em] text-[#9CB35F]">03 &middot; Integrity</span>
               </div>
-              <div className="font-display text-sm sm:text-base font-bold text-white tracking-tight mt-1.5 drop-shadow-md">
+              <div className="font-sans text-sm sm:text-base font-bold text-white tracking-tight mt-1.5 drop-shadow-md">
                 QC Standards
               </div>
               <div className="text-xs text-[#CCD4BE] mt-0.5 leading-snug drop-shadow-sm">
@@ -198,15 +252,6 @@ export const LoginPage = () => {
               </div>
             </div>
           </div>
-        </div>
-
-        {/* Bottom: Restricted System Notice & Live Telemetry Badge */}
-        <div className="relative z-10 pt-6 flex items-center justify-between text-[11px] font-mono text-[#DCE1CF]/85 drop-shadow-md">
-          <span>&copy; 2026 No-Tech HVAC &middot; Industrial Ops</span>
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-md border border-[#A4A77E]/30 text-[#CCD4BE] text-[10px] shadow-sm">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#A4A77E] animate-pulse" />
-            Telemetry Live
-          </span>
         </div>
       </div>
 
@@ -224,112 +269,55 @@ export const LoginPage = () => {
         `}
       >
         <div
-          className={`w-full max-w-[480px] my-auto transition-all duration-[1100ms] delay-400 ${
+          className={`w-full max-w-[400px] my-auto transition-all duration-[1100ms] delay-400 ${
             isSplit ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'
           }`}
         >
-          {/* Top Pill: ADMIN ACCESS ONLY */}
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-mono font-bold tracking-wider uppercase bg-[#EFEFEA] dark:bg-[#252A20] text-[#555845] dark:text-[#C5CAAE] border-0 select-none">
-            <Shield className="w-3.5 h-3.5 text-[#737953] dark:text-[#A4A77E]" />
-            <span>ADMIN ACCESS ONLY</span>
-          </div>
-
-          {/* Heading & Subhead */}
-          <h2 className="font-display text-2xl sm:text-[32px] font-bold text-slate-900 dark:text-white tracking-[-0.025em] mt-5 leading-tight">
-            Sign in to the admin dashboard
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-2">
-            Enter your administrator credentials to continue.
-          </p>
-
-          {/* Quick Auto-Fill Banner */}
-          <div className="mt-5 p-3 sm:p-3.5 rounded-2xl bg-[#F6F7F2] dark:bg-[#22262C] border border-[#E2E5D8]/80 dark:border-white/5 flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-[11px] sm:text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#A4A77E]" />
-                <span>Super Admin Quick Access</span>
-              </div>
-              <div className="text-[10px] sm:text-[11px] text-slate-500 font-mono truncate mt-0.5">
-                superadmin@notechhvac.com
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleAutoFill}
-              className="flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#A4A77E] hover:bg-[#8F926B] active:scale-95 text-slate-950 font-bold text-xs shadow-xs cursor-pointer transition-all border-0"
-            >
-              {isAutoFilled ? (
-                <>
-                  <Check className="w-3.5 h-3.5" />
-                  <span>Auto-Filled</span>
-                </>
-              ) : (
-                <span>Auto-Fill Credentials</span>
-              )}
-            </button>
+          {/* Heading & Subhead (matching Dashboard PageHeader font & colors) */}
+          <div className="text-center">
+            <h2 className="text-2xl sm:text-[30px] font-extrabold text-[#121417] dark:text-white tracking-tight leading-tight">
+              Sign in to the dashboard
+            </h2>
+            <p className="text-xs sm:text-sm text-[#6D6E71] dark:text-[#8D8E92] font-normal mt-2">
+              Enter your credentials to continue.
+            </p>
           </div>
 
           {/* Form */}
-          <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4 sm:space-y-5">
+          <form onSubmit={handleSubmit} noValidate className="mt-7 space-y-4 sm:space-y-5">
             {/* Work Email Field */}
-            <div>
-              <label className="block text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
-                Work email
-              </label>
-              <div
-                className={`relative rounded-xl border bg-[#FAFAFA] dark:bg-[#22262C] focus-within:bg-white dark:focus-within:bg-[#22262C] focus-within:ring-2 transition-all ${
-                  errors.email
-                    ? 'border-red-500 dark:border-red-500 focus-within:border-red-500 focus-within:ring-red-500/20'
-                    : 'border-slate-200/90 dark:border-[#383E47] hover:border-[#A4A77E] focus-within:border-[#A4A77E] focus-within:ring-[#A4A77E]/25'
-                }`}
-              >
+            <InputField
+              label="Work email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
+              }}
+              placeholder="name@notechhvac.com"
+              error={errors.email}
+              leftElement={
                 <Mail className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="email"
-                  required
-                  aria-invalid={!!errors.email}
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
-                  }}
-                  placeholder="name@notechhvac.com"
-                  className="w-full pl-10 pr-4 py-3 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-xl outline-none bg-transparent"
-                />
-              </div>
-              {errors.email && (
-                <p className="mt-1.5 text-[11px] font-medium text-red-600 dark:text-red-400">
-                  {errors.email}
-                </p>
-              )}
-            </div>
+              }
+            />
 
             {/* Password Field */}
-            <div>
-              <label className="block text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
-                Password
-              </label>
-              <div
-                className={`relative rounded-xl border bg-[#FAFAFA] dark:bg-[#22262C] focus-within:bg-white dark:focus-within:bg-[#22262C] focus-within:ring-2 transition-all ${
-                  errors.password
-                    ? 'border-red-500 dark:border-red-500 focus-within:border-red-500 focus-within:ring-red-500/20'
-                    : 'border-slate-200/90 dark:border-[#383E47] hover:border-[#A4A77E] focus-within:border-[#A4A77E] focus-within:ring-[#A4A77E]/25'
-                }`}
-              >
+            <InputField
+              label="Password"
+              type={showPassword ? 'text' : 'password'}
+              required
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
+              }}
+              placeholder="Enter your password"
+              error={errors.password}
+              leftElement={
                 <Lock className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  aria-invalid={!!errors.password}
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
-                  }}
-                  placeholder="Enter your password"
-                  className="w-full pl-10 pr-10 py-3 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-xl outline-none bg-transparent font-mono"
-                />
+              }
+              rightElement={
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
@@ -339,13 +327,8 @@ export const LoginPage = () => {
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
-              </div>
-              {errors.password && (
-                <p className="mt-1.5 text-[11px] font-medium text-red-600 dark:text-red-400">
-                  {errors.password}
-                </p>
-              )}
-            </div>
+              }
+            />
 
             {/* Keep Signed In & Forgot Password */}
             <div className="flex items-center justify-between pt-0.5 text-xs sm:text-sm">
@@ -371,30 +354,40 @@ export const LoginPage = () => {
             </div>
 
             {/* Sign In Primary Action Button */}
-            <button
+            <Button
               type="submit"
-              disabled={isSubmitting}
-              className="w-full mt-2 py-3.5 sm:py-4 px-4 rounded-xl bg-[#121417] hover:bg-black dark:bg-[#252A30] dark:hover:bg-[#2F353D] text-white text-sm sm:text-base font-semibold flex items-center justify-center gap-2 shadow-md active:scale-[0.99] cursor-pointer transition-all border-0 disabled:opacity-60 disabled:cursor-not-allowed"
+              size="lg"
+              loading={isSubmitting}
+              className="w-full mt-2"
             >
               <span>{isSubmitting ? 'Signing in...' : 'Sign in'}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
+              {!isSubmitting && <ArrowRight className="w-4 h-4" />}
+            </Button>
           </form>
 
-          {/* Bottom Security Notice */}
-          <div className="mt-8 pt-6 border-t border-slate-100 dark:border-white/5 flex items-start gap-2.5 text-xs text-slate-400 dark:text-slate-500 leading-normal">
-            <Lock className="w-3.5 h-3.5 text-slate-400 flex-shrink-0 mt-0.5" />
-            <span>
-              This area is limited to authorized administrators. Every sign-in is logged.
-            </span>
+          {/* Bottom Security Divider */}
+          <div className="mt-8 flex items-center gap-3 text-xs font-medium text-slate-400 dark:text-slate-500">
+            <div className="flex-1 h-px bg-slate-200 dark:bg-white/10" />
+            <span>Administrators Only</span>
+            <div className="flex-1 h-px bg-slate-200 dark:bg-white/10" />
           </div>
 
-          {/* Under Form: Need Access */}
-          <div className="text-center mt-6 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            Need access?{' '}
-            <span className="font-semibold text-slate-800 dark:text-slate-200">
-              Contact your Super Admin.
-            </span>
+          {/* Quick Auto-Fill Button */}
+          <div className="mt-3.5 flex justify-center">
+            <button
+              type="button"
+              onClick={handleAutoFill}
+              className="inline-flex items-center gap-1.5 py-1 px-3 rounded-full border border-[#7E8056]/45 bg-[#7E8056]/10 hover:bg-[#7E8056] hover:text-white hover:border-[#7E8056] dark:bg-[#7E8056]/15 dark:border-[#A4A77E]/40 text-[11px] font-semibold text-[#4E5034] dark:text-[#D5D8BA] transition-all cursor-pointer"
+            >
+              {isAutoFilled ? (
+                <>
+                  <Check className="w-3 h-3" />
+                  <span>Auto-Filled</span>
+                </>
+              ) : (
+                <span>Auto-Fill Credentials</span>
+              )}
+            </button>
           </div>
         </div>
       </div>

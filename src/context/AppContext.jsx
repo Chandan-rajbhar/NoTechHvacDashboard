@@ -99,6 +99,16 @@ export const AppProvider = ({ children }) => {
       const profile = await fetchUserProfile(session.user.id);
       if (!mounted) return;
 
+      const resolvedRole = profile?.role || session.user.user_metadata?.role || '';
+      const resolvedStatus = profile?.status || 'Active';
+      if (resolvedRole !== 'Super Admin' || resolvedStatus !== 'Active') {
+        await signOutFromSupabase().catch(() => {});
+        if (!mounted) return;
+        setIsAuthenticated(false);
+        setAuthLoading(false);
+        return;
+      }
+
       if (profile && !profile.last_login) {
         const realLastLogin = session.user.last_sign_in_at || new Date().toISOString();
         supabase
@@ -150,11 +160,27 @@ export const AppProvider = ({ children }) => {
   const login = async (credentials = {}) => {
     if (isSupabaseConfigured) {
       const data = await signInWithEmail(credentials.email, credentials.password);
-      if (data?.user?.id && supabase) {
-        await supabase
-          .from('users')
-          .update({ last_login: data.user.last_sign_in_at || new Date().toISOString() })
-          .eq('id', data.user.id);
+      if (data?.user?.id) {
+        const profile = await fetchUserProfile(data.user.id);
+        const resolvedRole = profile?.role || data.user.user_metadata?.role || '';
+        const resolvedStatus = profile?.status || 'Active';
+        if (resolvedRole !== 'Super Admin') {
+          await signOutFromSupabase().catch(() => {});
+          setIsAuthenticated(false);
+          throw new Error('Access denied. Only Super Admin accounts can sign in to this dashboard.');
+        }
+        if (resolvedStatus !== 'Active') {
+          await signOutFromSupabase().catch(() => {});
+          setIsAuthenticated(false);
+          throw new Error('Your account is inactive or suspended. Please contact your Super Admin.');
+        }
+
+        if (supabase) {
+          await supabase
+            .from('users')
+            .update({ last_login: data.user.last_sign_in_at || new Date().toISOString() })
+            .eq('id', data.user.id);
+        }
       }
       return data;
     }
