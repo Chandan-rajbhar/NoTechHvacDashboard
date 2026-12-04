@@ -278,6 +278,7 @@ export const CustomSelect = ({
       };
 
   const isMono = fontMono;
+  const isPlaceholder = displayLabel === undefined && !selectedOption;
   const triggerText =
     displayLabel !== undefined
       ? displayLabel
@@ -326,7 +327,9 @@ export const CustomSelect = ({
             className={`truncate ${
               isButtonVariant
                 ? 'font-semibold'
-                : 'text-slate-800 dark:text-slate-100 font-medium'
+                : isPlaceholder
+                  ? 'text-slate-400 dark:text-slate-500 font-normal'
+                  : 'text-slate-800 dark:text-slate-100 font-medium'
             }`}
           >
             {triggerText}

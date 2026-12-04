@@ -142,6 +142,7 @@ export const RegionsPage = () => {
   const [activeCityForZips, setActiveCityForZips] = useState('');
   const [coverageRows, setCoverageRows] = useState([]);
   const [editingCoverageState, setEditingCoverageState] = useState(null);
+  const [, setZipCacheVersion] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Delete Confirmation State
@@ -237,7 +238,7 @@ export const RegionsPage = () => {
         .map((z) => z.trim())
         .filter(Boolean);
 
-    if (savedStates.length > 1) {
+    if (savedStates.length > 0) {
       const countryStates = countryObj ? State.getStatesOfCountry(countryObj.isoCode) : [];
       const assignedCities = new Set();
       const rows = savedStates.map((stName) => {
@@ -245,10 +246,10 @@ export const RegionsPage = () => {
         const stCityNames =
           countryObj && stObj
             ? new Set(
-              (City.getCitiesOfState(countryObj.isoCode, stObj.isoCode) || []).map((c) =>
-                c.name.toLowerCase()
+                (City.getCitiesOfState(countryObj.isoCode, stObj.isoCode) || []).map((c) =>
+                  c.name.toLowerCase()
+                )
               )
-            )
             : new Set();
         const matchedCities = savedCities.filter((c) => {
           if (assignedCities.has(c)) return false;
@@ -269,31 +270,63 @@ export const RegionsPage = () => {
         };
       }
       setCoverageRows(rows);
-      setFormData({
-        name: region.name || '',
-        code: region.code || '',
-        state: '',
-        country: countryName,
-        timezone: region.timezone || '',
-        cities: '',
-        zipCodes: '',
-        description: region.description || '',
-        isActive: region.is_active !== false,
-      });
+
+      if (countryObj?.isoCode) {
+        const prefetchJobs = rows.flatMap((row) => {
+          const stObj = countryStates.find((s) => s.name === row.state);
+          if (!stObj?.isoCode) return [];
+          return row.cities.map((c) => fetchCityPostalCodes(c, countryObj.isoCode, stObj.isoCode));
+        });
+        if (prefetchJobs.length > 0) {
+          setLoadingZips(true);
+          Promise.all(prefetchJobs)
+            .then(() => {
+              const matchedByState = rows.map((row) => {
+                const stObj = countryStates.find((s) => s.name === row.state);
+                const stateZipSet = new Set(
+                  stObj?.isoCode
+                    ? row.cities.flatMap(
+                        (c) =>
+                          CITY_ZIP_CACHE.get(
+                            `${countryObj.isoCode}:${stObj.isoCode}:${c.toLowerCase()}`
+                          ) || []
+                      )
+                    : []
+                );
+                return {
+                  ...row,
+                  zipCodes: savedZips.filter((z) => stateZipSet.has(z)),
+                };
+              });
+              const allMatched = new Set(matchedByState.flatMap((r) => r.zipCodes));
+              const unmatched = savedZips.filter((z) => !allMatched.has(z));
+              if (unmatched.length > 0 && matchedByState.length > 0) {
+                matchedByState[0] = {
+                  ...matchedByState[0],
+                  zipCodes: [...new Set([...matchedByState[0].zipCodes, ...unmatched])],
+                };
+              }
+              setCoverageRows(matchedByState);
+              setZipCacheVersion((v) => v + 1);
+            })
+            .finally(() => setLoadingZips(false));
+        }
+      }
     } else {
       setCoverageRows([]);
-      setFormData({
-        name: region.name || '',
-        code: region.code || '',
-        state: savedStates[0] || '',
-        country: countryName,
-        timezone: region.timezone || '',
-        cities: savedCities.join(', '),
-        zipCodes: savedZips.join(', '),
-        description: region.description || '',
-        isActive: region.is_active !== false,
-      });
     }
+
+    setFormData({
+      name: region.name || '',
+      code: region.code || '',
+      state: '',
+      country: countryName,
+      timezone: region.timezone || '',
+      cities: '',
+      zipCodes: '',
+      description: region.description || '',
+      isActive: region.is_active !== false,
+    });
     setFormErrors({});
     setPanelOpen(true);
   };
@@ -519,65 +552,113 @@ export const RegionsPage = () => {
     }));
   };
 
-  const handleAddOrUpdateCoverageRow = () => {
-    const stateName = formData.state.trim();
-    if (!stateName) {
-      setFormErrors((prev) => ({ ...prev, state: 'Select a state to add.' }));
-      return;
-    }
-
-    const row = {
-      state: stateName,
-      cities: selectedCities,
-      zipCodes: selectedZipCodes,
-    };
-
+  const addStateToCoverage = (stateName) => {
+    if (!stateName) return;
+    setFormErrors((prev) => ({ ...prev, state: '' }));
     setCoverageRows((prev) => {
-      const targetKey = editingCoverageState || stateName;
-      const existsIdx = prev.findIndex(
-        (r) => r.state.toLowerCase() === targetKey.toLowerCase()
-      );
-      if (existsIdx >= 0) {
-        const next = [...prev];
-        next[existsIdx] = row;
-        return next;
+      if (prev.some((r) => r.state.toLowerCase() === stateName.toLowerCase())) {
+        return prev;
       }
-      return [...prev, row];
+      return [...prev, { state: stateName, cities: [], zipCodes: [] }];
     });
 
-    setEditingCoverageState(null);
-    setSuggestedZips([]);
-    setZipInput('');
-    setFormErrors((prev) => ({ ...prev, state: '', zipCodes: '' }));
-    setFormData((prev) => ({
-      ...prev,
-      state: '',
-      cities: '',
-      zipCodes: '',
-    }));
-  };
-
-  const handleEditCoverageRow = (row) => {
-    setEditingCoverageState(row.state);
-    setSuggestedZips([]);
-    setZipInput('');
-    setFormErrors((prev) => ({ ...prev, state: '', zipCodes: '' }));
-    setFormData((prev) => ({
-      ...prev,
-      state: row.state,
-      cities: row.cities.join(', '),
-      zipCodes: row.zipCodes.join(', '),
-    }));
-  };
-
-  const handleRemoveCoverageRow = (stateName) => {
-    setCoverageRows((prev) => prev.filter((r) => r.state !== stateName));
-    if (editingCoverageState === stateName) {
-      setEditingCoverageState(null);
-      setSuggestedZips([]);
-      setZipInput('');
-      setFormData((prev) => ({ ...prev, state: '', cities: '', zipCodes: '' }));
+    const stateTz =
+      formData.country === 'United States'
+        ? US_STATE_TIMEZONES[stateName]
+        : selectedCountryObj?.timezones?.[0]?.zoneName;
+    if (stateTz && !formData.timezone) {
+      setFormData((prev) => ({ ...prev, timezone: prev.timezone || stateTz }));
     }
+  };
+
+  const removeStateFromCoverage = (stateName) => {
+    setCoverageRows((prev) => prev.filter((r) => r.state !== stateName));
+  };
+
+  const addCityToStateRow = async (stateName, cityName) => {
+    if (!stateName || !cityName) return;
+    setFormErrors((prev) => ({ ...prev, state: '' }));
+    setCoverageRows((prev) =>
+      prev.map((row) =>
+        row.state === stateName && !row.cities.includes(cityName)
+          ? { ...row, cities: [...row.cities, cityName] }
+          : row
+      )
+    );
+
+    const countryIso = selectedCountryObj?.isoCode;
+    const stateObj = availableStates.find((s) => s.name === stateName);
+    if (countryIso && stateObj?.isoCode) {
+      setLoadingZips(true);
+      await fetchCityPostalCodes(cityName, countryIso, stateObj.isoCode);
+      setLoadingZips(false);
+      setShowSuggestions(true);
+      setZipCacheVersion((v) => v + 1);
+    }
+  };
+
+  const removeCityFromStateRow = (stateName, cityName) => {
+    const countryIso = selectedCountryObj?.isoCode;
+    const stateObj = availableStates.find((s) => s.name === stateName);
+    const stateIso = stateObj?.isoCode;
+
+    setCoverageRows((prev) =>
+      prev.map((row) => {
+        if (row.state !== stateName) return row;
+        const remainingCities = row.cities.filter((c) => c !== cityName);
+        if (!countryIso || !stateIso) {
+          return { ...row, cities: remainingCities };
+        }
+        const removedZips =
+          CITY_ZIP_CACHE.get(`${countryIso}:${stateIso}:${cityName.toLowerCase()}`) || [];
+        const keepZips = new Set(
+          remainingCities.flatMap(
+            (c) => CITY_ZIP_CACHE.get(`${countryIso}:${stateIso}:${c.toLowerCase()}`) || []
+          )
+        );
+        const removeSet = new Set(removedZips.filter((z) => !keepZips.has(z)));
+        return {
+          ...row,
+          cities: remainingCities,
+          zipCodes: row.zipCodes.filter((z) => !removeSet.has(z)),
+        };
+      })
+    );
+  };
+
+  const clearCitiesFromStateRow = (stateName) => {
+    setCoverageRows((prev) =>
+      prev.map((row) =>
+        row.state === stateName ? { ...row, cities: [], zipCodes: [] } : row
+      )
+    );
+  };
+
+  const addZipsToStateRow = (stateName, zipsToAdd) => {
+    const clean = (Array.isArray(zipsToAdd) ? zipsToAdd : [zipsToAdd])
+      .map((z) => String(z || '').trim().toUpperCase())
+      .filter((z) => z && isValidPostalCode(z));
+    if (clean.length === 0) return;
+
+    setFormErrors((prev) => ({ ...prev, zipCodes: '' }));
+    setCoverageRows((prev) =>
+      prev.map((row) =>
+        row.state === stateName
+          ? { ...row, zipCodes: [...new Set([...row.zipCodes, ...clean])] }
+          : row
+      )
+    );
+  };
+
+  const removeZipFromStateRow = (stateName, zipToRemove) => {
+    setFormErrors((prev) => ({ ...prev, zipCodes: '' }));
+    setCoverageRows((prev) =>
+      prev.map((row) =>
+        row.state === stateName
+          ? { ...row, zipCodes: row.zipCodes.filter((z) => z !== zipToRemove) }
+          : row
+      )
+    );
   };
 
   const timezoneOptions = useMemo(() => {
@@ -640,6 +721,8 @@ export const RegionsPage = () => {
     const errors = {};
     if (!trimmedName) {
       errors.name = 'Region name is required.';
+    } else if (trimmedName.length < 2) {
+      errors.name = 'Region name must be at least 2 characters.';
     }
     if (!trimmedCode) {
       errors.code = 'Region code is required.';
@@ -648,6 +731,11 @@ export const RegionsPage = () => {
     }
     if (allStates.length === 0) {
       errors.state = 'Select at least one State / Province.';
+    } else {
+      const stateWithoutCity = mergedRows.find((r) => r.cities.length === 0);
+      if (stateWithoutCity) {
+        errors.state = `Select at least one city for ${stateWithoutCity.state}.`;
+      }
     }
     if (allZipCodes.some((z) => !/^[A-Za-z0-9\s-]{3,10}$/.test(z))) {
       errors.zipCodes = 'Enter valid ZIP / postal codes separated by commas.';
@@ -1021,9 +1109,10 @@ export const RegionsPage = () => {
         }}
         title={editingRegion ? 'Edit Service Region' : 'Add Service Region'}
         subtitle="Configure regional hub availability for customer checkout and contractor matching."
+        idChip={editingRegion?.code}
         icon={MapPin}
         footer={
-          <>
+          <div className="flex items-center justify-end gap-2.5 w-full">
             <Button
               variant="secondary"
               disabled={isSubmitting}
@@ -1038,111 +1127,48 @@ export const RegionsPage = () => {
             >
               {editingRegion ? 'Save Changes' : 'Add Region'}
             </Button>
-          </>
+          </div>
         }
       >
         <form
           id="region-form"
           noValidate
           onSubmit={handleSaveRegion}
-          className="space-y-4"
+          className="space-y-4 text-xs"
         >
-          <InputField
-            label="Region Name"
-            required
-            error={formErrors.name}
-            placeholder="e.g. Dallas-Fort Worth Metro"
-            value={formData.name}
-            onChange={(e) => {
-              const nextName = e.target.value;
-              setFormErrors((prev) => ({
-                ...prev,
-                name: '',
-                ...(!editingRegion && !codeManuallyEdited ? { code: '' } : {}),
-              }));
-              setFormData((prev) => ({
-                ...prev,
-                name: nextName,
-                code:
-                  !editingRegion && !codeManuallyEdited
-                    ? suggestHubCode(nextName, prev.country, regions, editingRegion?.id)
-                    : prev.code,
-              }));
-            }}
-          />
-
-          <div>
-            <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-              Country <span className="text-red-500 ml-0.5">*</span>
-            </label>
-            <CustomSelect
-              value={formData.country}
-              onChange={(e) => {
-                const nextCountry = e.target.value;
-                const countryObj = ALL_COUNTRIES.find((c) => c.name === nextCountry);
-                const defaultTz = countryObj?.timezones?.[0]?.zoneName || '';
-                setFormErrors((prev) => ({
-                  ...prev,
-                  state: '',
-                  ...(!editingRegion && !codeManuallyEdited ? { code: '' } : {}),
-                }));
-                setCoverageRows([]);
-                setEditingCoverageState(null);
-                setSuggestedZips([]);
-                setZipInput('');
-                setFormData((prev) => ({
-                  ...prev,
-                  country: nextCountry,
-                  state: '',
-                  cities: '',
-                  zipCodes: '',
-                  timezone: defaultTz,
-                  code:
-                    !editingRegion && !codeManuallyEdited
-                      ? suggestHubCode(prev.name, nextCountry, regions, editingRegion?.id)
-                      : prev.code,
-                }));
-              }}
-              searchable
-              searchPlaceholder="Search country..."
-              placeholder="Select country..."
-              options={ALL_COUNTRIES.map((c) => ({ label: c.name, value: c.name }))}
-              className="w-full"
-              size="md"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Region Code <span className="text-red-500 ml-0.5">*</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextManual = !customCodeMode;
-                    setCustomCodeMode(nextManual);
-                    setCodeManuallyEdited(nextManual);
-                    setFormErrors((prev) => ({ ...prev, code: '' }));
-                    if (!nextManual && formData.name.trim()) {
-                      setFormData((prev) => ({
-                        ...prev,
-                        code: suggestHubCode(formData.name, formData.country, regions, editingRegion?.id),
-                      }));
-                    }
-                  }}
-                  className="text-[11px] font-semibold text-[#5A633C] dark:text-[#A4A77E] hover:underline cursor-pointer"
-                >
-                  {customCodeMode ? 'Auto Generate' : 'Enter Manually'}
-                </button>
-              </div>
+          <div className="space-y-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <InputField
+                label="Region Name"
+                required
+                error={formErrors.name}
+                placeholder="e.g. Dallas-Fort Worth Metro"
+                value={formData.name}
+                onChange={(e) => {
+                  const nextName = e.target.value;
+                  setFormErrors((prev) => ({
+                    ...prev,
+                    name: '',
+                    ...(!editingRegion && !codeManuallyEdited ? { code: '' } : {}),
+                  }));
+                  setFormData((prev) => ({
+                    ...prev,
+                    name: nextName,
+                    code:
+                      !editingRegion && !codeManuallyEdited
+                        ? suggestHubCode(nextName, prev.country, regions, editingRegion?.id)
+                        : prev.code,
+                  }));
+                }}
+              />
 
               <InputField
+                label="Region Code"
+                required
                 error={formErrors.code}
                 readOnly={!customCodeMode}
-                className={`uppercase ${!customCodeMode
-                  ? 'bg-slate-50/90 dark:bg-[#1B1F24] text-slate-600 dark:text-slate-300 cursor-default'
+                className={`uppercase placeholder:normal-case pr-20 ${!customCodeMode
+                  ? 'bg-slate-50/90 dark:bg-[#14171B] text-slate-600 dark:text-slate-300 cursor-default'
                   : ''
                   }`}
                 placeholder={
@@ -1160,205 +1186,193 @@ export const RegionsPage = () => {
                     code: e.target.value.toUpperCase(),
                   }));
                 }}
-              />
-            </div>
-
-            <div>
-              <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                Status <span className="text-red-500 ml-0.5">*</span>
-              </label>
-              <CustomSelect
-                value={formData.isActive ? 'Active' : 'Inactive'}
-                onChange={(e) =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    isActive: e.target.value === 'Active',
-                  }))
+                rightElement={
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextManual = !customCodeMode;
+                      setCustomCodeMode(nextManual);
+                      setCodeManuallyEdited(nextManual);
+                      setFormErrors((prev) => ({ ...prev, code: '' }));
+                      if (!nextManual && formData.name.trim()) {
+                        setFormData((prev) => ({
+                          ...prev,
+                          code: suggestHubCode(formData.name, formData.country, regions, editingRegion?.id),
+                        }));
+                      }
+                    }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-[#5A633C] dark:text-[#A4A77E] hover:underline cursor-pointer"
+                  >
+                    {customCodeMode ? 'Auto' : 'Manual'}
+                  </button>
                 }
-                options={[
-                  { label: 'Active', value: 'Active' },
-                  { label: 'Inactive', value: 'Inactive' },
-                ]}
-                className="w-full"
-                size="md"
               />
             </div>
+
+            {editingRegion && (
+              <div>
+                <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Status <span className="text-red-500 ml-0.5">*</span>
+                </label>
+                <CustomSelect
+                  value={formData.isActive ? 'Active' : 'Inactive'}
+                  onChange={(e) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      isActive: e.target.value === 'Active',
+                    }))
+                  }
+                  options={[
+                    { label: 'Active', value: 'Active' },
+                    { label: 'Inactive', value: 'Inactive' },
+                  ]}
+                  className="w-full"
+                  size="md"
+                />
+              </div>
+            )}
           </div>
 
-          <div>
-            <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-              Timezone
-            </label>
-            <CustomSelect
-              value={formData.timezone}
-              onChange={(e) =>
-                setFormData((prev) => ({ ...prev, timezone: e.target.value }))
-              }
-              options={timezoneOptions}
-              className="w-full"
-              size="md"
-            />
-          </div>
-
-          <div className="pt-3 border-t border-slate-200/80 dark:border-white/10 space-y-3.5">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
+          {/* Geographical Coverage */}
+          <div className="space-y-3.5">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-2">
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 font-sans">
+                <p className="font-sans text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                   Geographical Coverage
-                </div>
+                </p>
                 {coverageRows.length > 0 && (
                   <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#5A633C]/10 text-[#5A633C] dark:bg-[#A4A77E]/15 dark:text-[#A4A77E]">
-                    {coverageRows.length} {coverageRows.length === 1 ? 'state' : 'states'}
+                    {coverageRows.length} {coverageRows.length === 1 ? 'State' : 'States'}
                   </span>
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
-                {editingCoverageState && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setEditingCoverageState(null);
-                      setSuggestedZips([]);
-                      setZipInput('');
-                      setFormData((prev) => ({ ...prev, state: '', cities: '', zipCodes: '' }));
-                    }}
-                  >
-                    Cancel Edit
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={handleAddOrUpdateCoverageRow}
-                  disabled={!formData.state}
-                >
-                  {editingCoverageState ? 'Update State Row' : '+ Add State to Coverage'}
-                </Button>
+              <div className="w-56">
+                <CustomSelect
+                  value=""
+                  onChange={(e) => addStateToCoverage(e.target.value)}
+                  searchable
+                  searchPlaceholder="Search state..."
+                  placeholder="Select state..."
+                  options={availableStates
+                    .filter((s) => !coverageRows.some((r) => r.state === s.name))
+                    .map((s) => ({ label: s.name, value: s.name }))}
+                  className="w-full"
+                  size="md"
+                />
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/40 dark:bg-white/[0.02] p-3.5 space-y-3.5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                    State / Province <span className="text-red-500 ml-0.5">*</span>
-                  </label>
-                  <CustomSelect
-                    value={formData.state}
-                    onChange={(e) => {
-                      const selectedState = e.target.value;
-                      const stateTz =
-                        formData.country === 'United States'
-                          ? US_STATE_TIMEZONES[selectedState]
-                          : selectedCountryObj?.timezones?.[0]?.zoneName;
-                      setFormErrors((prev) => ({
-                        ...prev,
-                        state: '',
-                      }));
-                      setSuggestedZips([]);
-                      setZipInput('');
-                      setFormData((prev) => ({
-                        ...prev,
-                        state: selectedState,
-                        cities: '',
-                        zipCodes: '',
-                        timezone: prev.timezone || stateTz || '',
-                      }));
-                    }}
-                    searchable
-                    searchPlaceholder="Search state..."
-                    placeholder="Select state..."
-                    options={availableStates
-                      .filter(
-                        (s) =>
-                          s.name === editingCoverageState ||
-                          !coverageRows.some((r) => r.state === s.name)
-                      )
-                      .map((s) => ({ label: s.name, value: s.name }))}
-                    className="w-full"
-                    size="md"
-                  />
-                  {formErrors.state && (
-                    <p className="mt-1 text-[11px] text-[#B4443C] font-medium">
-                      {formErrors.state}
-                    </p>
-                  )}
-                </div>
+            {formErrors.state && (
+              <div className="rounded-lg bg-red-50/80 dark:bg-red-500/10 border border-red-200/80 dark:border-red-500/20 px-3 py-2 text-[11px] text-[#B4443C] dark:text-red-400 font-medium">
+                {formErrors.state}
+              </div>
+            )}
 
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Cities{formData.state ? ` (${formData.state})` : ''}
-                      {selectedCities.length > 0 && (
-                        <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#5A633C]/10 text-[#5A633C] dark:bg-[#A4A77E]/15 dark:text-[#A4A77E]">
-                          {selectedCities.length}
+            {coverageRows.length === 0 && (
+              <div className="rounded-xl border border-dashed border-slate-200 dark:border-white/10 bg-slate-50/50 dark:bg-white/[0.01] px-4 py-6 text-center space-y-1">
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  No states selected yet
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Choose a state from <span className="font-semibold text-[#5A633C] dark:text-[#A4A77E]">Select state...</span> above to configure its cities and ZIP codes.
+                </p>
+              </div>
+            )}
+
+            {coverageRows.map((row) => {
+              const countryIso = selectedCountryObj?.isoCode;
+              const stateObj = availableStates.find((s) => s.name === row.state);
+              const stateIso = stateObj?.isoCode;
+              const stateCitiesList = (() => {
+                if (!countryIso || !stateIso) return [];
+                const raw = City.getCitiesOfState(countryIso, stateIso) || [];
+                const seen = new Set();
+                return raw.filter((c) => {
+                  if (!c.name || seen.has(c.name)) return false;
+                  seen.add(c.name);
+                  return true;
+                });
+              })();
+
+              const assignedZips = new Set();
+              const cityEntries = row.cities.map((city) => {
+                const cacheZips =
+                  countryIso && stateIso
+                    ? CITY_ZIP_CACHE.get(`${countryIso}:${stateIso}:${city.toLowerCase()}`) || []
+                    : [];
+                const citySelected = cacheZips.filter((z) => row.zipCodes.includes(z));
+                citySelected.forEach((z) => assignedZips.add(z));
+                const cityAvailable = cacheZips.filter((z) => !row.zipCodes.includes(z));
+                return { city, citySelected, cityAvailable, hasCache: cacheZips.length > 0 };
+              });
+
+              const allRemainingZips = [
+                ...new Set(cityEntries.flatMap((e) => e.cityAvailable)),
+              ];
+              const anyCityHasCache = cityEntries.some((e) => e.hasCache);
+              const otherSelectedZips = row.zipCodes.filter((z) => !assignedZips.has(z));
+              if (otherSelectedZips.length > 0 && cityEntries.length === 1) {
+                cityEntries[0] = {
+                  ...cityEntries[0],
+                  citySelected: [...new Set([...cityEntries[0].citySelected, ...otherSelectedZips])],
+                };
+              }
+
+              return (
+                <div
+                  key={row.state}
+                  className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/40 dark:bg-white/[0.02] p-3.5 space-y-3"
+                >
+                  <div className={`flex items-start justify-between gap-3 ${row.cities.length > 0 ? 'pb-3 border-b border-slate-200/70 dark:border-white/10' : ''}`}>
+                    <div className="space-y-2 flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                          {row.state}
                         </span>
-                      )}
-                    </label>
-                    {selectedCities.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSuggestedZips([]);
-                          setActiveCityForZips('');
-                          setFormData((prev) => ({ ...prev, cities: '' }));
-                        }}
-                        className="text-[11px] font-semibold text-slate-500 hover:text-[#B4443C] dark:text-slate-400 dark:hover:text-red-400 hover:underline cursor-pointer"
-                      >
-                        Clear all
-                      </button>
-                    )}
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white dark:bg-white/10 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-white/10">
+                          {row.cities.length} {row.cities.length === 1 ? 'city' : 'cities'} selected
+                        </span>
+                        {row.zipCodes.length > 0 && (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#5A633C]/10 text-[#5A633C] dark:bg-[#A4A77E]/15 dark:text-[#A4A77E]">
+                            {row.zipCodes.length} {row.zipCodes.length === 1 ? 'ZIP' : 'ZIPs'} selected
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="w-64 max-w-full">
+                        <CustomSelect
+                          value=""
+                          onChange={(e) => addCityToStateRow(row.state, e.target.value)}
+                          searchable
+                          searchPlaceholder="Search city..."
+                          placeholder={
+                            stateCitiesList.length > 0
+                              ? 'Select city...'
+                              : 'No preset cities'
+                          }
+                          options={stateCitiesList
+                            .filter((c) => !row.cities.includes(c.name))
+                            .map((c) => ({ label: c.name, value: c.name }))}
+                          className="w-full"
+                          size="md"
+                        />
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => removeStateFromCoverage(row.state)}
+                      className="p-1.5 rounded-md text-slate-400 hover:text-[#B4443C] hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-500/10 transition-colors cursor-pointer shrink-0"
+                      aria-label={`Remove ${row.state}`}
+                      title={`Remove ${row.state}`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
 
-                  <CustomSelect
-                    value=""
-                    onChange={(e) => addCityToSelection(e.target.value)}
-                    searchable
-                    searchPlaceholder="Search city..."
-                    placeholder={
-                      !formData.state
-                        ? 'Select state first'
-                        : availableCities.length > 0
-                          ? 'Select cities to add...'
-                          : 'No preset cities available'
-                    }
-                    options={availableCities
-                      .filter((c) => !selectedCities.includes(c.name))
-                      .map((c) => ({ label: c.name, value: c.name }))}
-                    className="w-full"
-                    size="md"
-                  />
-                </div>
-              </div>
-
-              {selectedCities.length > 0 && (() => {
-                const countryIso = selectedCountryObj?.isoCode;
-                const stateIso = selectedStateObj?.isoCode;
-                const assignedZips = new Set();
-
-                const cityEntries = selectedCities.map((city) => {
-                  const cacheZips =
-                    countryIso && stateIso
-                      ? CITY_ZIP_CACHE.get(`${countryIso}:${stateIso}:${city.toLowerCase()}`) || []
-                      : [];
-                  const citySelected = cacheZips.filter((z) => selectedZipCodes.includes(z));
-                  citySelected.forEach((z) => assignedZips.add(z));
-                  const cityAvailable = cacheZips.filter((z) => !selectedZipCodes.includes(z));
-                  return { city, citySelected, cityAvailable, hasCache: cacheZips.length > 0 };
-                });
-
-                const allRemainingZips = [
-                  ...new Set(cityEntries.flatMap((e) => e.cityAvailable)),
-                ];
-                const otherSelectedZips = selectedZipCodes.filter((z) => !assignedZips.has(z));
-
-                return (
-                  <div className="space-y-3">
-                    {(loadingZips || allRemainingZips.length > 0) && (
+                  {row.cities.length > 0 && (
+                    <div className="space-y-3">
                       <div className="rounded-xl border border-[#5A633C]/25 dark:border-[#A4A77E]/25 bg-[#5A633C]/[0.04] dark:bg-[#A4A77E]/[0.06] p-3 space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-semibold text-[#5A633C] dark:text-[#A4A77E]">
@@ -1371,15 +1385,7 @@ export const RegionsPage = () => {
                               {allRemainingZips.length > 1 && (
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setFormErrors((prev) => ({ ...prev, zipCodes: '' }));
-                                    setFormData((prev) => ({
-                                      ...prev,
-                                      zipCodes: [
-                                        ...new Set([...selectedZipCodes, ...allRemainingZips]),
-                                      ].join(', '),
-                                    }));
-                                  }}
+                                  onClick={() => addZipsToStateRow(row.state, allRemainingZips)}
                                   className="text-[11px] font-semibold text-[#5A633C] dark:text-[#A4A77E] hover:underline cursor-pointer"
                                 >
                                   Add all ({allRemainingZips.length})
@@ -1396,247 +1402,159 @@ export const RegionsPage = () => {
                           )}
                         </div>
 
-                        {showSuggestions && allRemainingZips.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-0.5">
-                            {allRemainingZips.map((zip) => (
-                              <button
-                                key={zip}
-                                type="button"
-                                onClick={() => addZipCodesToSelection(zip)}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-mono font-medium bg-white dark:bg-[#1B1F24] text-slate-700 dark:text-slate-200 border border-[#5A633C]/25 dark:border-[#A4A77E]/25 hover:bg-[#5A633C] hover:text-white dark:hover:bg-[#A4A77E] dark:hover:text-[#111418] transition-colors cursor-pointer"
-                              >
-                                <span>+</span>
-                                <span>{zip}</span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    <div className="rounded-xl border border-slate-200/80 dark:border-white/10 overflow-hidden bg-white dark:bg-[#1B1F24]">
-                      <div className="max-h-52 overflow-y-auto">
-                        <table className="w-full text-left border-collapse">
-                          <thead className="sticky top-0 z-10">
-                            <tr className="border-b border-slate-200/80 dark:border-white/10 bg-slate-50 dark:bg-[#23282E] text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                              <th className="py-2 px-3 w-[38%]">City</th>
-                              <th className="py-2 px-3">Selected ZIPs</th>
-                              <th className="py-2 px-2 w-8"></th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100 dark:divide-white/5 text-xs">
-                            {cityEntries.map(({ city, citySelected, cityAvailable, hasCache }) => (
-                              <tr
-                                key={city}
-                                className={`hover:bg-slate-50/70 dark:hover:bg-white/[0.02] ${activeCityForZips === city
-                                  ? 'bg-[#5A633C]/[0.03] dark:bg-[#A4A77E]/[0.04]'
-                                  : ''
-                                  }`}
-                              >
-                                <td className="py-2 px-3 align-middle">
-                                  <button
-                                    type="button"
-                                    onClick={() => selectCityForZips(city)}
-                                    className="inline-flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100 hover:text-[#5A633C] dark:hover:text-[#A4A77E] cursor-pointer text-left"
-                                    title="Click to pick ZIPs for this city"
-                                  >
-                                    <MapPin className="w-3.5 h-3.5 text-[#5A633C] dark:text-[#A4A77E] shrink-0" />
-                                    <span>{city}</span>
-                                  </button>
-                                </td>
-                                <td className="py-2 px-3 align-middle">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    {citySelected.map((zip) => (
-                                      <span
-                                        key={zip}
-                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-[#5A633C]/10 text-[#5A633C] dark:bg-[#A4A77E]/15 dark:text-[#A4A77E] border border-[#5A633C]/20 dark:border-[#A4A77E]/20"
-                                      >
-                                        {zip}
-                                        <button
-                                          type="button"
-                                          onClick={() => removeZipFromSelection(zip)}
-                                          className="hover:text-[#B4443C] dark:hover:text-red-400 cursor-pointer"
-                                          aria-label={`Remove ${zip}`}
-                                        >
-                                          <X className="w-3 h-3" />
-                                        </button>
+                        {!loadingZips && allRemainingZips.length === 0 ? (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {anyCityHasCache
+                              ? 'All available ZIPs have been selected.'
+                              : 'No preset ZIPs found for the selected cities.'}
+                          </p>
+                        ) : showSuggestions && allRemainingZips.length > 0 ? (
+                          <div className="space-y-2 max-h-40 overflow-y-auto pr-0.5">
+                            {cityEntries
+                              .filter((entry) => entry.cityAvailable.length > 0)
+                              .map(({ city, cityAvailable }) => (
+                                <div key={city} className="space-y-1.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                                      {city}{' '}
+                                      <span className="text-slate-400 font-normal">
+                                        ({cityAvailable.length})
                                       </span>
-                                    ))}
-
-                                    {cityAvailable.length > 0 ? (
+                                    </span>
+                                    {cityAvailable.length > 1 && (
                                       <button
                                         type="button"
-                                        onClick={() => {
-                                          setFormErrors((prev) => ({ ...prev, zipCodes: '' }));
-                                          setFormData((prev) => ({
-                                            ...prev,
-                                            zipCodes: [
-                                              ...new Set([...selectedZipCodes, ...cityAvailable]),
-                                            ].join(', '),
-                                          }));
-                                        }}
-                                        className="text-[11px] font-medium text-[#5A633C] dark:text-[#A4A77E] hover:underline cursor-pointer"
+                                        onClick={() => addZipsToStateRow(row.state, cityAvailable)}
+                                        className="text-[11px] font-semibold text-[#5A633C] dark:text-[#A4A77E] hover:underline cursor-pointer"
                                       >
-                                        {cityAvailable.length === 1
-                                          ? `+ Add ${cityAvailable[0]}`
-                                          : `+ Add remaining (${cityAvailable.length})`}
+                                        Add all ({cityAvailable.length})
                                       </button>
-                                    ) : citySelected.length === 0 ? (
-                                      !hasCache ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => selectCityForZips(city)}
-                                          className="text-[11px] text-slate-400 hover:text-[#5A633C] dark:hover:text-[#A4A77E] hover:underline cursor-pointer"
-                                        >
-                                          {loadingZips && activeCityForZips === city ? 'Loading...' : 'Load ZIPs'}
-                                        </button>
-                                      ) : (
-                                        <span className="text-[11px] text-slate-400">No preset ZIPs</span>
-                                      )
-                                    ) : null}
+                                    )}
                                   </div>
-                                </td>
-                                <td className="py-2 px-2 text-right align-middle">
+
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {cityAvailable.map((zip) => (
+                                      <button
+                                        key={zip}
+                                        type="button"
+                                        onClick={() => addZipsToStateRow(row.state, zip)}
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-mono font-medium bg-white dark:bg-[#1B1F24] text-slate-700 dark:text-slate-200 border border-[#5A633C]/25 dark:border-[#A4A77E]/25 hover:bg-[#5A633C] hover:text-white dark:hover:bg-[#A4A77E] dark:hover:text-[#111418] transition-colors cursor-pointer"
+                                      >
+                                        <span>+</span>
+                                        <span>{zip}</span>
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              ))}
+                          </div>
+                        ) : null}
+                      </div>
+
+                      <div className="rounded-xl border border-slate-200/80 dark:border-white/10 overflow-hidden bg-white dark:bg-[#1B1F24]">
+                        <div className="max-h-52 overflow-y-auto">
+                          <table className="w-full text-left border-collapse">
+                            <thead className="sticky top-0 z-10">
+                              <tr className="border-b border-slate-200/80 dark:border-white/10 bg-slate-50 dark:bg-[#23282E] text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                <th className="py-2 px-3 w-[36%]">City</th>
+                                <th className="py-2 px-3">Selected ZIPs</th>
+                                <th className="py-2 px-3 text-right whitespace-nowrap">
                                   <button
                                     type="button"
-                                    onClick={() => removeCityFromSelection(city)}
-                                    className="text-slate-400 hover:text-[#B4443C] dark:hover:text-red-400 cursor-pointer"
-                                    aria-label={`Remove ${city}`}
+                                    onClick={() => clearCitiesFromStateRow(row.state)}
+                                    className="text-[11px] font-semibold normal-case tracking-normal text-slate-500 hover:text-[#B4443C] dark:text-slate-400 dark:hover:text-red-400 hover:underline cursor-pointer"
                                   >
-                                    <X className="w-3.5 h-3.5" />
+                                    Clear cities
                                   </button>
-                                </td>
+                                </th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 dark:divide-white/5 text-xs">
+                              {cityEntries.map(({ city, citySelected, cityAvailable, hasCache }) => (
+                                <tr
+                                  key={city}
+                                  className="hover:bg-slate-50/70 dark:hover:bg-white/[0.02]"
+                                >
+                                  <td className="py-2 px-3 align-middle">
+                                    <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
+                                      <MapPin className="w-3.5 h-3.5 text-[#5A633C] dark:text-[#A4A77E] shrink-0" />
+                                      <span>{city}</span>
+                                    </span>
+                                  </td>
+                                  <td className="py-2 px-3 align-middle">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      {citySelected.map((zip) => (
+                                        <span
+                                          key={zip}
+                                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-[#5A633C]/10 text-[#5A633C] dark:bg-[#A4A77E]/15 dark:text-[#A4A77E] border border-[#5A633C]/20 dark:border-[#A4A77E]/20"
+                                        >
+                                          {zip}
+                                          <button
+                                            type="button"
+                                            onClick={() => removeZipFromStateRow(row.state, zip)}
+                                            className="hover:text-[#B4443C] dark:hover:text-red-400 cursor-pointer"
+                                            aria-label={`Remove ${zip}`}
+                                          >
+                                            <X className="w-3 h-3" />
+                                          </button>
+                                        </span>
+                                      ))}
+
+                                      {cityAvailable.length > 0 ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => addZipsToStateRow(row.state, cityAvailable)}
+                                          className="text-[11px] font-medium text-[#5A633C] dark:text-[#A4A77E] hover:underline cursor-pointer"
+                                        >
+                                          {cityAvailable.length === 1
+                                            ? `+ Add ${cityAvailable[0]}`
+                                            : `+ Add remaining (${cityAvailable.length})`}
+                                        </button>
+                                      ) : citySelected.length === 0 ? (
+                                        !hasCache ? (
+                                          <button
+                                            type="button"
+                                            onClick={() => addCityToStateRow(row.state, city)}
+                                            className="text-[11px] text-slate-400 hover:text-[#5A633C] dark:hover:text-[#A4A77E] hover:underline cursor-pointer"
+                                          >
+                                            Load ZIPs
+                                          </button>
+                                        ) : (
+                                          <span className="text-[11px] text-slate-400">No preset ZIPs</span>
+                                        )
+                                      ) : null}
+                                    </div>
+                                  </td>
+                                  <td className="py-2 px-2 text-right align-middle">
+                                    <button
+                                      type="button"
+                                      onClick={() => removeCityFromStateRow(row.state, city)}
+                                      className="text-slate-400 hover:text-[#B4443C] dark:hover:text-red-400 cursor-pointer"
+                                      aria-label={`Remove ${city}`}
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
                       </div>
                     </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
 
-                    {otherSelectedZips.length > 0 && (
-                      <div className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-white/[0.02] p-2.5 space-y-1.5">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                            Saved ZIP / Postal Codes ({otherSelectedZips.length})
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFormErrors((prev) => ({ ...prev, zipCodes: '' }));
-                              setFormData((prev) => ({
-                                ...prev,
-                                zipCodes: selectedZipCodes
-                                  .filter((z) => assignedZips.has(z))
-                                  .join(', '),
-                              }));
-                            }}
-                            className="text-[11px] font-semibold text-slate-500 hover:text-[#B4443C] hover:underline cursor-pointer"
-                          >
-                            Clear
-                          </button>
-                        </div>
-                        <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
-                          {otherSelectedZips.map((zip) => (
-                            <span
-                              key={zip}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono font-medium bg-white dark:bg-white/10 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-white/10"
-                            >
-                              {zip}
-                              <button
-                                type="button"
-                                onClick={() => removeZipFromSelection(zip)}
-                                className="text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
-                                aria-label={`Remove ${zip}`}
-                              >
-                                <X className="w-3 h-3" />
-                              </button>
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-            </div>
-
-            {coverageRows.length > 0 && (
-              <div className="rounded-xl border border-slate-200/80 dark:border-white/10 overflow-hidden bg-white dark:bg-[#1B1F24]">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-200/80 dark:border-white/10 bg-slate-50/80 dark:bg-white/[0.03] text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      <th className="py-2 px-3">State</th>
-                      <th className="py-2 px-3">Cities</th>
-                      <th className="py-2 px-3">ZIPs</th>
-                      <th className="py-2 px-3 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-white/5 text-xs">
-                    {coverageRows.map((row) => (
-                      <tr key={row.state} className="hover:bg-slate-50/60 dark:hover:bg-white/[0.02]">
-                        <td className="py-2 px-3 font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                          {row.state}
-                        </td>
-                        <td className="py-2 px-3 text-slate-600 dark:text-slate-300">
-                          {row.cities.length > 0 ? (
-                            <span>
-                              {row.cities.slice(0, 2).join(', ')}
-                              {row.cities.length > 2 && (
-                                <span className="ml-1 text-[11px] font-semibold text-[#5A633C] dark:text-[#A4A77E]">
-                                  +{row.cities.length - 2}
-                                </span>
-                              )}
-                            </span>
-                          ) : (
-                            <span className="text-slate-400">—</span>
-                          )}
-                        </td>
-                        <td className="py-2 px-3 font-mono text-[11px] text-slate-600 dark:text-slate-300">
-                          {row.zipCodes.length > 0 ? (
-                            <span>
-                              {row.zipCodes.slice(0, 2).join(', ')}
-                              {row.zipCodes.length > 2 && (
-                                <span className="ml-1 font-sans text-[11px] font-semibold text-[#5A633C] dark:text-[#A4A77E]">
-                                  +{row.zipCodes.length - 2}
-                                </span>
-                              )}
-                            </span>
-                          ) : (
-                            <span className="text-slate-400 font-sans">—</span>
-                          )}
-                        </td>
-                        <td className="py-2 px-3 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleEditCoverageRow(row)}
-                              className="text-slate-500 hover:text-[#5A633C] dark:text-slate-400 dark:hover:text-[#A4A77E] cursor-pointer"
-                              aria-label={`Edit ${row.state}`}
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveCoverageRow(row.state)}
-                              className="text-slate-400 hover:text-[#B4443C] dark:hover:text-red-400 cursor-pointer"
-                              aria-label={`Remove ${row.state}`}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
+          {/* Notes & Description */}
+          <div>
             <InputField
-              label="Description"
+              label="Notes & Description"
               multiline
               rows={3}
-              placeholder="Enter region description (optional)"
+              placeholder="Enter operational notes or hub coverage details (optional)"
               value={formData.description}
               onChange={(e) =>
                 setFormData((prev) => ({ ...prev, description: e.target.value }))
