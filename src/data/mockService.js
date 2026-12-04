@@ -1,6 +1,8 @@
 // Mock Service Layer with LocalStorage persistence and reactive state
 import {
   COLOR_SPECTRUM,
+  INFORMATION_SOURCES,
+  INSTALLATION_ENVIRONMENTS,
   MODULAR_COMPARTMENTS,
   TONNAGE_OPTIONS,
   CONFIGURATION_OPTIONS,
@@ -38,7 +40,7 @@ const STORAGE_KEYS = {
   INQUIRIES: 'notech_inquiries_v1',
   SETTINGS: 'notech_settings_v1',
   PAYMENTS: 'notech_payments_v1',
-  COLORS: 'notech_colors_v1',
+  COLORS: 'notech_colors_v2',
   PRICING: 'notech_pricing_v1',
   TIME_SLOTS: 'notech_time_slots_v1',
   SLOT_JOBS: 'notech_slot_jobs_v1',
@@ -49,6 +51,12 @@ const STORAGE_KEYS = {
   FUNDING_ROUND: 'notech_funding_round_v1',
   PAST_ROUNDS: 'notech_past_rounds_v1',
   DATA_ROOM: 'notech_data_room_v1',
+  CONFIG_OPTIONS: 'notech_config_options_v1',
+  INFO_SOURCES: 'notech_info_sources_v1',
+  INSTALL_ENVS: 'notech_install_envs_v1',
+  SURFACE_FINISHES: 'notech_surface_finishes_v1',
+  PANEL_TEXTURES: 'notech_panel_textures_v1',
+  FINANCING_PLANS: 'notech_financing_plans_v1',
 };
 
 // Safe load from LocalStorage or initialize with default
@@ -92,6 +100,7 @@ export const MockService = {
 
   // Pricing / Tonnage
   getTonnageOptions: () => getStoredOrDefault(STORAGE_KEYS.PRICING, TONNAGE_OPTIONS),
+  saveTonnageOptions: (list) => saveStored(STORAGE_KEYS.PRICING, list),
   updateTonnageOption: (id, updates) => {
     const list = MockService.getTonnageOptions();
     const updated = list.map(item => item.id === id ? { ...item, ...updates } : item);
@@ -121,7 +130,77 @@ export const MockService = {
     return updated;
   },
 
-  getConfigOptions: () => CONFIGURATION_OPTIONS,
+  getConfigOptions: () => getStoredOrDefault(STORAGE_KEYS.CONFIG_OPTIONS, CONFIGURATION_OPTIONS),
+  saveConfigOptions: (list) => saveStored(STORAGE_KEYS.CONFIG_OPTIONS, list),
+  getInformationSources: () => getStoredOrDefault(
+    STORAGE_KEYS.INFO_SOURCES,
+    INFORMATION_SOURCES.map((label, idx) => ({ id: `src-${idx + 1}`, label, active: true }))
+  ),
+  saveInformationSources: (list) => saveStored(STORAGE_KEYS.INFO_SOURCES, list),
+  getInstallationEnvironments: () => getStoredOrDefault(
+    STORAGE_KEYS.INSTALL_ENVS,
+    INSTALLATION_ENVIRONMENTS.map((label, idx) => ({ id: `env-${idx + 1}`, label, active: true }))
+  ),
+  saveInstallationEnvironments: (list) => saveStored(STORAGE_KEYS.INSTALL_ENVS, list),
+  getSurfaceFinishes: () => getStoredOrDefault(STORAGE_KEYS.SURFACE_FINISHES, [
+    { id: 'Matte Powder-Coat', label: 'Matte Powder-Coat', overlay: 'bg-black/10', active: true },
+    { id: 'Satin', label: 'Satin', overlay: 'bg-gradient-to-tr from-black/20 via-transparent to-white/15', active: true },
+    { id: 'Semi-Gloss', label: 'Semi-Gloss', overlay: 'bg-gradient-to-br from-white/30 via-transparent to-black/25', active: true },
+    { id: 'Anodized', label: 'Anodized', overlay: 'bg-gradient-to-r from-white/20 via-black/10 to-white/20', active: true },
+  ]),
+  saveSurfaceFinishes: (list) => saveStored(STORAGE_KEYS.SURFACE_FINISHES, list),
+  getPanelTextures: () => getStoredOrDefault(STORAGE_KEYS.PANEL_TEXTURES, [
+    { id: 'Smooth', label: 'Smooth', bgImage: 'none', active: true },
+    {
+      id: 'Brushed Metal',
+      label: 'Brushed Metal',
+      bgImage: 'repeating-linear-gradient(90deg, rgba(255,255,255,0.04) 0px, rgba(255,255,255,0.04) 1px, transparent 1px, transparent 4px)',
+      active: true,
+    },
+    {
+      id: 'Ribbed',
+      label: 'Architectural Ribbed',
+      bgImage: 'repeating-linear-gradient(180deg, rgba(0,0,0,0.12) 0px, rgba(0,0,0,0.12) 2px, transparent 2px, transparent 8px)',
+      active: true,
+    },
+    {
+      id: 'Fine Grain',
+      label: 'Fine Grain',
+      bgImage: 'radial-gradient(rgba(255,255,255,0.09) 1px, transparent 1px)',
+      active: true,
+    },
+  ]),
+  savePanelTextures: (list) => saveStored(STORAGE_KEYS.PANEL_TEXTURES, list),
+  getFinancingPlans: () => getStoredOrDefault(STORAGE_KEYS.FINANCING_PLANS, [
+    {
+      id: 'plan-24m',
+      name: '24-Month Plan',
+      monthlyPrice: 270,
+      durationMonths: 24,
+      apr: 0,
+      subtitle: '0.00% APR ($6,500 total)',
+      active: true,
+    },
+    {
+      id: 'plan-48m',
+      name: '48-Month Plan',
+      monthlyPrice: 149,
+      durationMonths: 48,
+      apr: 4.99,
+      subtitle: '4.99% APR ($7,152 total)',
+      active: true,
+    },
+    {
+      id: 'plan-swap',
+      name: 'Modular Swap Plan',
+      monthlyPrice: 45,
+      durationMonths: 0,
+      apr: 0,
+      subtitle: 'Subscription compartment refresh',
+      active: true,
+    },
+  ]),
+  saveFinancingPlans: (list) => saveStored(STORAGE_KEYS.FINANCING_PLANS, list),
   getRegions: () => REGIONS,
   getQuestionnaire: () => QUESTIONNAIRE_QUESTIONS,
   getAssessments: () => CONTRACTOR_ASSESSMENTS,

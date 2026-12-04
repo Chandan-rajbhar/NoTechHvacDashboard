@@ -2,16 +2,25 @@
 // Conforms directly to the system architecture and PDF documentation
 
 export const COLOR_SPECTRUM = [
-  { id: 'dark-gray', name: 'Dark Gray (Default)', hex: '#373A3C', text: '#FFFFFF', isDefault: true, code: 'RAL-7021' },
-  { id: 'battleship-grey', name: 'Battleship Grey', hex: '#6D6E71', text: '#FFFFFF', code: 'RAL-7012' },
-  { id: 'military-green', name: 'Light Military Green', hex: '#A4A77E', text: '#121417', code: 'RAL-6021' },
-  { id: 'army-tan', name: 'Army Tan', hex: '#C2B59B', text: '#121417', code: 'RAL-1019' },
-  { id: 'nato-green', name: 'NATO Green', hex: '#465B43', text: '#FFFFFF', code: 'RAL-6014' },
-  { id: 'olive-drab', name: 'Olive Drab', hex: '#555D50', text: '#FFFFFF', code: 'RAL-6003' },
-  { id: 'desert-sand', name: 'Desert Sand', hex: '#C8B89A', text: '#121417', code: 'RAL-1002' },
-  { id: 'bronze-green', name: 'Bronze Green', hex: '#3F493B', text: '#FFFFFF', code: 'RAL-6008' },
-  { id: 'raf-blue', name: 'RAF Blue/Grey', hex: '#5D6D7E', text: '#FFFFFF', code: 'RAL-5014' },
-  { id: 'dark-sea-grey', name: 'Dark Sea Grey', hex: '#4D5656', text: '#FFFFFF', code: 'RAL-7016' },
+  // Tactical Palette (synced with website System Selection Tool)
+  { id: 'primary-steel-grey', name: 'Primary Steel Grey', hex: '#616E71', text: '#FFFFFF', isDefault: true, code: 'RAL-7012', palette: 'Tactical' },
+  { id: 'military-green', name: 'Light Military Green', hex: '#A4A77E', text: '#121417', code: 'RAL-6021', palette: 'Tactical' },
+  { id: 'army-tan', name: 'Army Tan', hex: '#C2B59B', text: '#121417', code: 'RAL-1019', palette: 'Tactical' },
+  { id: 'nato-green', name: 'NATO Green', hex: '#465B43', text: '#FFFFFF', code: 'RAL-6014', palette: 'Tactical' },
+  { id: 'concrete-grey', name: 'Concrete Grey', hex: '#D2D4D2', text: '#121417', code: 'RAL-7035', palette: 'Tactical' },
+  { id: 'slate-sage', name: 'Slate Sage', hex: '#6E7A78', text: '#FFFFFF', code: 'RAL-7033', palette: 'Tactical' },
+  { id: 'muted-taupe', name: 'Muted Taupe', hex: '#6A5E63', text: '#FFFFFF', code: 'RAL-7006', palette: 'Tactical' },
+  { id: 'tactical-bronze', name: 'Tactical Bronze', hex: '#4B4237', text: '#FFFFFF', code: 'RAL-8019', palette: 'Tactical' },
+
+  // Architectural Palette (synced with website System Selection Tool)
+  { id: 'matte-obsidian', name: 'Matte Obsidian', hex: '#181B1E', text: '#FFFFFF', code: 'RAL-9005', palette: 'Architectural' },
+  { id: 'dark-charcoal', name: 'Dark Charcoal', hex: '#373A3C', text: '#FFFFFF', code: 'RAL-7021', palette: 'Architectural' },
+  { id: 'dark-sea-grey', name: 'Dark Sea Grey', hex: '#4D5656', text: '#FFFFFF', code: 'RAL-7016', palette: 'Architectural' },
+  { id: 'cool-silver', name: 'Cool Silver', hex: '#90999E', text: '#121417', code: 'RAL-7001', palette: 'Architectural' },
+  { id: 'alabaster-white', name: 'Alabaster White', hex: '#E8E9E7', text: '#121417', code: 'RAL-9010', palette: 'Architectural' },
+  { id: 'terracotta-rust', name: 'Terracotta Rust', hex: '#B34B2B', text: '#FFFFFF', code: 'RAL-8004', palette: 'Architectural' },
+  { id: 'deep-navy', name: 'Deep Navy', hex: '#2C4257', text: '#FFFFFF', code: 'RAL-5003', palette: 'Architectural' },
+  { id: 'espresso-brown', name: 'Espresso Brown', hex: '#4E3A2B', text: '#FFFFFF', code: 'RAL-8017', palette: 'Architectural' },
 ];
 
 export const INFORMATION_SOURCES = [
