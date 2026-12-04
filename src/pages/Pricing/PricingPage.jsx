@@ -124,11 +124,11 @@ export const PricingPage = () => {
   // Add New Pricing Tier Modal
   const [isAddTierModalOpen, setIsAddTierModalOpen] = useState(false);
   const [newTierForm, setNewTierForm] = useState({
-    tonnage: '3.5',
-    basePrice: '6750',
-    monthlyPrice: '281',
-    coverage: '1,600 – 2,100 sq ft',
-    idealFor: 'Custom Multi-Story Residence',
+    tonnage: '',
+    basePrice: '',
+    monthlyPrice: '',
+    coverage: '',
+    idealFor: '',
     isPopular: false,
     status: 'Active',
   });
@@ -198,16 +198,11 @@ export const PricingPage = () => {
       label: 'Tonnage Model',
       sortable: true,
       width: '18%',
-      render: (val, row) => (
+      render: (val) => (
         <div className="flex items-center gap-2 truncate">
-          <span className="font-mono text-sm font-extrabold text-slate-900 dark:text-white">
+          <span className="font-sans text-sm font-extrabold text-slate-900 dark:text-white">
             {val}
           </span>
-          {row.isPopular && (
-            <span className="text-[9.5px] font-mono px-2 py-0.5 rounded-full bg-[#A4A77E] text-[#121417] font-bold">
-              POPULAR
-            </span>
-          )}
         </div>
       )
     },
@@ -217,7 +212,7 @@ export const PricingPage = () => {
       sortable: true,
       width: '18%',
       render: (val) => (
-        <span className="font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-white">
+        <span className="font-sans text-xs font-bold tabular-nums text-slate-900 dark:text-white">
           ${Number(val).toLocaleString()}.00
         </span>
       )
@@ -228,7 +223,7 @@ export const PricingPage = () => {
       sortable: true,
       width: '18%',
       render: (val) => (
-        <span className="font-mono text-xs font-semibold text-[#555D50] dark:text-[#A4A77E] tabular-nums">
+        <span className="font-sans text-xs font-semibold text-[#555D50] dark:text-[#A4A77E] tabular-nums">
           ${val} / mo <span className="text-[10px] text-slate-500 font-normal">(24 Mo)</span>
         </span>
       )
@@ -324,11 +319,11 @@ export const PricingPage = () => {
     syncKey(PRICING_KEYS.TONNAGE, updated);
     setIsAddTierModalOpen(false);
     setNewTierForm({
-      tonnage: '3.5',
-      basePrice: '6750',
-      monthlyPrice: '281',
-      coverage: '1,600 – 2,100 sq ft',
-      idealFor: 'Custom Multi-Story Residence',
+      tonnage: '',
+      basePrice: '',
+      monthlyPrice: '',
+      coverage: '',
+      idealFor: '',
       isPopular: false,
       status: 'Active',
     });
@@ -387,12 +382,14 @@ export const PricingPage = () => {
         subtitle="Manage system pricing matrices, financing terms, and airflow configurations."
         actions={
           <div className="flex items-center gap-2.5">
-            <button
-              onClick={() => setIsAddTierModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold clean-pill-active transition-all shadow-water"
-            >
-              <span>Add Pricing Tier</span>
-            </button>
+            {activeTab === 'tonnage' && (
+              <button
+                onClick={() => setIsAddTierModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold clean-pill-active transition-all shadow-water"
+              >
+                <span>Add Pricing Tier</span>
+              </button>
+            )}
             <button
               onClick={() => {
                 setTonnageList(MockService.getTonnageOptions());
@@ -575,7 +572,7 @@ export const PricingPage = () => {
                 <button
                   type="button"
                   onClick={() => handleDeleteTier(selectedTier.id)}
-                  className="text-xs font-mono text-red-600 dark:text-red-400 hover:underline font-semibold"
+                  className="text-xs font-sans text-red-600 dark:text-red-400 hover:underline font-semibold"
                 >
                   Delete Tier
                 </button>
@@ -592,7 +589,7 @@ export const PricingPage = () => {
               </>
             ) : (
               <>
-                <span className="text-xs font-mono text-amber-600 font-semibold">Editing Pricing Tier</span>
+                <span className="text-xs font-sans text-amber-600 font-semibold">Editing Pricing Tier</span>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -604,7 +601,7 @@ export const PricingPage = () => {
                   <button
                     type="button"
                     onClick={handleSaveTierEdit}
-                    className="px-5 py-2 rounded-xl bg-[#A4A77E] text-[#121417] text-xs font-bold font-mono shadow-sm hover:brightness-105"
+                    className="px-5 py-2 rounded-xl bg-[#A4A77E] text-[#121417] text-xs font-bold font-sans shadow-sm hover:brightness-105"
                   >
                     Save Changes
                   </button>
@@ -619,15 +616,15 @@ export const PricingPage = () => {
             {/* Key Pricing Figures */}
             <div className="grid grid-cols-2 gap-3">
               <div className="p-4 rounded-xl water-card">
-                <span className="text-[10px] font-mono uppercase text-[#6D6E71]">Base System Price</span>
-                <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums font-mono">
+                <span className="text-[10px] font-sans uppercase text-[#6D6E71]">Base System Price</span>
+                <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums font-sans">
                   ${Number(selectedTier.basePrice).toLocaleString()}.00
                 </div>
                 <span className="text-[10.5px] text-emerald-600 font-semibold block mt-0.5">Includes full chassis assembly</span>
               </div>
               <div className="p-4 rounded-xl water-card">
-                <span className="text-[10px] font-mono uppercase text-[#6D6E71]">0% APR Financing</span>
-                <div className="text-2xl font-extrabold text-[#555D50] dark:text-[#A4A77E] mt-1 tabular-nums font-mono">
+                <span className="text-[10px] font-sans uppercase text-[#6D6E71]">0% APR Financing</span>
+                <div className="text-2xl font-extrabold text-[#555D50] dark:text-[#A4A77E] mt-1 tabular-nums font-sans">
                   ${selectedTier.monthlyPrice} / mo
                 </div>
                 <span className="text-[10.5px] text-slate-500 block mt-0.5">24 monthly installments</span>
@@ -636,16 +633,16 @@ export const PricingPage = () => {
 
             {/* Coverage & Architectural Spec */}
             <div className="p-4.5 rounded-2xl water-card space-y-3">
-              <span className="text-xs font-mono uppercase text-[#6D6E71] font-bold block">
+              <span className="text-xs font-sans uppercase text-[#6D6E71] font-bold block">
                 Engineering Sizing & Application
               </span>
               <div className="grid grid-cols-2 gap-4 text-xs">
                 <div>
-                  <span className="text-[10.5px] font-mono text-[#6D6E71]">Floor Coverage</span>
+                  <span className="text-[10.5px] font-sans text-[#6D6E71]">Floor Coverage</span>
                   <div className="font-bold text-slate-900 dark:text-white mt-0.5">{selectedTier.coverage}</div>
                 </div>
                 <div>
-                  <span className="text-[10.5px] font-mono text-[#6D6E71]">Recommended Building</span>
+                  <span className="text-[10.5px] font-sans text-[#6D6E71]">Recommended Building</span>
                   <div className="font-bold text-slate-900 dark:text-white mt-0.5">{selectedTier.idealFor}</div>
                 </div>
               </div>
@@ -654,27 +651,27 @@ export const PricingPage = () => {
             {/* Compartment Cost Breakdown */}
             <div className="p-4.5 rounded-2xl water-card space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-mono uppercase text-[#6D6E71] font-bold">
+                <span className="text-xs font-sans uppercase text-[#6D6E71] font-bold">
                   Modular Component Share (4 Modules)
                 </span>
-                <span className="text-[10.5px] font-mono text-[#A4A77E] font-bold">Factory Calibrated</span>
+                <span className="text-[10.5px] font-sans text-[#A4A77E] font-bold">Factory Calibrated</span>
               </div>
               <div className="space-y-2 text-xs">
                 <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-[#22262C]">
                   <span className="font-semibold text-slate-800 dark:text-slate-200">1. Blower Compartment</span>
-                  <span className="font-mono font-bold">$1,250</span>
+                  <span className="font-sans font-bold">$1,250</span>
                 </div>
                 <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-[#22262C]">
                   <span className="font-semibold text-slate-800 dark:text-slate-200">2. Heating Compartment</span>
-                  <span className="font-mono font-bold">$1,400</span>
+                  <span className="font-sans font-bold">$1,400</span>
                 </div>
                 <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-[#22262C]">
                   <span className="font-semibold text-slate-800 dark:text-slate-200">3. Evaporator Coil Compartment</span>
-                  <span className="font-mono font-bold">$1,650</span>
+                  <span className="font-sans font-bold">$1,650</span>
                 </div>
                 <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-[#22262C]">
                   <span className="font-semibold text-slate-800 dark:text-slate-200">4. Filtration Compartment</span>
-                  <span className="font-mono font-bold">$650</span>
+                  <span className="font-sans font-bold">$650</span>
                 </div>
               </div>
             </div>
@@ -685,7 +682,7 @@ export const PricingPage = () => {
         {selectedTier && isEditingTier && tierEditForm && (
           <form onSubmit={handleSaveTierEdit} className="space-y-4 text-xs">
             <div className="p-4 rounded-xl water-card space-y-3">
-              <h4 className="font-mono font-bold uppercase text-[#6D6E71] text-[11px]">Pricing Figures</h4>
+              <h4 className="font-sans font-bold uppercase text-[#6D6E71] text-[11px]">Pricing Figures</h4>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -703,7 +700,7 @@ export const PricingPage = () => {
                         monthlyPrice: Math.round(base / 24)
                       }));
                     }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-mono text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-sans text-slate-900 dark:text-white"
                   />
                 </div>
                 <div>
@@ -715,14 +712,14 @@ export const PricingPage = () => {
                     required
                     value={tierEditForm.monthlyPrice}
                     onChange={(e) => setTierEditForm(prev => ({ ...prev, monthlyPrice: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-mono text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-sans text-slate-900 dark:text-white"
                   />
                 </div>
               </div>
             </div>
 
             <div className="p-4 rounded-xl water-card space-y-3">
-              <h4 className="font-mono font-bold uppercase text-[#6D6E71] text-[11px]">Specifications</h4>
+              <h4 className="font-sans font-bold uppercase text-[#6D6E71] text-[11px]">Specifications</h4>
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Model Label
@@ -814,9 +811,10 @@ export const PricingPage = () => {
                 type="number"
                 step="0.5"
                 required
+                placeholder="e.g. 3.5"
                 value={newTierForm.tonnage}
                 onChange={(e) => setNewTierForm(prev => ({ ...prev, tonnage: e.target.value }))}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-mono text-slate-900 dark:text-white"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-sans text-slate-900 dark:text-white"
               />
             </div>
             <div>
@@ -826,6 +824,7 @@ export const PricingPage = () => {
               <input
                 type="number"
                 required
+                placeholder="e.g. 6750"
                 value={newTierForm.basePrice}
                 onChange={(e) => {
                   const base = Number(e.target.value);
@@ -835,7 +834,7 @@ export const PricingPage = () => {
                     monthlyPrice: Math.round(base / 24)
                   }));
                 }}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-mono text-slate-900 dark:text-white"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-sans text-slate-900 dark:text-white"
               />
             </div>
           </div>
@@ -886,10 +885,10 @@ export const PricingPage = () => {
                 {isEditingCfg && configEditForm ? (
                   <div className="space-y-3 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="font-mono font-bold uppercase text-[11px] text-[#73784F] dark:text-[#A4A77E]">
+                      <span className="font-sans font-bold uppercase text-[11px] text-[#73784F] dark:text-[#A4A77E]">
                         Edit Configuration
                       </span>
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer font-mono text-[11px]">
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer font-sans text-[11px]">
                         <input
                           type="checkbox"
                           checked={configEditForm.active}
@@ -900,7 +899,7 @@ export const PricingPage = () => {
                       </label>
                     </div>
                     <div>
-                      <label className="block font-mono text-[10px] uppercase text-[#6D6E71] mb-1">Display Label</label>
+                      <label className="block font-sans text-[10px] uppercase text-[#6D6E71] mb-1">Display Label</label>
                       <input
                         type="text"
                         value={configEditForm.label}
@@ -909,7 +908,7 @@ export const PricingPage = () => {
                       />
                     </div>
                     <div>
-                      <label className="block font-mono text-[10px] uppercase text-[#6D6E71] mb-1">Description</label>
+                      <label className="block font-sans text-[10px] uppercase text-[#6D6E71] mb-1">Description</label>
                       <textarea
                         rows={2}
                         value={configEditForm.desc}
@@ -919,7 +918,7 @@ export const PricingPage = () => {
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="block font-mono text-[10px] uppercase text-[#6D6E71] mb-1">Lead-Time</label>
+                        <label className="block font-sans text-[10px] uppercase text-[#6D6E71] mb-1">Lead-Time</label>
                         <input
                           type="text"
                           value={configEditForm.leadTime}
@@ -928,14 +927,14 @@ export const PricingPage = () => {
                         />
                       </div>
                       <div>
-                        <label className="block font-mono text-[10px] uppercase text-[#6D6E71] mb-1">Surcharge (%)</label>
+                        <label className="block font-sans text-[10px] uppercase text-[#6D6E71] mb-1">Surcharge (%)</label>
                         <input
                           type="number"
                           min="0"
                           step="1"
                           value={configEditForm.surcharge}
                           onChange={(e) => setConfigEditForm((p) => ({ ...p, surcharge: e.target.value }))}
-                          className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white font-mono"
+                          className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white font-sans"
                         />
                       </div>
                     </div>
@@ -997,7 +996,7 @@ export const PricingPage = () => {
                               active: cfg.active !== false,
                             });
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg water-pill text-[11px] font-mono font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-white/10"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg water-pill text-[11px] font-sans font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-white/10"
                         >
                           <Edit2 className="w-3 h-3" />
                           <span>Edit</span>
@@ -1011,7 +1010,7 @@ export const PricingPage = () => {
                         {cfg.desc}
                       </p>
 
-                      <div className="mt-5 space-y-2.5 pt-4 border-t border-slate-100/90 dark:border-white/5 text-xs font-mono">
+                      <div className="mt-5 space-y-2.5 pt-4 border-t border-slate-100/90 dark:border-white/5 text-xs font-sans">
                         <div>
                           <span className="text-[10px] text-[#6D6E71] uppercase block">Clearance Requirement</span>
                           <span className="text-slate-800 dark:text-slate-200 font-medium">{cfg.clearance}</span>
@@ -1027,7 +1026,7 @@ export const PricingPage = () => {
                       </div>
                     </div>
 
-                    <div className="mt-5 pt-3 border-t border-slate-100/90 dark:border-white/5 flex items-center justify-between text-xs font-mono">
+                    <div className="mt-5 pt-3 border-t border-slate-100/90 dark:border-white/5 flex items-center justify-between text-xs font-sans">
                       <span className={isActiveCfg ? 'text-emerald-600 font-bold' : 'text-slate-400 font-bold'}>
                         {isActiveCfg ? 'Standard Offering' : 'Hidden on Website'}
                       </span>
@@ -1091,7 +1090,7 @@ export const PricingPage = () => {
                 <div>
                   <div className="flex items-center justify-between mb-4 gap-2 flex-wrap">
                     <div>
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-mono tracking-wider">
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-sans tracking-wider">
                         Live System Personalization Preview
                       </h3>
                       <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
@@ -1101,7 +1100,7 @@ export const PricingPage = () => {
 
                     <button
                       onClick={() => setIsLightModeSimulation(!isLightModeSimulation)}
-                      className="p-2 rounded-xl water-pill text-xs font-mono flex items-center gap-1.5"
+                      className="p-2 rounded-xl water-pill text-xs font-sans flex items-center gap-1.5"
                       title="Toggle daylight/ambient lighting"
                     >
                       <Sun className="w-3.5 h-3.5" />
@@ -1118,10 +1117,10 @@ export const PricingPage = () => {
                     }}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] tracking-widest uppercase text-slate-400">
+                      <span className="font-sans text-[10px] tracking-widest uppercase text-slate-400">
                         NO-TECH MODULAR CHASSIS 2.0-5.0 TON
                       </span>
-                      <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-black/40 text-white font-bold">
+                      <span className="font-sans text-[10px] px-2 py-0.5 rounded bg-black/40 text-white font-bold">
                         {activeZoneColor.code || activeZoneColor.hex}
                       </span>
                     </div>
@@ -1140,12 +1139,12 @@ export const PricingPage = () => {
 
                         <div className="flex items-center justify-between relative z-10">
                           <span
-                            className="font-mono text-[11px] font-extrabold tracking-wider"
+                            className="font-sans text-[11px] font-extrabold tracking-wider"
                             style={{ color: previewColor.text || '#FFFFFF' }}
                           >
                             NO-TECH HVAC
                           </span>
-                          <span className="text-[9px] font-mono px-2 py-0.5 rounded bg-black/45 text-white">
+                          <span className="text-[9px] font-sans px-2 py-0.5 rounded bg-black/45 text-white">
                             {previewColor.name} · {selectedTexture} · {selectedFinish}
                           </span>
                         </div>
@@ -1174,7 +1173,7 @@ export const PricingPage = () => {
                                 <div className={`absolute inset-0 pointer-events-none ${activeFinishObj.overlay}`} />
                                 <div className="relative z-10 bg-black/35 rounded py-1.5 px-1">
                                   <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 mx-auto mb-1 animate-pulse" />
-                                  <span className="font-mono text-[8.5px] font-bold text-white block truncate">
+                                  <span className="font-sans text-[8.5px] font-bold text-white block truncate">
                                     C{zone.id}
                                   </span>
                                   <span className="font-sans text-[8px] text-white/85 block truncate">
@@ -1188,7 +1187,7 @@ export const PricingPage = () => {
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 flex-wrap gap-2">
+                    <div className="flex items-center justify-between text-[11px] font-sans text-slate-400 flex-wrap gap-2">
                       <span>
                         Editing: <strong className="text-white uppercase">
                           {activeZone === 'exterior'
@@ -1238,7 +1237,7 @@ export const PricingPage = () => {
                       <button
                         type="button"
                         onClick={() => setCompartmentColors({})}
-                        className="text-[11px] font-mono text-[#73784F] dark:text-[#A4A77E] hover:underline font-semibold"
+                        className="text-[11px] font-sans text-[#73784F] dark:text-[#A4A77E] hover:underline font-semibold"
                       >
                         Match All to Exterior
                       </button>
@@ -1279,7 +1278,7 @@ export const PricingPage = () => {
                       <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                         Tactical palette
                       </span>
-                      <span className="text-[10px] font-mono text-[#6D6E71]">{tacticalColors.length} Colors</span>
+                      <span className="text-[10px] font-sans text-[#6D6E71]">{tacticalColors.length} Colors</span>
                     </div>
                     <SwatchPicker
                       colors={tacticalColors}
@@ -1295,7 +1294,7 @@ export const PricingPage = () => {
                       <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                         Architectural palette
                       </span>
-                      <span className="text-[10px] font-mono text-[#6D6E71]">{architecturalColors.length} Colors</span>
+                      <span className="text-[10px] font-sans text-[#6D6E71]">{architecturalColors.length} Colors</span>
                     </div>
                     <SwatchPicker
                       colors={architecturalColors}
@@ -1326,7 +1325,7 @@ export const PricingPage = () => {
                             });
                           }
                         }}
-                        className="w-20 text-right font-mono text-xs text-slate-700 dark:text-slate-200 bg-transparent border-0 focus:outline-none"
+                        className="w-20 text-right font-sans text-xs text-slate-700 dark:text-slate-200 bg-transparent border-0 focus:outline-none"
                         maxLength={7}
                       />
                       <input
@@ -1353,12 +1352,12 @@ export const PricingPage = () => {
               <div className="xl:col-span-5 space-y-5">
                 {/* Surface Finish & Panel Texture Options Card */}
                 <div className="water-card rounded-2xl p-6 border border-white/80 dark:border-white/10 space-y-4">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-mono tracking-wider">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-sans tracking-wider">
                     Finish &amp; Texture Options
                   </h3>
 
                   <div>
-                    <span className="block text-[10.5px] font-mono uppercase font-bold text-[#6D6E71] mb-2">
+                    <span className="block text-[10.5px] font-sans uppercase font-bold text-[#6D6E71] mb-2">
                       Surface Finish
                     </span>
                     <div className="grid grid-cols-2 gap-2">
@@ -1421,7 +1420,7 @@ export const PricingPage = () => {
                   </div>
 
                   <div>
-                    <span className="block text-[10.5px] font-mono uppercase font-bold text-[#6D6E71] mb-2">
+                    <span className="block text-[10.5px] font-sans uppercase font-bold text-[#6D6E71] mb-2">
                       Panel Texture
                     </span>
                     <div className="grid grid-cols-2 gap-2">
@@ -1488,12 +1487,12 @@ export const PricingPage = () => {
                 <div className="water-card rounded-2xl p-6 border border-white/80 dark:border-white/10 flex flex-col justify-between">
                   <div>
                     <div className="flex items-center justify-between mb-4">
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-mono tracking-wider">
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-sans tracking-wider">
                         Prescribed Color Spectrum
                       </h3>
                       <button
                         onClick={() => setIsAddColorModalOpen(true)}
-                        className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-[#73784F] dark:text-[#A4A77E] hover:underline"
+                        className="inline-flex items-center gap-1.5 text-xs font-sans font-bold text-[#73784F] dark:text-[#A4A77E] hover:underline"
                       >
                         <span>Add Custom Color</span>
                       </button>
@@ -1519,7 +1518,7 @@ export const PricingPage = () => {
                               <div className="text-xs font-bold text-slate-900 dark:text-white">
                                 {c.name}
                               </div>
-                              <div className="font-mono text-[10px] text-[#6D6E71] dark:text-[#8D8E92]">
+                              <div className="font-sans text-[10px] text-[#6D6E71] dark:text-[#8D8E92]">
                                 {c.hex} • {c.code || 'Standard'} • {c.palette || 'Tactical'}
                               </div>
                             </div>
@@ -1527,7 +1526,7 @@ export const PricingPage = () => {
 
                           <div className="flex items-center gap-2">
                             {c.isDefault ? (
-                              <span className="font-mono text-[9px] px-2 py-0.5 rounded-full water-pill text-slate-800 dark:text-slate-200 font-bold uppercase">
+                              <span className="font-sans text-[9px] px-2 py-0.5 rounded-full water-pill text-slate-800 dark:text-slate-200 font-bold uppercase">
                                 Default
                               </span>
                             ) : (
@@ -1564,7 +1563,7 @@ export const PricingPage = () => {
           <div className="water-card rounded-2xl p-6 border border-white/80 dark:border-white/10 bg-[#F8FAF6] dark:bg-[#1E241E] w-full">
             <div className="flex items-start justify-between gap-4 flex-wrap mb-4">
               <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-mono tracking-wider mb-1">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-sans tracking-wider mb-1">
                   Structured Financing Options
                 </h3>
                 <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
@@ -1615,7 +1614,7 @@ export const PricingPage = () => {
                 }}
                 className="mb-5 p-4 rounded-xl border border-[#A4A77E]/60 bg-white/80 dark:bg-[#1A1D21] space-y-3 text-xs"
               >
-                <div className="font-mono font-bold uppercase text-[11px] text-[#73784F] dark:text-[#A4A77E]">
+                <div className="font-sans font-bold uppercase text-[11px] text-[#73784F] dark:text-[#A4A77E]">
                   New Financing Plan
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
@@ -1634,7 +1633,7 @@ export const PricingPage = () => {
                     placeholder="Monthly $/mo"
                     value={newPlanForm.monthlyPrice}
                     onChange={(e) => setNewPlanForm((p) => ({ ...p, monthlyPrice: e.target.value }))}
-                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white font-mono"
+                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white font-sans"
                   />
                   <input
                     type="number"
@@ -1642,7 +1641,7 @@ export const PricingPage = () => {
                     placeholder="Months (0 = Subscription)"
                     value={newPlanForm.durationMonths}
                     onChange={(e) => setNewPlanForm((p) => ({ ...p, durationMonths: e.target.value }))}
-                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white font-mono"
+                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white font-sans"
                   />
                   <input
                     type="number"
@@ -1651,7 +1650,7 @@ export const PricingPage = () => {
                     placeholder="APR %"
                     value={newPlanForm.apr}
                     onChange={(e) => setNewPlanForm((p) => ({ ...p, apr: e.target.value }))}
-                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white font-mono"
+                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white font-sans"
                   />
                   <input
                     type="text"
@@ -1679,7 +1678,7 @@ export const PricingPage = () => {
               </form>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-mono">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-sans">
               {financingPlans.map((plan) => {
                 const isEditingPlan = editingPlanId === plan.id;
                 const isActivePlan = plan.active !== false;
@@ -1692,10 +1691,10 @@ export const PricingPage = () => {
                     {isEditingPlan && planEditForm ? (
                       <div className="space-y-2.5 font-sans">
                         <div className="flex items-center justify-between">
-                          <span className="font-mono text-[10px] font-bold uppercase text-[#73784F] dark:text-[#A4A77E]">
+                          <span className="font-sans text-[10px] font-bold uppercase text-[#73784F] dark:text-[#A4A77E]">
                             Edit Plan
                           </span>
-                          <label className="inline-flex items-center gap-1.5 cursor-pointer font-mono text-[11px]">
+                          <label className="inline-flex items-center gap-1.5 cursor-pointer font-sans text-[11px]">
                             <input
                               type="checkbox"
                               checked={planEditForm.active}
@@ -1714,31 +1713,31 @@ export const PricingPage = () => {
                         />
                         <div className="grid grid-cols-3 gap-2">
                           <div>
-                            <label className="block text-[9.5px] font-mono text-[#6D6E71] mb-0.5">$/mo</label>
+                            <label className="block text-[9.5px] font-sans text-[#6D6E71] mb-0.5">$/mo</label>
                             <input
                               type="number"
                               value={planEditForm.monthlyPrice}
                               onChange={(e) => setPlanEditForm((p) => ({ ...p, monthlyPrice: e.target.value }))}
-                              className="w-full px-2 py-1 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-xs font-mono"
+                              className="w-full px-2 py-1 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-xs font-sans"
                             />
                           </div>
                           <div>
-                            <label className="block text-[9.5px] font-mono text-[#6D6E71] mb-0.5">Months</label>
+                            <label className="block text-[9.5px] font-sans text-[#6D6E71] mb-0.5">Months</label>
                             <input
                               type="number"
                               value={planEditForm.durationMonths}
                               onChange={(e) => setPlanEditForm((p) => ({ ...p, durationMonths: e.target.value }))}
-                              className="w-full px-2 py-1 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-xs font-mono"
+                              className="w-full px-2 py-1 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-xs font-sans"
                             />
                           </div>
                           <div>
-                            <label className="block text-[9.5px] font-mono text-[#6D6E71] mb-0.5">APR %</label>
+                            <label className="block text-[9.5px] font-sans text-[#6D6E71] mb-0.5">APR %</label>
                             <input
                               type="number"
                               step="0.01"
                               value={planEditForm.apr}
                               onChange={(e) => setPlanEditForm((p) => ({ ...p, apr: e.target.value }))}
-                              className="w-full px-2 py-1 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-xs font-mono"
+                              className="w-full px-2 py-1 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-xs font-sans"
                             />
                           </div>
                         </div>
@@ -1860,10 +1859,10 @@ export const PricingPage = () => {
           <div className="water-card rounded-2xl p-6 border border-white/80 dark:border-white/10 flex flex-col justify-between space-y-4">
             <div>
               <div className="flex items-center justify-between mb-1">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-mono tracking-wider">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-sans tracking-wider">
                   Information Source
                 </h3>
-                <span className="text-[10px] font-mono text-[#A4A77E]">{infoSources.filter(s => s.active).length} Active</span>
+                <span className="text-[10px] font-sans text-[#A4A77E]">{infoSources.filter(s => s.active).length} Active</span>
               </div>
               <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] mb-4">
                 Dropdown options shown to buyers in the website System Selection Tool.
@@ -1941,10 +1940,10 @@ export const PricingPage = () => {
           <div className="water-card rounded-2xl p-6 border border-white/80 dark:border-white/10 flex flex-col justify-between space-y-4">
             <div>
               <div className="flex items-center justify-between mb-1">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-mono tracking-wider">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-sans tracking-wider">
                   Installation Environment
                 </h3>
-                <span className="text-[10px] font-mono text-[#A4A77E]">{installEnvs.filter(e => e.active).length} Active</span>
+                <span className="text-[10px] font-sans text-[#A4A77E]">{installEnvs.filter(e => e.active).length} Active</span>
               </div>
               <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] mb-4">
                 Location options available for buyers when configuring their unit.
@@ -2022,10 +2021,10 @@ export const PricingPage = () => {
           <div className="water-card rounded-2xl p-6 border border-white/80 dark:border-white/10 flex flex-col justify-between space-y-4">
             <div>
               <div className="flex items-center justify-between mb-1">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-mono tracking-wider">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-sans tracking-wider">
                   Swappable Modules
                 </h3>
-                <span className="text-[10px] font-mono text-[#A4A77E]">
+                <span className="text-[10px] font-sans text-[#A4A77E]">
                   {compartments.filter(c => c.swappableActive !== false).length} Enabled
                 </span>
               </div>
@@ -2056,7 +2055,7 @@ export const PricingPage = () => {
                           <div className={`text-xs font-bold truncate ${isEnabled ? 'text-slate-900 dark:text-white' : 'text-slate-400 line-through'}`}>
                             {comp.shortName?.replace(' Compartment', '') || comp.name}
                           </div>
-                          <div className="text-[10px] font-mono text-[#6D6E71]">
+                          <div className="text-[10px] font-sans text-[#6D6E71]">
                             Bay 0{comp.id} · ${Number(comp.price).toLocaleString()}
                           </div>
                         </div>
@@ -2079,12 +2078,12 @@ export const PricingPage = () => {
       {isAddColorModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 drawer-backdrop">
           <div className="water-card rounded-2xl w-full max-w-sm p-6 bg-white dark:bg-[#1A1D21] border border-white/20 shadow-2xl animate-scale-up">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-mono mb-2">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-sans mb-2">
               Add Spectrum Color
             </h3>
             <form onSubmit={handleAddColor} className="space-y-4 text-xs">
               <div>
-                <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block font-sans font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Color Display Name
                 </label>
                 <input
@@ -2098,7 +2097,7 @@ export const PricingPage = () => {
               </div>
 
               <div>
-                <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block font-sans font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Palette Group
                 </label>
                 <select
@@ -2112,7 +2111,7 @@ export const PricingPage = () => {
               </div>
 
               <div>
-                <label className="block font-mono font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block font-sans font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Hex Color Code
                 </label>
                 <div className="flex items-center gap-2">
@@ -2127,7 +2126,7 @@ export const PricingPage = () => {
                     required
                     value={newColorHex}
                     onChange={(e) => setNewColorHex(e.target.value)}
-                    className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-mono text-slate-900 dark:text-white"
+                    className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-sans text-slate-900 dark:text-white"
                   />
                 </div>
               </div>
