@@ -1234,33 +1234,24 @@ export const RegionsPage = () => {
           </div>
 
           {/* Geographical Coverage */}
-          <div className="space-y-3.5">
-            <div className="flex items-center justify-between gap-3 flex-wrap">
-              <div className="flex items-center gap-2">
-                <p className="font-sans text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                  Geographical Coverage
-                </p>
-                {coverageRows.length > 0 && (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#5A633C]/10 text-[#5A633C] dark:bg-[#A4A77E]/15 dark:text-[#A4A77E]">
-                    {coverageRows.length} {coverageRows.length === 1 ? 'State' : 'States'}
-                  </span>
-                )}
-              </div>
+          <div className="pt-4 border-t border-slate-200/80 dark:border-white/10 space-y-3.5">
+            <p className="font-sans text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+              Geographical Coverage
+            </p>
 
-              <div className="w-56">
-                <CustomSelect
-                  value=""
-                  onChange={(e) => addStateToCoverage(e.target.value)}
-                  searchable
-                  searchPlaceholder="Search state..."
-                  placeholder="Select state..."
-                  options={availableStates
-                    .filter((s) => !coverageRows.some((r) => r.state === s.name))
-                    .map((s) => ({ label: s.name, value: s.name }))}
-                  className="w-full"
-                  size="md"
-                />
-              </div>
+            <div>
+              <CustomSelect
+                value=""
+                onChange={(e) => addStateToCoverage(e.target.value)}
+                searchable
+                searchPlaceholder="Search state..."
+                placeholder="Choose a state to add..."
+                options={availableStates
+                  .filter((s) => !coverageRows.some((r) => r.state === s.name))
+                  .map((s) => ({ label: s.name, value: s.name }))}
+                className="w-full"
+                size="md"
+              />
             </div>
 
             {formErrors.state && (
@@ -1275,7 +1266,7 @@ export const RegionsPage = () => {
                   No states selected yet
                 </p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Choose a state from <span className="font-semibold text-[#5A633C] dark:text-[#A4A77E]">Select state...</span> above to configure its cities and ZIP codes.
+                  Choose a state from the dropdown above to configure its cities and ZIP codes.
                 </p>
               </div>
             )}
@@ -1324,8 +1315,8 @@ export const RegionsPage = () => {
                   key={row.state}
                   className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/40 dark:bg-white/[0.02] p-3.5 space-y-3"
                 >
-                  <div className={`flex items-start justify-between gap-3 ${row.cities.length > 0 ? 'pb-3 border-b border-slate-200/70 dark:border-white/10' : ''}`}>
-                    <div className="space-y-2 flex-1 min-w-0">
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-sm font-bold text-slate-800 dark:text-slate-100">
                           {row.state}
@@ -1340,35 +1331,35 @@ export const RegionsPage = () => {
                         )}
                       </div>
 
-                      <div className="w-64 max-w-full">
-                        <CustomSelect
-                          value=""
-                          onChange={(e) => addCityToStateRow(row.state, e.target.value)}
-                          searchable
-                          searchPlaceholder="Search city..."
-                          placeholder={
-                            stateCitiesList.length > 0
-                              ? 'Select city...'
-                              : 'No preset cities'
-                          }
-                          options={stateCitiesList
-                            .filter((c) => !row.cities.includes(c.name))
-                            .map((c) => ({ label: c.name, value: c.name }))}
-                          className="w-full"
-                          size="md"
-                        />
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeStateFromCoverage(row.state)}
+                        className="p-1.5 rounded-md text-slate-400 hover:text-[#B4443C] hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-500/10 transition-colors cursor-pointer shrink-0"
+                        aria-label={`Remove ${row.state}`}
+                        title={`Remove ${row.state}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => removeStateFromCoverage(row.state)}
-                      className="p-1.5 rounded-md text-slate-400 hover:text-[#B4443C] hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-500/10 transition-colors cursor-pointer shrink-0"
-                      aria-label={`Remove ${row.state}`}
-                      title={`Remove ${row.state}`}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className={row.cities.length > 0 ? 'pb-3 border-b border-slate-200/70 dark:border-white/10' : ''}>
+                      <CustomSelect
+                        value=""
+                        onChange={(e) => addCityToStateRow(row.state, e.target.value)}
+                        searchable
+                        searchPlaceholder="Search city..."
+                        placeholder={
+                          stateCitiesList.length > 0
+                            ? 'Choose a city to add...'
+                            : 'No preset cities available'
+                        }
+                        options={stateCitiesList
+                          .filter((c) => !row.cities.includes(c.name))
+                          .map((c) => ({ label: c.name, value: c.name }))}
+                        className="w-full"
+                        size="md"
+                      />
+                    </div>
                   </div>
 
                   {row.cities.length > 0 && (
