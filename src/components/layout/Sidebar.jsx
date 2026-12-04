@@ -57,38 +57,43 @@ export const Sidebar = () => {
 
   const navSections = [
     {
-      group: 'STORE & PRODUCTION',
+      group: 'OPERATIONS',
       items: [
         { path: '/', label: 'Overview', icon: LayoutDashboard },
-        { path: '/reservations', label: 'Reservations', icon: Layers, badge: '142' },
+        { path: '/reservations', label: 'Reservations', icon: Layers },
+        { path: '/installations-qc', label: 'Installations & QC', icon: ClipboardCheck },
+      ],
+    },
+    {
+      group: 'CATALOG & AVAILABILITY',
+      items: [
         { path: '/units', label: 'Units & Compartments', icon: Box },
         { path: '/pricing', label: 'Pricing & Options', icon: Tags },
-        { path: '/regions', label: 'Regions', icon: MapPin },
+        { path: '/regions', label: 'Service Regions', icon: MapPin },
+        { path: '/scheduling', label: 'Time Slots', icon: Calendar },
       ],
     },
     {
       group: 'CONTRACTOR NETWORK',
       items: [
-        { path: '/contractor-approvals', label: 'Contractor Approvals', icon: UserCheck, countBadge: '4' },
-        { path: '/contractors', label: 'Contractors', icon: HardHat },
-        { path: '/training-questionnaire', label: 'Training & Questionnaire', icon: GraduationCap },
-        { path: '/installations-qc', label: 'Installations & QC', icon: ClipboardCheck, countBadge: '3', alertBadge: true },
+        { path: '/contractors', label: 'Contractor Management', icon: HardHat },
+        { path: '/contractor-approvals', label: 'Contractor Approvals', icon: UserCheck },
+        { path: '/training-questionnaire', label: 'Training & Quiz', icon: GraduationCap },
       ],
     },
     {
       group: 'CUSTOMERS',
       items: [
-        { path: '/customers', label: 'Customers', icon: Users },
-        { path: '/scheduling', label: 'Scheduling & Time Slots', icon: Calendar },
-        { path: '/inquiries-chatbot', label: 'Inquiries & Chatbot', icon: MessageSquare, countBadge: '2' },
+        { path: '/customers', label: 'Customer Management', icon: Users },
+        { path: '/inquiries-chatbot', label: 'Inquiries & Chatbot', icon: MessageSquare },
       ],
     },
     {
       group: 'INVESTORS',
       items: [
-        { path: '/investor-overview', label: 'Investor Overview', icon: TrendingUp },
-        { path: '/investors', label: 'Investors', icon: Users },
-        { path: '/allocation-requests', label: 'Allocation Requests', icon: Inbox, countBadge: pendingAllocationsCount > 0 ? String(pendingAllocationsCount) : undefined },
+        // { path: '/investor-overview', label: 'Investor Overview', icon: TrendingUp },
+        { path: '/investors', label: 'Investor Management', icon: Users },
+        { path: '/allocation-requests', label: 'Allocation Requests', icon: Inbox },
         { path: '/funding-round', label: 'Funding Round', icon: Target },
         { path: '/data-room', label: 'Data Room', icon: Folder },
       ],

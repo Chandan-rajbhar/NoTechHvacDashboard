@@ -903,7 +903,7 @@ export const RegionsPage = () => {
       <PageHeader
         compact
         icon={MapPin}
-        title="Regions"
+        title="Service Regions"
         subtitle="Manage active service hubs and regional territories for checkout and dispatch."
         actions={
           <Button size="md" icon={Plus} onClick={openAddPanel}>

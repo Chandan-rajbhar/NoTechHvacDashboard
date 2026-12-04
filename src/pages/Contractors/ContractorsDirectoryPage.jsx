@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   HardHat,
   Star,
@@ -17,6 +17,8 @@ import {
   Building2,
   Briefcase,
   Award,
+  Clock,
+  ExternalLink,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Button } from '../../components/common/Button';
@@ -33,6 +35,38 @@ import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useApp } from '../../context/AppContext';
 
+const parseStructuredAddress = (raw) => {
+  const val = String(raw || '').trim();
+  if (!val || val === '—') return { street: '', city: '', state: '', zip: '' };
+  const parts = val.split(',').map((p) => p.trim()).filter(Boolean);
+  if (parts.length >= 3) {
+    const stateZip = parts[parts.length - 1];
+    const city = parts[parts.length - 2];
+    const street = parts.slice(0, parts.length - 2).join(', ');
+    const match = stateZip.match(/^(.+?)\s+(\d{4,10}(?:-\d{4})?)$/);
+    return {
+      street,
+      city,
+      state: match ? match[1].trim() : stateZip,
+      zip: match ? match[2].trim() : '',
+    };
+  }
+  if (parts.length === 2) {
+    return { street: parts[0], city: parts[1], state: '', zip: '' };
+  }
+  return { street: val, city: '', state: '', zip: '' };
+};
+
+const formatStructuredAddress = ({ street, city, state, zip }) => {
+  const s = String(street || '').trim();
+  const c = String(city || '').trim();
+  const st = String(state || '').trim();
+  const z = String(zip || '').trim();
+  const stateZip = [st, z].filter(Boolean).join(' ');
+  const combined = [s, c, stateZip].filter(Boolean).join(', ');
+  return combined || null;
+};
+
 const EMPTY_CONTRACTOR_FORM = {
   avatar: '',
   name: '',
@@ -41,7 +75,16 @@ const EMPTY_CONTRACTOR_FORM = {
   email: '',
   region: '',
   businessAddress: '',
+  businessStreet: '',
+  businessCity: '',
+  businessState: '',
+  businessZip: '',
+  sameAsBusiness: false,
   shippingAddress: '',
+  shippingStreet: '',
+  shippingCity: '',
+  shippingState: '',
+  shippingZip: '',
   epaLicense: '',
   stateLicense: '',
   experienceYears: '0',
@@ -66,9 +109,13 @@ const isDuplicateEmailError = (err) => {
 
 export const ContractorsDirectoryPage = () => {
   const { addToast } = useApp();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [contractors, setContractors] = useState([]);
+  const [regionNames, setRegionNames] = useState([]);
   const [loadingContractors, setLoadingContractors] = useState(false);
+  const [assignedJobs, setAssignedJobs] = useState([]);
+  const [loadingAssignedJobs, setLoadingAssignedJobs] = useState(false);
 
   // View & Modal states
   const [viewMode, setViewMode] = useState('list');
@@ -97,12 +144,22 @@ export const ContractorsDirectoryPage = () => {
 
     setLoadingContractors(true);
     try {
-      const { data, error } = await supabase
-        .from('contractors')
-        .select('*, user:users(id, full_name, email, phone, avatar_url, status, last_login)')
-        .order('created_at', { ascending: false });
+      const [{ data, error }, { data: regionsData }] = await Promise.all([
+        supabase
+          .from('contractors')
+          .select('*, user:users(id, full_name, email, phone, avatar_url, status, last_login)')
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('regions')
+          .select('name')
+          .eq('is_active', true)
+          .order('name', { ascending: true }),
+      ]);
 
       if (error) throw error;
+      if (Array.isArray(regionsData)) {
+        setRegionNames(regionsData.map((r) => r.name).filter(Boolean));
+      }
 
       const mapped = (data || []).map((row) => ({
         id: row.id,
@@ -150,6 +207,42 @@ export const ContractorsDirectoryPage = () => {
   useEffect(() => {
     fetchContractors();
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadContractorJobs = async () => {
+      if (
+        viewMode !== 'profile' ||
+        !selectedContractor?.id ||
+        !isSupabaseConfigured ||
+        !supabase
+      ) {
+        if (active) setAssignedJobs([]);
+        return;
+      }
+      setLoadingAssignedJobs(true);
+      try {
+        const { data, error } = await supabase
+          .from('reservations')
+          .select(
+            'id, batch_code, customer_name, region, address, scheduled_date, installation_time_slot, production_stage, status, tonnage, configuration'
+          )
+          .eq('assigned_contractor_id', selectedContractor.id)
+          .order('scheduled_date', { ascending: true });
+        if (!error && Array.isArray(data) && active) {
+          setAssignedJobs(data);
+        }
+      } catch {
+        // non-fatal
+      } finally {
+        if (active) setLoadingAssignedJobs(false);
+      }
+    };
+    loadContractorJobs();
+    return () => {
+      active = false;
+    };
+  }, [viewMode, selectedContractor?.id]);
 
   useEffect(() => {
     const profileId = searchParams.get('profile');
@@ -202,6 +295,12 @@ export const ContractorsDirectoryPage = () => {
     setShowPassword(false);
     setShowConfirmPassword(false);
     setEditingContractor(contractor);
+    const rawBiz = contractor.businessAddress === '—' ? '' : contractor.businessAddress || '';
+    const rawShip = contractor.shippingAddress === '—' ? '' : contractor.shippingAddress || '';
+    const bizParsed = parseStructuredAddress(rawBiz);
+    const shipParsed = parseStructuredAddress(rawShip);
+    const isSame = Boolean(rawBiz) && rawShip === rawBiz;
+
     setFormData({
       avatar: contractor.avatar || '',
       name: contractor.name || '',
@@ -209,10 +308,17 @@ export const ContractorsDirectoryPage = () => {
       phone: contractor.phone === '—' ? '' : contractor.phone || '',
       email: contractor.email || '',
       region: contractor.region === '—' ? '' : contractor.region || '',
-      businessAddress:
-        contractor.businessAddress === '—' ? '' : contractor.businessAddress || '',
-      shippingAddress:
-        contractor.shippingAddress === '—' ? '' : contractor.shippingAddress || '',
+      businessAddress: rawBiz,
+      businessStreet: bizParsed.street,
+      businessCity: bizParsed.city,
+      businessState: bizParsed.state,
+      businessZip: bizParsed.zip,
+      sameAsBusiness: isSame,
+      shippingAddress: rawShip,
+      shippingStreet: shipParsed.street,
+      shippingCity: shipParsed.city,
+      shippingState: shipParsed.state,
+      shippingZip: shipParsed.zip,
       epaLicense: contractor.epaLicense === '—' ? '' : contractor.epaLicense || '',
       stateLicense: contractor.stateLicense === '—' ? '' : contractor.stateLicense || '',
       experienceYears: String(contractor.experienceYears ?? 0),
@@ -297,6 +403,21 @@ export const ContractorsDirectoryPage = () => {
     const trimmedCompany = formData.company.trim();
     const trimmedEmail = formData.email.trim();
 
+    const formattedBusinessAddress = formatStructuredAddress({
+      street: formData.businessStreet,
+      city: formData.businessCity,
+      state: formData.businessState,
+      zip: formData.businessZip,
+    });
+    const formattedShippingAddress = formData.sameAsBusiness
+      ? formattedBusinessAddress
+      : formatStructuredAddress({
+          street: formData.shippingStreet,
+          city: formData.shippingCity,
+          state: formData.shippingState,
+          zip: formData.shippingZip,
+        });
+
     setIsSubmitting(true);
     try {
       // Check centralized public.users table for email uniqueness across all roles
@@ -340,8 +461,8 @@ export const ContractorsDirectoryPage = () => {
             email: trimmedEmail,
             phone: formData.phone.trim() || null,
             region: formData.region.trim() || null,
-            business_address: formData.businessAddress.trim() || null,
-            shipping_address: formData.shippingAddress.trim() || null,
+            business_address: formattedBusinessAddress,
+            shipping_address: formattedShippingAddress,
             epa_license: formData.epaLicense.trim() || null,
             state_license: formData.stateLicense.trim() || null,
             epa_certified: !!formData.epaLicense.trim(),
@@ -421,8 +542,8 @@ export const ContractorsDirectoryPage = () => {
             email: trimmedEmail,
             phone: formData.phone.trim() || null,
             region: formData.region.trim() || null,
-            business_address: formData.businessAddress.trim() || null,
-            shipping_address: formData.shippingAddress.trim() || null,
+            business_address: formattedBusinessAddress,
+            shipping_address: formattedShippingAddress,
             epa_license: formData.epaLicense.trim() || null,
             state_license: formData.stateLicense.trim() || null,
             epa_certified: !!formData.epaLicense.trim(),
@@ -699,13 +820,29 @@ export const ContractorsDirectoryPage = () => {
             />
           </div>
 
-          <InputField
-            label="Service Region"
-            type="text"
-            placeholder="e.g. Northern California"
-            value={formData.region}
-            onChange={(e) => updateForm({ region: e.target.value })}
-          />
+          <div>
+            <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Service Region
+            </label>
+            <CustomSelect
+              value={formData.region}
+              placeholder="Select Service Region"
+              onChange={(e) => updateForm({ region: e.target.value })}
+              className="w-full"
+              size="md"
+            >
+              <option value="">Select Service Region</option>
+              {regionNames.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+              {formData.region &&
+                !regionNames.some((r) => r.toLowerCase() === formData.region.toLowerCase()) && (
+                  <option value={formData.region}>{formData.region}</option>
+                )}
+            </CustomSelect>
+          </div>
         </div>
 
         <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-4">
@@ -766,22 +903,103 @@ export const ContractorsDirectoryPage = () => {
             onChange={(e) => updateForm({ specialties: e.target.value })}
           />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-3 pt-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Business Address
+            </p>
             <InputField
-              label="Business Address"
+              label="Street Address"
               type="text"
-              placeholder="Street, City, State, ZIP"
-              value={formData.businessAddress}
-              onChange={(e) => updateForm({ businessAddress: e.target.value })}
+              placeholder="e.g. 742 Evergreen Terrace"
+              value={formData.businessStreet}
+              onChange={(e) => updateForm({ businessStreet: e.target.value })}
             />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <InputField
+                label="City"
+                type="text"
+                placeholder="e.g. Sacramento"
+                value={formData.businessCity}
+                onChange={(e) => updateForm({ businessCity: e.target.value })}
+              />
+              <InputField
+                label="State"
+                type="text"
+                placeholder="e.g. CA"
+                value={formData.businessState}
+                onChange={(e) => updateForm({ businessState: e.target.value })}
+              />
+              <InputField
+                label="ZIP Code"
+                type="text"
+                placeholder="e.g. 95814"
+                value={formData.businessZip}
+                onChange={(e) => updateForm({ businessZip: e.target.value })}
+                className="font-mono"
+              />
+            </div>
+          </div>
 
-            <InputField
-              label="Shipping Address"
-              type="text"
-              placeholder="Parts / Depot Shipping Address"
-              value={formData.shippingAddress}
-              onChange={(e) => updateForm({ shippingAddress: e.target.value })}
-            />
+          <div className="space-y-3 pt-2 border-t border-slate-200/80 dark:border-[#383E47]">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Shipping Address (Parts / Depot)
+              </p>
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={!!formData.sameAsBusiness}
+                  onChange={(e) => updateForm({ sameAsBusiness: e.target.checked })}
+                  className="rounded border-slate-300 text-[#5A633C] focus:ring-[#5A633C]"
+                />
+                <span>Same as Business Address</span>
+              </label>
+            </div>
+
+            {formData.sameAsBusiness ? (
+              <div className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1A1D21] border border-slate-200/80 dark:border-[#383E47] text-xs text-slate-600 dark:text-slate-300">
+                {formatStructuredAddress({
+                  street: formData.businessStreet,
+                  city: formData.businessCity,
+                  state: formData.businessState,
+                  zip: formData.businessZip,
+                }) || 'Will mirror Business Address once entered above.'}
+              </div>
+            ) : (
+              <>
+                <InputField
+                  label="Street Address"
+                  type="text"
+                  placeholder="e.g. 1200 Depot Way"
+                  value={formData.shippingStreet}
+                  onChange={(e) => updateForm({ shippingStreet: e.target.value })}
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <InputField
+                    label="City"
+                    type="text"
+                    placeholder="e.g. Sacramento"
+                    value={formData.shippingCity}
+                    onChange={(e) => updateForm({ shippingCity: e.target.value })}
+                  />
+                  <InputField
+                    label="State"
+                    type="text"
+                    placeholder="e.g. CA"
+                    value={formData.shippingState}
+                    onChange={(e) => updateForm({ shippingState: e.target.value })}
+                  />
+                  <InputField
+                    label="ZIP Code"
+                    type="text"
+                    placeholder="e.g. 95814"
+                    value={formData.shippingZip}
+                    onChange={(e) => updateForm({ shippingZip: e.target.value })}
+                    className="font-mono"
+                  />
+                </div>
+              </>
+            )}
           </div>
 
           <div className={`grid grid-cols-1 ${isEditMode ? 'sm:grid-cols-2' : ''} gap-3`}>
@@ -1106,6 +1324,75 @@ export const ContractorsDirectoryPage = () => {
           </div>
         </div>
 
+        {/* Assigned Jobs & Installations */}
+        <div className="water-card p-6 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#1A1D21] space-y-4">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#2B3037]">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Assigned Jobs &amp; Installations ({assignedJobs.length})
+            </h3>
+            <span className="text-[11px] text-slate-400 dark:text-slate-500">
+              Live from Reservations
+            </span>
+          </div>
+
+          {loadingAssignedJobs ? (
+            <p className="text-xs text-slate-500 dark:text-slate-400 py-4">
+              Loading assigned jobs...
+            </p>
+          ) : assignedJobs.length === 0 ? (
+            <div className="p-5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D] text-center text-xs text-slate-500 dark:text-slate-400">
+              No reservations assigned to this contractor yet.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {assignedJobs.map((job) => (
+                <div
+                  key={job.id}
+                  className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {job.customer_name || 'Customer'}
+                      </span>
+                      {job.batch_code && (
+                        <span className="px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-white/10 font-mono text-[10.5px] text-slate-700 dark:text-slate-300">
+                          {job.batch_code}
+                        </span>
+                      )}
+                      <StatusPill status={job.status || 'Scheduled'} />
+                      {job.production_stage && (
+                        <span className="text-[11px] font-medium text-[#5A633C] dark:text-[#A4A77E]">
+                          Stage: {job.production_stage}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="w-3 h-3" />
+                        {[job.address, job.region].filter(Boolean).join(', ') || 'Address pending'}
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-mono">
+                        <Clock className="w-3 h-3" />
+                        {job.scheduled_date || 'Date TBD'}
+                        {job.installation_time_slot ? ` (${job.installation_time_slot})` : ''}
+                      </span>
+                    </div>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={ExternalLink}
+                    onClick={() => navigate(`/reservations/${job.id}`)}
+                  >
+                    View Reservation
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
         {contractorFormSheet}
         {deleteConfirmModal}
       </div>
@@ -1117,7 +1404,7 @@ export const ContractorsDirectoryPage = () => {
       <PageHeader
         compact
         icon={HardHat}
-        title="Contractors"
+        title="Contractor Management"
         subtitle="Vetted installer network, licensing credentials, and customer performance ratings."
         actions={
           <Button icon={Plus} onClick={handleOpenAdd}>

@@ -231,6 +231,9 @@ create table if not exists public.contractors (
   specialties text,
   epa_certified boolean not null default false,
   coi_verified boolean not null default false,
+  questionnaire_score integer not null default 0,
+  documents jsonb not null default '[]'::jsonb,
+  rejection_reason text,
   approval_status text not null default 'Pending'
     check (approval_status in ('Pending', 'Approved', 'Rejected', 'Suspended')),
   availability_status text not null default 'Available',
@@ -343,6 +346,8 @@ create table if not exists public.reservations (
   estimated_fulfillment date,
   scheduled_date date,
   installation_time_slot text,
+  assigned_contractor_id uuid references public.contractors(id) on delete set null,
+  assigned_contractor_name text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -362,9 +367,19 @@ create table if not exists public.installations_qc (
   job_code text unique not null,
   reservation_id uuid references public.reservations(id) on delete set null,
   contractor_id uuid references public.contractors(id) on delete set null,
+  contractor_name text,
   customer_name text not null,
   location text,
+  scheduled_date date,
+  time_slot text,
   delta_t numeric(5, 2),
+  airflow_cfm numeric(7, 2),
+  return_temp numeric(5, 2),
+  supply_temp numeric(5, 2),
+  rfid_logs jsonb not null default '[]'::jsonb,
+  completion_photos jsonb not null default '[]'::jsonb,
+  qc_cert_id text,
+  flag_reason text,
   qc_status text not null default 'Pending Review'
     check (qc_status in ('Pending Review', 'Passed', 'Flagged', 'Correction Submitted')),
   notes text,
@@ -610,3 +625,57 @@ create policy "Admins full access on regions"
   on public.regions for all
   using (public.is_admin_user())
   with check (public.is_admin_user());
+
+-- ==============================================================================
+-- Scheduling Time Slots (3-Hour Dispatch Windows)
+-- ==============================================================================
+create table if not exists public.scheduling_slots (
+  id uuid primary key default gen_random_uuid(),
+  time_window text not null,
+  region text not null default 'All Regions',
+  capacity integer not null default 100,
+  booked_jobs integer not null default 0,
+  status text not null default 'Open'
+    check (status in ('Open', 'Almost Full', 'Full', 'Disabled')),
+  start_time text,
+  end_time text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create trigger trg_scheduling_slots_updated_at
+  before update on public.scheduling_slots
+  for each row execute function public.set_updated_at();
+
+alter table public.scheduling_slots enable row level security;
+
+create policy "Anyone can view open scheduling slots"
+  on public.scheduling_slots for select
+  using (status <> 'Disabled');
+
+create policy "Admins full access on scheduling_slots"
+  on public.scheduling_slots for all
+  using (public.is_admin_user())
+  with check (public.is_admin_user());
+
+-- Safe incremental column additions for existing databases
+alter table public.contractors
+  add column if not exists questionnaire_score integer not null default 0,
+  add column if not exists documents jsonb not null default '[]'::jsonb,
+  add column if not exists rejection_reason text;
+
+alter table public.reservations
+  add column if not exists assigned_contractor_id uuid references public.contractors(id) on delete set null,
+  add column if not exists assigned_contractor_name text;
+
+alter table public.installations_qc
+  add column if not exists contractor_name text,
+  add column if not exists scheduled_date date,
+  add column if not exists time_slot text,
+  add column if not exists airflow_cfm numeric(7, 2),
+  add column if not exists return_temp numeric(5, 2),
+  add column if not exists supply_temp numeric(5, 2),
+  add column if not exists rfid_logs jsonb not null default '[]'::jsonb,
+  add column if not exists completion_photos jsonb not null default '[]'::jsonb,
+  add column if not exists qc_cert_id text,
+  add column if not exists flag_reason text;

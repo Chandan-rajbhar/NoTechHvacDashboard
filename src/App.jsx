@@ -284,14 +284,14 @@ export default function App() {
               }
             />
             {/* Investors Section Routes */}
-            <Route
+            {/* <Route
               path="investor-overview"
               element={
                 <Suspense fallback={loaderFallback}>
                   <InvestorOverviewPage />
                 </Suspense>
               }
-            />
+            /> */}
             <Route
               path="investors"
               element={

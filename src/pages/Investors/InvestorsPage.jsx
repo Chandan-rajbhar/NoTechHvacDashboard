@@ -1147,7 +1147,7 @@ export const InvestorsPage = () => {
       <PageHeader
         compact
         icon={Users}
-        title="Investors"
+        title="Investor Management"
         subtitle="Manage investor profiles and accreditation."
         actions={
           <Button icon={Plus} onClick={handleOpenAdd}>

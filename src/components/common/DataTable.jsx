@@ -49,6 +49,7 @@ export const DataTable = ({
   activeFilters = {},
   onFilterChange,
   actions,
+  showViewToggle = true,
   pageSize: initialPageSize = 10,
   emptyTitle = 'No records found',
   emptyMessage = 'No matching data found for the current search and filter criteria.',
@@ -167,7 +168,7 @@ export const DataTable = ({
     );
   };
 
-  const viewToggle = (
+  const viewToggle = showViewToggle ? (
     <div
       role="group"
       aria-label="View mode"
@@ -202,7 +203,7 @@ export const DataTable = ({
         <LayoutGrid className="w-4 h-4" strokeWidth={2.5} />
       </button>
     </div>
-  );
+  ) : null;
 
   return (
     <div className="w-full space-y-3">

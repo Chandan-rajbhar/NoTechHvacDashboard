@@ -1084,7 +1084,7 @@ export const CustomersPage = () => {
         </div>
 
         {/* Segmented Sub-Tabs Navigation Bar */}
-        <div className="p-1.5 bg-white dark:bg-[#1A1D21] border border-slate-200/90 dark:border-white/10 rounded-2xl inline-flex items-center gap-1 overflow-x-auto scrollbar-none max-w-full shadow-2xs">
+        <div className="p-1 bg-white dark:bg-[#1A1D21] border border-slate-200/90 dark:border-white/10 rounded-xl inline-flex items-center gap-1 overflow-x-auto scrollbar-none max-w-full shadow-2xs">
           {[
             { id: 'overview', title: 'Overview', icon: Eye },
             { id: 'reservations', title: 'Reservations', badge: `${customerReservations.length}`, icon: ClipboardCheck },
@@ -1101,7 +1101,7 @@ export const CustomersPage = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => setProfileTab(tab.id)}
-                className={`group relative flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold tracking-tight whitespace-nowrap border transition-colors duration-150 cursor-pointer ${isActive
+                className={`group relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold tracking-tight whitespace-nowrap border transition-colors duration-150 cursor-pointer ${isActive
                   ? 'bg-[#5A633C] dark:bg-[#A4A77E] text-white dark:text-[#121417] border-[#5A633C] dark:border-[#A4A77E] shadow-xs'
                   : 'bg-transparent text-slate-600 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-white hover:bg-[#F3F5F0] dark:hover:bg-[#232721]'
                   }`}
@@ -1115,7 +1115,7 @@ export const CustomersPage = () => {
                 <span className="font-sans">{tab.title}</span>
                 {tab.badge && (
                   <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border border-transparent transition-colors ${isActive
+                    className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border border-transparent leading-none transition-colors ${isActive
                       ? 'bg-white/20 text-white dark:bg-black/15 dark:text-[#121417]'
                       : 'bg-slate-200/70 text-slate-600 dark:bg-white/10 dark:text-slate-300'
                       }`}
@@ -1785,7 +1785,7 @@ export const CustomersPage = () => {
       <PageHeader
         compact
         icon={Users}
-        title="Customers"
+        title="Customer Management"
         subtitle="Customer accounts, batch associations, and delivery status."
         actions={
           <Button icon={Plus} onClick={() => setIsAddCustModalOpen(true)}>

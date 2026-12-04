@@ -47,6 +47,7 @@ export const ReservationDetailsPage = () => {
   const [reservation, setReservation] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [approvedContractors, setApprovedContractors] = useState([]);
 
   // Anchored Action Dropdowns / Popovers
   const [openMenu, setOpenMenu] = useState(null); // 'status' | 'stage' | 'batch' | 'fulfillment' | null
@@ -101,6 +102,15 @@ export const ReservationDetailsPage = () => {
 
         const [mapped] = await enrichReservationRows([data], supabase);
         if (active) setReservation(mapped || null);
+
+        const { data: contractorsData } = await supabase
+          .from('contractors')
+          .select('id, company_name, contact_name, region, approval_status, availability_status')
+          .eq('approval_status', 'Approved')
+          .order('contact_name', { ascending: true });
+        if (active && Array.isArray(contractorsData)) {
+          setApprovedContractors(contractorsData);
+        }
       } catch (err) {
         addToast(err?.message || 'Failed to load reservation details', 'error');
       } finally {
@@ -131,6 +141,8 @@ export const ReservationDetailsPage = () => {
           estimatedFulfillment: updatedRow.estimated_fulfillment || '',
           installationDate: updatedRow.scheduled_date || '',
           installationTimeSlot: updatedRow.installation_time_slot || '',
+          assignedContractorId: updatedRow.assigned_contractor_id ?? prev.assignedContractorId,
+          assignedContractorName: updatedRow.assigned_contractor_name ?? prev.assignedContractorName,
           updatedAt: updatedRow.updated_at || prev.updatedAt,
           timeline: buildTimeline(updatedRow),
         }
@@ -472,7 +484,7 @@ export const ReservationDetailsPage = () => {
   const stageSelectOptions = STAGE_OPTIONS.filter((opt, idx) => {
     if (opt === 'Reservation' || !hasBatch) return false;
     if (idx <= currentStageIndex) return false;
-    if (opt === 'Installed' && !canMarkCompleted) return false;
+    if (opt === 'Installed') return false;
     return true;
   }).map((opt) => ({
     value: opt,
@@ -655,6 +667,96 @@ export const ReservationDetailsPage = () => {
                 options={statusSelectOptions}
                 align="right"
                 minWidth={190}
+              />
+            )}
+
+            {(['Ready', 'Installed'].includes(reservation.productionStage) ||
+              reservation.status === 'Scheduled') && (
+              <CustomSelect
+                variant="button"
+                size="sm"
+                searchable
+                searchPlaceholder="Search approved contractor..."
+                displayLabel={
+                  reservation.assignedContractorName
+                    ? 'Change Contractor'
+                    : 'Assign Contractor'
+                }
+                value={reservation.assignedContractorId || ''}
+                disabled={isSubmitting}
+                align="right"
+                minWidth={240}
+                onChange={async (e) => {
+                  const selectedId = e.target.value;
+                  const chosen = approvedContractors.find((c) => c.id === selectedId);
+                  if (!chosen) return;
+                  const displayName = chosen.contact_name || chosen.company_name;
+
+                  if (
+                    supabase &&
+                    reservation.installationDate &&
+                    reservation.installationTimeSlot
+                  ) {
+                    const { data: conflicts } = await supabase
+                      .from('reservations')
+                      .select('id, customer_name')
+                      .eq('assigned_contractor_id', chosen.id)
+                      .eq('scheduled_date', reservation.installationDate)
+                      .eq('installation_time_slot', reservation.installationTimeSlot)
+                      .neq('id', reservation.id)
+                      .not('status', 'in', '(Cancelled,Completed)')
+                      .limit(1);
+
+                    if (Array.isArray(conflicts) && conflicts.length > 0) {
+                      addToast(
+                        `${displayName} is already booked on ${reservation.installationDate} (${reservation.installationTimeSlot}) for ${conflicts[0].customer_name || 'another customer'}.`,
+                        'error'
+                      );
+                      return;
+                    }
+                  }
+
+                  await handleUpdateField(
+                    {
+                      assigned_contractor_id: chosen.id,
+                      assigned_contractor_name: displayName,
+                    },
+                    `Assigned contractor ${displayName}`
+                  );
+                  if (reservation.customerId && supabase) {
+                    await supabase
+                      .from('customers')
+                      .update({
+                        assigned_contractor_id: chosen.id,
+                        assigned_contractor_name: displayName,
+                      })
+                      .eq('id', reservation.customerId);
+                  }
+                }}
+                options={[
+                  ...approvedContractors
+                    .filter(
+                      (c) =>
+                        !reservation.region ||
+                        !c.region ||
+                        c.region.toLowerCase() === reservation.region.toLowerCase()
+                    )
+                    .map((c) => ({
+                      label: `${c.contact_name || c.company_name}${c.region ? ` · ${c.region}` : ''}`,
+                      value: c.id,
+                    })),
+                  ...approvedContractors
+                    .filter(
+                      (c) =>
+                        reservation.region &&
+                        c.region &&
+                        c.region.toLowerCase() !== reservation.region.toLowerCase()
+                    )
+                    .map((c) => ({
+                      label: `${c.contact_name || c.company_name} · ${c.region} (Other Region)`,
+                      value: c.id,
+                    })),
+                ]}
               />
             )}
 
@@ -896,13 +998,19 @@ export const ReservationDetailsPage = () => {
 
               <div className="flex items-start gap-2.5 pt-2 border-t border-slate-100 dark:border-[#2B3037]">
                 <Wrench className="w-4 h-4 text-[#73784F] dark:text-[#A4A77E] mt-0.5 flex-shrink-0" />
-                <div>
+                <div className="flex-1 min-w-0">
                   <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10.5px]">
                     Assigned Certified Technician
                   </span>
                   <span className="font-bold text-slate-900 dark:text-white">
                     {reservation.assignedContractorName || 'Pending Contractor Assignment'}
                   </span>
+                  {!(['Ready', 'Installed'].includes(reservation.productionStage) ||
+                    reservation.status === 'Scheduled') && (
+                    <p className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] mt-1">
+                      Contractor assignment unlocks once stage reaches Ready.
+                    </p>
+                  )}
                 </div>
               </div>
             </div>

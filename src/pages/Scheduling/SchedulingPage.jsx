@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Calendar as CalendarIcon,
   Clock,
@@ -19,210 +19,131 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
+import { Button } from '../../components/common/Button';
 import { SlideOverPanel } from '../../components/common/SlideOverPanel';
 import { DataTable } from '../../components/common/DataTable';
 import { CustomSelect } from '../../components/common/CustomSelect';
+import { InputField } from '../../components/common/InputField';
 import { StatusPill } from '../../components/common/StatusPill';
 import { RowActionsMenu } from '../../components/common/RowActionsMenu';
 import { KpiCard } from '../../components/common/KpiCard';
-import { MockService } from '../../data/mockService';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useApp } from '../../context/AppContext';
+
+const formatTime12h = (time24) => {
+  if (!time24 || !String(time24).includes(':')) return '';
+  const [hStr, mStr] = String(time24).split(':');
+  const h = Number(hStr);
+  const m = Number(mStr);
+  if (Number.isNaN(h) || Number.isNaN(m)) return '';
+  const period = h >= 12 ? 'PM' : 'AM';
+  const hour12 = h % 12 === 0 ? 12 : h % 12;
+  return `${String(hour12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${period}`;
+};
+
+const buildTimeWindowLabel = (startTime, endTime) => {
+  const s = formatTime12h(startTime);
+  const e = formatTime12h(endTime);
+  return s && e ? `${s} - ${e}` : '';
+};
+
+const timeToMinutes = (time24) => {
+  if (!time24 || !String(time24).includes(':')) return NaN;
+  const [hStr, mStr] = String(time24).split(':');
+  return Number(hStr) * 60 + Number(mStr);
+};
+
+const mapSlotRow = (row) => ({
+  id: row.id,
+  timeWindow: row.time_window,
+  region: row.region || 'All Regions',
+  capacity: Number(row.capacity) || 0,
+  bookedJobs: Number(row.booked_jobs) || 0,
+  status: row.status || 'Open',
+  startTime: row.start_time || '08:00',
+  endTime: row.end_time || '11:00',
+});
+
+const mapReservationToDispatchJob = (row) => ({
+  id: row.batch_code || `RES-${String(row.id).slice(0, 6).toUpperCase()}`,
+  reservationId: row.id,
+  customerId: row.customer_id || null,
+  customer: row.customer_name || 'Customer',
+  customerAddress: row.address || 'Address pending',
+  tech: row.assigned_contractor_name || 'Unassigned',
+  assignedContractorId: row.assigned_contractor_id || '',
+  date: row.scheduled_date || '',
+  timeWindow: row.installation_time_slot || '',
+  region: row.region || 'Unassigned',
+  tonnage: row.tonnage || '3.0 Ton',
+  status: row.status || 'Scheduled',
+});
 
 export const SchedulingPage = () => {
   const { addToast } = useApp();
   const [activeTab, setActiveTab] = useState('time-slots'); // 'time-slots' | 'dispatch'
+  const [loading, setLoading] = useState(true);
+  const [regionNames, setRegionNames] = useState([]);
+  const [slotsData, setSlotsData] = useState([]);
+  const [dispatchJobs, setDispatchJobs] = useState([]);
+  const [contractorsList, setContractorsList] = useState([]);
+  const [slotFilters, setSlotFilters] = useState({ status: 'all', region: 'all' });
+  const [dispatchFilters, setDispatchFilters] = useState({ status: 'all', region: 'all' });
 
-  // Full 5 region names
-  const REGION_NAMES = [
-    'Northern California (Sacramento)',
-    'Bay Area (San Jose)',
-    'Central Valley (Fresno)',
-    'North Bay (Santa Rosa)',
-    'Sierra Foothills (Auburn)',
-  ];
+  const fetchSchedulingData = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase) {
+      setSlotsData([]);
+      setDispatchJobs([]);
+      setContractorsList([]);
+      setRegionNames([]);
+      setLoading(false);
+      return;
+    }
 
-  // Seeded 8 default windows with full region names
-  const [slotsData, setSlotsData] = useState([
-    {
-      id: 'slot-1',
-      timeWindow: '7 AM – 10 AM',
-      region: 'Northern California (Sacramento)',
-      capacity: 400,
-      bookedJobs: 352,
-      status: 'Almost Full',
-      startTime: '07:00',
-      endTime: '10:00',
-    },
-    {
-      id: 'slot-2',
-      timeWindow: '10 AM – 1 PM',
-      region: 'Bay Area (San Jose)',
-      capacity: 250,
-      bookedJobs: 230,
-      status: 'Almost Full',
-      startTime: '10:00',
-      endTime: '13:00',
-    },
-    {
-      id: 'slot-3',
-      timeWindow: '1 PM – 4 PM',
-      region: 'Central Valley (Fresno)',
-      capacity: 180,
-      bookedJobs: 140,
-      status: 'Open',
-      startTime: '13:00',
-      endTime: '16:00',
-    },
-    {
-      id: 'slot-4',
-      timeWindow: '4 PM – 7 PM',
-      region: 'North Bay (Santa Rosa)',
-      capacity: 100,
-      bookedJobs: 64,
-      status: 'Open',
-      startTime: '16:00',
-      endTime: '19:00',
-    },
-    {
-      id: 'slot-5',
-      timeWindow: '7 PM – 10 PM',
-      region: 'Sierra Foothills (Auburn)',
-      capacity: 90,
-      bookedJobs: 41,
-      status: 'Open',
-      startTime: '19:00',
-      endTime: '22:00',
-    },
-    {
-      id: 'slot-6',
-      timeWindow: '10 PM – 1 AM',
-      region: 'Northern California (Sacramento)',
-      capacity: 120,
-      bookedJobs: 120,
-      status: 'Full',
-      startTime: '22:00',
-      endTime: '01:00',
-    },
-    {
-      id: 'slot-7',
-      timeWindow: '1 AM – 4 AM',
-      region: 'Bay Area (San Jose)',
-      capacity: 80,
-      bookedJobs: 12,
-      status: 'Open',
-      startTime: '01:00',
-      endTime: '04:00',
-    },
-    {
-      id: 'slot-8',
-      timeWindow: '4 AM – 7 AM',
-      region: 'Central Valley (Fresno)',
-      capacity: 80,
-      bookedJobs: 0,
-      status: 'Disabled',
-      startTime: '04:00',
-      endTime: '07:00',
-    },
-  ]);
+    setLoading(true);
+    try {
+      const [slotsRes, regionsRes, reservationsRes, contractorsRes] = await Promise.all([
+        supabase.from('scheduling_slots').select('*').order('start_time', { ascending: true }),
+        supabase.from('regions').select('name').eq('is_active', true).order('name', { ascending: true }),
+        supabase
+          .from('reservations')
+          .select('*')
+          .or('production_stage.in.(Ready,Installed),status.in.(Scheduled,Completed),scheduled_date.not.is.null')
+          .order('scheduled_date', { ascending: true }),
+        supabase
+          .from('contractors')
+          .select('*')
+          .eq('approval_status', 'Approved')
+          .order('contact_name', { ascending: true }),
+      ]);
 
-  // Dispatched Jobs List
-  const [dispatchJobs, setDispatchJobs] = useState([
-    {
-      id: 'JOB-101',
-      customer: 'David Sterling',
-      customerAddress: '482 Maple St, Springfield, CA',
-      tech: 'Marcus Vance',
-      date: '2026-10-24',
-      timeWindow: '10 AM – 1 PM',
-      region: 'Northern California (Sacramento)',
-      tonnage: '3.0 Ton',
-      status: 'Scheduled',
-    },
-    {
-      id: 'JOB-102',
-      customer: 'Sarah Jenkins',
-      customerAddress: '104 Oak Dr, Sacramento, CA',
-      tech: 'Elena Rostova',
-      date: '2026-10-24',
-      timeWindow: '1 PM – 4 PM',
-      region: 'Northern California (Sacramento)',
-      tonnage: '4.0 Ton',
-      status: 'Upcoming',
-    },
-    {
-      id: 'JOB-103',
-      customer: 'Robert Vance Jr.',
-      customerAddress: '728 Granite Rd, Roseville, CA',
-      tech: 'Marcus Vance',
-      date: '2026-10-24',
-      timeWindow: '7 AM – 10 AM',
-      region: 'Northern California (Sacramento)',
-      tonnage: '2.5 Ton',
-      status: 'Completed',
-    },
-    {
-      id: 'JOB-104',
-      customer: 'Linda Zhao',
-      customerAddress: '310 Marina Blvd, San Leandro, CA',
-      tech: 'Darnell Washington',
-      date: '2026-10-24',
-      timeWindow: '4 PM – 7 PM',
-      region: 'Bay Area (San Jose)',
-      tonnage: '5.0 Ton',
-      status: 'In Progress',
-    },
-    {
-      id: 'JOB-108',
-      customer: 'Marcus Thorne',
-      customerAddress: '55 Creek Way, Folsom, CA',
-      tech: 'Javier Gomez',
-      date: '2026-10-24',
-      timeWindow: '10 AM – 1 PM',
-      region: 'Northern California (Sacramento)',
-      tonnage: '3.0 Ton',
-      status: 'Scheduled',
-    },
-    {
-      id: 'JOB-109',
-      customer: 'Claire Bennett',
-      customerAddress: '912 Valley Pines, Chico, CA',
-      tech: 'Elena Rostova',
-      date: '2026-10-24',
-      timeWindow: '7 PM – 10 PM',
-      region: 'Central Valley (Fresno)',
-      tonnage: '2.0 Ton',
-      status: 'Scheduled',
-    },
-    {
-      id: 'JOB-110',
-      customer: 'Anthony Reyes',
-      customerAddress: '18 Vine Ave, Santa Rosa, CA',
-      tech: 'Darnell Washington',
-      date: '2026-10-25',
-      timeWindow: '10 AM – 1 PM',
-      region: 'North Bay (Santa Rosa)',
-      tonnage: '3.5 Ton',
-      status: 'Scheduled',
-    },
-    {
-      id: 'JOB-111',
-      customer: 'Emily Watson',
-      customerAddress: '400 Ridge Rd, Auburn, CA',
-      tech: 'Marcus Vance',
-      date: '2026-10-25',
-      timeWindow: '1 PM – 4 PM',
-      region: 'Sierra Foothills (Auburn)',
-      tonnage: '4.0 Ton',
-      status: 'Scheduled',
-    },
-  ]);
+      if (slotsRes.error) throw slotsRes.error;
+      if (regionsRes.error) throw regionsRes.error;
+      if (reservationsRes.error) throw reservationsRes.error;
+      if (contractorsRes.error) throw contractorsRes.error;
+
+      setRegionNames((regionsRes.data || []).map((r) => r.name).filter(Boolean));
+      setSlotsData((slotsRes.data || []).map(mapSlotRow));
+      setDispatchJobs((reservationsRes.data || []).map(mapReservationToDispatchJob));
+      setContractorsList(contractorsRes.data || []);
+    } catch (err) {
+      addToast(err?.message || 'Failed to load scheduling data', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [addToast]);
+
+  useEffect(() => {
+    fetchSchedulingData();
+  }, [fetchSchedulingData]);
 
   // Dispatch Filters
   const [filterDate, setFilterDate] = useState('');
   const [filterRegion, setFilterRegion] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
 
-  // Add / Edit Slot Modal State
+  // Add / Edit / View Slot Modal State
+  const [selectedSlot, setSelectedSlot] = useState(null);
   const [isSlotModalOpen, setIsSlotModalOpen] = useState(false);
   const [editingSlot, setEditingSlot] = useState(null);
   const [slotFormData, setSlotFormData] = useState({
@@ -253,15 +174,18 @@ export const SchedulingPage = () => {
     [slotsData]
   );
 
+  const [slotFormError, setSlotFormError] = useState('');
+
   // Handle Add/Edit Slot
   const handleOpenAddSlot = () => {
     setEditingSlot(null);
+    setSlotFormError('');
     setSlotFormData({
-      timeWindow: '8 AM – 11 AM',
-      startTime: '08:00',
-      endTime: '11:00',
-      region: 'Northern California (Sacramento)',
-      capacity: 200,
+      timeWindow: '',
+      startTime: '',
+      endTime: '',
+      region: '',
+      capacity: '',
       status: 'Open',
     });
     setIsSlotModalOpen(true);
@@ -269,52 +193,122 @@ export const SchedulingPage = () => {
 
   const handleOpenEditSlot = (slot) => {
     setEditingSlot(slot);
+    setSlotFormError('');
+    const startVal = slot.startTime || '08:00';
+    const endVal = slot.endTime || '11:00';
     setSlotFormData({
-      timeWindow: slot.timeWindow,
-      startTime: slot.startTime || '08:00',
-      endTime: slot.endTime || '11:00',
-      region: slot.region,
+      timeWindow: buildTimeWindowLabel(startVal, endVal) || slot.timeWindow,
+      startTime: startVal,
+      endTime: endVal,
+      region: slot.region || 'All Regions',
       capacity: slot.capacity,
-      status: slot.status,
+      status: slot.status || 'Open',
     });
     setIsSlotModalOpen(true);
   };
 
-  const handleSaveSlot = (e) => {
+  const handleSaveSlot = async (e) => {
     e.preventDefault();
-    if (!slotFormData.timeWindow.trim()) {
-      addToast('Please specify a time window name', 'error');
+    setSlotFormError('');
+
+    const startVal = (slotFormData.startTime || '').trim();
+    const endVal = (slotFormData.endTime || '').trim();
+    const startMins = timeToMinutes(startVal);
+    const endMins = timeToMinutes(endVal);
+    const generatedLabel = buildTimeWindowLabel(startVal, endVal);
+    const selectedRegion = (slotFormData.region || '').trim();
+    const parsedCapacity = Number(slotFormData.capacity);
+
+    if (!startVal || !endVal || Number.isNaN(startMins) || Number.isNaN(endMins)) {
+      const msg = 'Please select both a valid Start Time and End Time.';
+      setSlotFormError(msg);
+      addToast(msg, 'error');
       return;
     }
 
-    if (editingSlot) {
-      setSlotsData((prev) =>
-        prev.map((s) =>
-          s.id === editingSlot.id
-            ? {
-                ...s,
-                ...slotFormData,
-                capacity: Number(slotFormData.capacity),
-              }
-            : s
-        )
-      );
-      addToast(`Time window ${slotFormData.timeWindow} updated`, 'success');
-    } else {
-      const newSlot = {
-        id: `slot-${Date.now()}`,
-        ...slotFormData,
-        capacity: Number(slotFormData.capacity),
-        bookedJobs: 0,
-      };
-      setSlotsData((prev) => [...prev, newSlot]);
-      addToast(`New time window ${slotFormData.timeWindow} added`, 'success');
+    if (endMins <= startMins) {
+      const msg = 'End Time must be later than Start Time.';
+      setSlotFormError(msg);
+      addToast(msg, 'error');
+      return;
     }
 
-    setIsSlotModalOpen(false);
+    if (!selectedRegion) {
+      const msg = 'Please select a Geographic Region / Hub.';
+      setSlotFormError(msg);
+      addToast(msg, 'error');
+      return;
+    }
+
+    if (!Number.isInteger(parsedCapacity) || parsedCapacity < 1 || parsedCapacity > 10000) {
+      const msg = 'Monthly Job Capacity must be a whole number between 1 and 10,000.';
+      setSlotFormError(msg);
+      addToast(msg, 'error');
+      return;
+    }
+
+    if (editingSlot && parsedCapacity < Number(editingSlot.bookedJobs || 0)) {
+      const msg = `Capacity cannot be less than already booked jobs (${editingSlot.bookedJobs}).`;
+      setSlotFormError(msg);
+      addToast(msg, 'error');
+      return;
+    }
+
+    const duplicate = slotsData.find(
+      (s) =>
+        s.id !== editingSlot?.id &&
+        (s.timeWindow || '').trim().toLowerCase() === generatedLabel.toLowerCase() &&
+        (s.region || '').trim().toLowerCase() === selectedRegion.toLowerCase()
+    );
+    if (duplicate) {
+      const msg = `A time window "${generatedLabel}" for "${selectedRegion}" already exists.`;
+      setSlotFormError(msg);
+      addToast(msg, 'error');
+      return;
+    }
+
+    if (!supabase) return;
+
+    const payload = {
+      time_window: generatedLabel,
+      start_time: startVal,
+      end_time: endVal,
+      region: selectedRegion,
+      capacity: parsedCapacity,
+      status: editingSlot ? slotFormData.status || 'Open' : 'Open',
+    };
+
+    try {
+      if (editingSlot) {
+        const { data, error } = await supabase
+          .from('scheduling_slots')
+          .update(payload)
+          .eq('id', editingSlot.id)
+          .select()
+          .single();
+        if (error) throw error;
+        const mapped = mapSlotRow(data);
+        setSlotsData((prev) => prev.map((s) => (s.id === mapped.id ? mapped : s)));
+        addToast(`Time window ${mapped.timeWindow} updated`, 'success');
+      } else {
+        const { data, error } = await supabase
+          .from('scheduling_slots')
+          .insert({ ...payload, booked_jobs: 0 })
+          .select()
+          .single();
+        if (error) throw error;
+        const mapped = mapSlotRow(data);
+        setSlotsData((prev) => [...prev, mapped]);
+        addToast(`New time window ${mapped.timeWindow} added`, 'success');
+      }
+      setIsSlotModalOpen(false);
+    } catch (err) {
+      addToast(err?.message || 'Failed to save time window', 'error');
+    }
   };
 
-  const handleToggleSlotStatus = (slot) => {
+  const handleToggleSlotStatus = async (slot) => {
+    if (!supabase) return;
     const newStatus = slot.status === 'Disabled' ? 'Open' : 'Disabled';
     if (newStatus === 'Disabled' && slot.bookedJobs > 0) {
       const confirm = window.confirm(
@@ -323,61 +317,102 @@ export const SchedulingPage = () => {
       if (!confirm) return;
     }
 
-    setSlotsData((prev) =>
-      prev.map((s) => (s.id === slot.id ? { ...s, status: newStatus } : s))
-    );
-    addToast(`Slot ${slot.timeWindow} marked as ${newStatus}`, 'info');
+    try {
+      const { error } = await supabase
+        .from('scheduling_slots')
+        .update({ status: newStatus })
+        .eq('id', slot.id);
+      if (error) throw error;
+      setSlotsData((prev) =>
+        prev.map((s) => (s.id === slot.id ? { ...s, status: newStatus } : s))
+      );
+      addToast(`Slot ${slot.timeWindow} marked as ${newStatus}`, 'info');
+    } catch (err) {
+      addToast(err?.message || 'Failed to update slot status', 'error');
+    }
   };
 
-  const handleDeleteSlot = (slot) => {
+  const handleDeleteSlot = async (slot) => {
+    if (!supabase) return;
     if (slot.bookedJobs > 0) {
       const confirm = window.confirm(
         `Warning: This slot has ${slot.bookedJobs} active booked job(s). Are you sure you want to remove it?`
       );
       if (!confirm) return;
-    } else {
-      if (!window.confirm(`Delete time slot window ${slot.timeWindow}?`)) return;
+    } else if (!window.confirm(`Delete time slot window ${slot.timeWindow}?`)) {
+      return;
     }
 
-    setSlotsData((prev) => prev.filter((s) => s.id !== slot.id));
-    addToast(`Time window ${slot.timeWindow} deleted`, 'info');
+    try {
+      const { error } = await supabase.from('scheduling_slots').delete().eq('id', slot.id);
+      if (error) throw error;
+      setSlotsData((prev) => prev.filter((s) => s.id !== slot.id));
+      addToast(`Time window ${slot.timeWindow} deleted`, 'info');
+    } catch (err) {
+      addToast(err?.message || 'Failed to delete time window', 'error');
+    }
   };
 
   // Reschedule Action
   const handleOpenReschedule = (job) => {
     setRescheduleJob(job);
-    setTargetDate(job.date || '2026-10-25');
+    setTargetDate(job.date || new Date().toISOString().split('T')[0]);
     setTargetTimeWindow(job.timeWindow || slotsData[0]?.timeWindow || '10 AM – 1 PM');
     setIsRescheduleOpen(true);
   };
 
-  const handleSaveReschedule = (e) => {
+  const handleSaveReschedule = async (e) => {
     e.preventDefault();
-    if (!rescheduleJob) return;
+    if (!rescheduleJob || !supabase) return;
 
-    setDispatchJobs((prev) =>
-      prev.map((j) =>
-        j.id === rescheduleJob.id
-          ? {
-              ...j,
-              date: targetDate,
-              timeWindow: targetTimeWindow,
-              status: 'Scheduled',
-            }
-          : j
-      )
-    );
+    try {
+      const { error } = await supabase
+        .from('reservations')
+        .update({
+          scheduled_date: targetDate,
+          installation_time_slot: targetTimeWindow,
+          status: 'Scheduled',
+        })
+        .eq('id', rescheduleJob.reservationId);
+      if (error) throw error;
 
-    setIsRescheduleOpen(false);
-    addToast(`Job ${rescheduleJob.id} rescheduled to ${targetDate} (${targetTimeWindow})`, 'success');
+      setDispatchJobs((prev) =>
+        prev.map((j) =>
+          j.id === rescheduleJob.id
+            ? {
+                ...j,
+                date: targetDate,
+                timeWindow: targetTimeWindow,
+                status: 'Scheduled',
+              }
+            : j
+        )
+      );
+
+      setIsRescheduleOpen(false);
+      addToast(`Job ${rescheduleJob.id} rescheduled to ${targetDate} (${targetTimeWindow})`, 'success');
+    } catch (err) {
+      addToast(err?.message || 'Failed to reschedule job', 'error');
+    }
   };
 
-  const handleCancelJob = (jobId) => {
-    if (window.confirm(`Are you sure you want to cancel dispatch ${jobId}?`)) {
+  const handleCancelJob = async (jobId) => {
+    const job = dispatchJobs.find((j) => j.id === jobId);
+    if (!job || !supabase) return;
+    if (!window.confirm(`Are you sure you want to cancel dispatch ${jobId}?`)) return;
+
+    try {
+      const { error } = await supabase
+        .from('reservations')
+        .update({ status: 'Cancelled' })
+        .eq('id', job.reservationId);
+      if (error) throw error;
       setDispatchJobs((prev) =>
         prev.map((j) => (j.id === jobId ? { ...j, status: 'Cancelled' } : j))
       );
       addToast(`Job ${jobId} has been cancelled`, 'info');
+    } catch (err) {
+      addToast(err?.message || 'Failed to cancel dispatch', 'error');
     }
   };
 
@@ -386,34 +421,39 @@ export const SchedulingPage = () => {
 
   const getRankedContractors = (job) => {
     if (!job) return [];
-    const contractors = MockService.getContractors();
-    const eligible = contractors.filter(
-      (c) => c.status !== 'Suspended' && c.status !== 'Under Review'
+    const eligible = contractorsList.filter(
+      (c) => c.availability_status !== 'Inactive' && c.approval_status === 'Approved'
     );
 
     const scored = eligible.map((c) => {
+      const name = c.contact_name || c.company_name;
       const hasSlotConflict = dispatchJobs.some(
         (j) =>
           j.id !== job.id &&
           j.status !== 'Cancelled' &&
-          j.tech === c.name &&
+          j.tech === name &&
           j.date === job.date &&
           j.timeWindow === job.timeWindow
       );
-      const isAvailable = c.status === 'Available' && !hasSlotConflict;
-      const radiusMiles = parseFloat(String(c.depotRadius || '10').replace(/[^\d.]/g, '')) || 10;
+      const isAvailable = c.availability_status === 'Available' && !hasSlotConflict;
+      const radiusMiles = Number(c.distance_miles) || 10;
       const regionMatch =
         job.region && c.region
-          ? job.region.toLowerCase().includes(c.region.split(' ')[0].toLowerCase())
+          ? job.region.toLowerCase().includes(c.region.toLowerCase()) ||
+            c.region.toLowerCase().includes(job.region.toLowerCase())
           : false;
 
-      const qualificationScore = c.verifiedByLocalMechanical !== false ? 40 : 20;
+      const qualificationScore = c.epa_certified && c.coi_verified ? 40 : 25;
       const availabilityScore = isAvailable ? 35 : hasSlotConflict ? 0 : 15;
       const geographyScore = (regionMatch ? 15 : 5) + Math.max(0, 15 - radiusMiles);
-      const ratingBonus = (c.rating || 4.5) * 2;
+      const ratingBonus = (Number(c.rating) || 4.5) * 2;
 
       return {
-        contractor: c,
+        contractor: {
+          ...c,
+          name,
+          company: c.company_name,
+        },
         isAvailable,
         hasSlotConflict,
         radiusMiles,
@@ -426,30 +466,56 @@ export const SchedulingPage = () => {
     return scored;
   };
 
-  const handleManualAssignContractor = (job, entry) => {
+  const handleManualAssignContractor = async (job, entry) => {
+    if (!supabase) return;
     const { contractor, isAvailable, radiusMiles } = entry;
-    const reason = `Manually Assigned: Qualified · ${isAvailable ? 'Available' : 'Schedule Override'} · ${radiusMiles} mi`;
+    const reason = `Assigned: Qualified · ${isAvailable ? 'Available' : 'Schedule Override'} · ${radiusMiles} mi`;
 
-    setDispatchJobs((prev) =>
-      prev.map((j) =>
-        j.id === job.id
-          ? {
-              ...j,
-              tech: contractor.name,
-              assignmentReason: reason,
-            }
-          : j
-      )
-    );
-    if (selectedJob?.id === job.id) {
-      setSelectedJob((prev) => ({
-        ...prev,
-        tech: contractor.name,
-        assignmentReason: reason,
-      }));
+    try {
+      const { error } = await supabase
+        .from('reservations')
+        .update({
+          assigned_contractor_id: contractor.id,
+          assigned_contractor_name: contractor.name,
+        })
+        .eq('id', job.reservationId);
+      if (error) throw error;
+
+      if (job.customerId) {
+        await supabase
+          .from('customers')
+          .update({
+            assigned_contractor_id: contractor.id,
+            assigned_contractor_name: contractor.name,
+          })
+          .eq('id', job.customerId);
+      }
+
+      setDispatchJobs((prev) =>
+        prev.map((j) =>
+          j.id === job.id
+            ? {
+                ...j,
+                tech: contractor.name,
+                assignedContractorId: contractor.id,
+                assignmentReason: reason,
+              }
+            : j
+        )
+      );
+      if (selectedJob?.id === job.id) {
+        setSelectedJob((prev) => ({
+          ...prev,
+          tech: contractor.name,
+          assignedContractorId: contractor.id,
+          assignmentReason: reason,
+        }));
+      }
+      setAssignModalJob(null);
+      addToast(`Assigned ${contractor.name} to ${job.id}`, 'success');
+    } catch (err) {
+      addToast(err?.message || 'Failed to assign contractor', 'error');
     }
-    setAssignModalJob(null);
-    addToast(`Assigned ${contractor.name} to ${job.id}`, 'success');
   };
 
   // Table 1: Time Slots Columns
@@ -620,235 +686,142 @@ export const SchedulingPage = () => {
     },
   ];
 
+  const slotFilterOptions = useMemo(
+    () => [
+      {
+        key: 'status',
+        label: 'All Statuses',
+        exact: true,
+        options: [
+          { label: 'Open', value: 'Open' },
+          { label: 'Almost Full', value: 'Almost Full' },
+          { label: 'Full', value: 'Full' },
+          { label: 'Disabled', value: 'Disabled' },
+        ],
+      },
+      {
+        key: 'region',
+        label: 'All Regions',
+        exact: true,
+        options: [
+          { label: 'All Regions', value: 'All Regions' },
+          ...regionNames.map((r) => ({ label: r, value: r })),
+        ],
+      },
+    ],
+    [regionNames]
+  );
+
+  const dispatchFilterOptions = useMemo(
+    () => [
+      {
+        key: 'status',
+        label: 'All Statuses',
+        exact: true,
+        options: [
+          { label: 'Scheduled', value: 'Scheduled' },
+          { label: 'Upcoming', value: 'Upcoming' },
+          { label: 'In Progress', value: 'In Progress' },
+          { label: 'Completed', value: 'Completed' },
+          { label: 'Cancelled', value: 'Cancelled' },
+        ],
+      },
+      {
+        key: 'region',
+        label: 'All Regions',
+        exact: true,
+        options: regionNames.map((r) => ({ label: r, value: r })),
+      },
+    ],
+    [regionNames]
+  );
+
   return (
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        compact
         icon={CalendarIcon}
-        title="Scheduling & Time Slots"
-        subtitle="Manage 8 designated service windows, regional hub capacity, and technician dispatches."
+        title="Time Slots"
+        subtitle="Manage 3-hour dispatch windows and regional hub booking capacity."
         actions={
-          <button
-            onClick={handleOpenAddSlot}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold clean-pill-active transition-all shadow-water"
-          >
-            <span>Add Time Slot</span>
-          </button>
+          <Button icon={Plus} onClick={handleOpenAddSlot}>
+            Add Time Slot
+          </Button>
         }
       />
 
-      {/* Summary Row of 4 KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 w-full">
+      {/* 4 Standard KPI Overview Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 w-full">
         <KpiCard
+          compact
+          accent="olive"
           title="Total Time Slots"
           value={totalSlots}
           subtext="Designated 3-hr service windows"
           icon={Clock}
-          trend="8 Windows"
-          trendType="neutral"
         />
 
         <KpiCard
+          compact
+          accent="blue"
           title="Booked Jobs"
           value={totalBooked}
           subtext={`${totalCapacity} slots total capacity`}
           icon={CalendarIcon}
-          trend={`${totalCapacity > 0 ? Math.round((totalBooked / totalCapacity) * 100) : 0}% Booked`}
-          trendType="positive"
-          progress={totalCapacity > 0 ? Math.round((totalBooked / totalCapacity) * 100) : 0}
         />
 
         <KpiCard
+          compact
+          accent="purple"
           title="Available Capacity"
           value={totalAvailable}
           subtext="Open booking capacity across hubs"
           icon={Layers}
-          trend={`${totalAvailable} Open`}
-          trendType="neutral"
         />
 
         <KpiCard
+          compact
+          accent="amber"
           title="Full Slots"
           value={fullSlotsCount}
-          subtext={fullSlotsCount > 0 ? "Requires capacity rebalance" : "All windows within capacity"}
+          subtext={fullSlotsCount > 0 ? 'Requires capacity rebalance' : 'All windows within capacity'}
           icon={fullSlotsCount > 0 ? Ban : Check}
-          trend={fullSlotsCount > 0 ? `${fullSlotsCount} Full` : "Optimal"}
-          trendType={fullSlotsCount > 0 ? "alert" : "positive"}
         />
       </div>
 
-      {/* Premium Segmented Tabs */}
-      <div className="p-1.5 bg-slate-200/70 dark:bg-[#181B1F] border border-slate-300/60 dark:border-white/10 rounded-2xl inline-flex items-center gap-1.5 overflow-x-auto scrollbar-none max-w-full shadow-inner backdrop-blur-md">
-        <button
-          onClick={() => setActiveTab('time-slots')}
-          className={`group relative flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs tracking-tight whitespace-nowrap transition-all duration-200 ${
-            activeTab === 'time-slots'
-              ? 'bg-white dark:bg-[#252A30] text-slate-900 dark:text-white font-semibold shadow-sm border border-slate-200/80 dark:border-white/10'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/5 font-medium'
-          }`}
-        >
-          <Clock
-            className={`w-3.5 h-3.5 transition-colors ${
-              activeTab === 'time-slots'
-                ? 'text-slate-900 dark:text-[#A4A77E]'
-                : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-700 dark:group-hover:text-slate-300'
-            }`}
-          />
-          <span className="font-sans">Time Slots</span>
-          <span
-            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full transition-all ${
-              activeTab === 'time-slots'
-                ? 'bg-slate-100 text-slate-800 dark:bg-white/15 dark:text-slate-200 border border-slate-200/80 dark:border-white/10'
-                : 'bg-slate-300/50 text-slate-600 dark:bg-white/5 dark:text-slate-400 group-hover:bg-slate-300/70 dark:group-hover:bg-white/10'
-            }`}
-          >
-            {slotsData.length} Windows
-          </span>
-        </button>
-        <button
-          onClick={() => setActiveTab('dispatch')}
-          className={`group relative flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs tracking-tight whitespace-nowrap transition-all duration-200 ${
-            activeTab === 'dispatch'
-              ? 'bg-white dark:bg-[#252A30] text-slate-900 dark:text-white font-semibold shadow-sm border border-slate-200/80 dark:border-white/10'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/5 font-medium'
-          }`}
-        >
-          <Truck
-            className={`w-3.5 h-3.5 transition-colors ${
-              activeTab === 'dispatch'
-                ? 'text-slate-900 dark:text-[#A4A77E]'
-                : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-700 dark:group-hover:text-slate-300'
-            }`}
-          />
-          <span className="font-sans">Dispatch Schedule</span>
-          <span
-            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full transition-all ${
-              activeTab === 'dispatch'
-                ? 'bg-slate-100 text-slate-800 dark:bg-white/15 dark:text-slate-200 border border-slate-200/80 dark:border-white/10'
-                : 'bg-slate-300/50 text-slate-600 dark:bg-white/5 dark:text-slate-400 group-hover:bg-slate-300/70 dark:group-hover:bg-white/10'
-            }`}
-          >
-            {dispatchJobs.length} Jobs
-          </span>
-        </button>
-      </div>
-
-      {/* TAB 1: Time Slots Table */}
-      {activeTab === 'time-slots' && (
-        <DataTable
-          columns={slotColumns}
-          data={slotsData}
-          searchPlaceholder="Search time window or regional hub..."
-          rowActions={(row) => [
-            {
-              label: 'Edit Time Slot',
-              icon: Edit,
-              onClick: () => handleOpenEditSlot(row),
-            },
-            {
-              label: row.status === 'Disabled' ? 'Enable Slot' : 'Disable Slot',
-              icon: Ban,
-              onClick: () => handleToggleSlotStatus(row),
-            },
-            { divider: true },
-            {
-              label: 'Delete Slot',
-              icon: Trash2,
-              variant: 'danger',
-              onClick: () => handleDeleteSlot(row),
-            },
-          ]}
-        />
-      )}
-
-      {/* TAB 2: Dispatch Schedule Table */}
-      {activeTab === 'dispatch' && (
-        <div className="space-y-4">
-          {/* Dispatch Filters Toolbar */}
-          <div className="flex items-center gap-3 flex-wrap p-4 rounded-[20px] bg-white dark:bg-[#1A1D21] border border-white/80 dark:border-white/10 shadow-water text-xs">
-            <div className="flex items-center gap-2">
-              <CalendarIcon className="w-4 h-4 text-slate-400" />
-              <input
-                type="date"
-                value={filterDate}
-                onChange={(e) => setFilterDate(e.target.value)}
-                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-800 dark:text-slate-200"
-              />
-              {filterDate && (
-                <button
-                  onClick={() => setFilterDate('')}
-                  className="text-[11px] text-slate-400 hover:text-slate-700 font-mono"
-                >
-                  Clear Date
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="text-slate-500 font-medium">Region:</span>
-              <CustomSelect
-                value={filterRegion}
-                onChange={(e) => setFilterRegion(e.target.value)}
-                size="sm"
-                minWidth={170}
-              >
-                <option value="all">All Regions</option>
-                {REGION_NAMES.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </CustomSelect>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="text-slate-500 font-medium">Status:</span>
-              <CustomSelect
-                value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
-                size="sm"
-                minWidth={140}
-              >
-                <option value="all">All Status</option>
-                <option value="Scheduled">Scheduled</option>
-                <option value="Upcoming">Upcoming</option>
-                <option value="In Progress">In Progress</option>
-                <option value="Completed">Completed</option>
-                <option value="Cancelled">Cancelled</option>
-              </CustomSelect>
-            </div>
-          </div>
-
-          <DataTable
-            columns={dispatchColumns}
-            data={filteredDispatch}
-            searchPlaceholder="Search customer, technician, address, or Job ID..."
-            rowActions={(row) => [
-              {
-                label: 'View Details',
-                icon: Eye,
-                onClick: () => setSelectedJob(row),
-              },
-              {
-                label: 'Assign Contractor',
-                icon: User,
-                onClick: () => setAssignModalJob(row),
-              },
-              {
-                label: 'Reschedule',
-                icon: CalendarIcon,
-                onClick: () => handleOpenReschedule(row),
-              },
-              { divider: true },
-              {
-                label: 'Cancel Dispatch',
-                icon: Trash2,
-                variant: 'danger',
-                onClick: () => handleCancelJob(row.id),
-              },
-            ]}
-          />
-        </div>
-      )}
+      {/* Time Slots Table */}
+      <DataTable
+        compact
+        showViewToggle={false}
+        columns={slotColumns}
+        data={slotsData}
+        searchPlaceholder="Search time window or regional hub..."
+        searchMaxWidthClass="md:max-w-xs"
+        alignFiltersLeft
+        filters={slotFilterOptions}
+        activeFilters={slotFilters}
+        onFilterChange={(k, v) => setSlotFilters((prev) => ({ ...prev, [k]: v }))}
+        pageSize={10}
+        rowActions={(row) => [
+          {
+            label: 'View Details',
+            icon: Eye,
+            onClick: () => setSelectedSlot(row),
+          },
+          {
+            label: 'Edit',
+            icon: Edit,
+            onClick: () => handleOpenEditSlot(row),
+          },
+          { divider: true },
+          {
+            label: 'Delete',
+            icon: Trash2,
+            variant: 'danger',
+            onClick: () => handleDeleteSlot(row),
+          },
+        ]}
+      />
 
       {/* Slide-In Panel 1: Add / Edit Time Slot Window */}
       <SlideOverPanel
@@ -859,74 +832,83 @@ export const SchedulingPage = () => {
         icon={Clock}
         footer={
           <div className="flex items-center justify-end gap-2.5 w-full">
-            <button
-              type="button"
-              onClick={() => setIsSlotModalOpen(false)}
-              className="px-4 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] font-semibold text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-100"
-            >
+            <Button variant="secondary" onClick={() => setIsSlotModalOpen(false)}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              form="slot-form"
-              className="px-5 py-2 rounded-xl clean-pill-active font-semibold shadow-sm text-xs"
-            >
+            </Button>
+            <Button type="submit" form="slot-form">
               Save Slot
-            </button>
+            </Button>
           </div>
         }
       >
         <form id="slot-form" onSubmit={handleSaveSlot} className="space-y-4 text-xs">
-          <div>
-            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Time Window Label *
-            </label>
-            <input
-              type="text"
+          {slotFormError && (
+            <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 text-red-700 dark:text-red-300 font-medium">
+              {slotFormError}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <InputField
+              label="Start Time"
               required
-              placeholder="e.g. 7 AM – 10 AM"
-              value={slotFormData.timeWindow}
-              onChange={(e) => setSlotFormData({ ...slotFormData, timeWindow: e.target.value })}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#A4A77E]"
+              type="time"
+              placeholder="Select start time"
+              value={slotFormData.startTime}
+              onChange={(e) => {
+                const nextStart = e.target.value;
+                setSlotFormError('');
+                setSlotFormData((prev) => ({
+                  ...prev,
+                  startTime: nextStart,
+                  timeWindow: buildTimeWindowLabel(nextStart, prev.endTime),
+                }));
+              }}
+            />
+            <InputField
+              label="End Time"
+              required
+              type="time"
+              placeholder="Select end time"
+              value={slotFormData.endTime}
+              onChange={(e) => {
+                const nextEnd = e.target.value;
+                setSlotFormError('');
+                setSlotFormData((prev) => ({
+                  ...prev,
+                  endTime: nextEnd,
+                  timeWindow: buildTimeWindowLabel(prev.startTime, nextEnd),
+                }));
+              }}
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Start Time
-              </label>
-              <input
-                type="time"
-                value={slotFormData.startTime}
-                onChange={(e) => setSlotFormData({ ...slotFormData, startTime: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                End Time
-              </label>
-              <input
-                type="time"
-                value={slotFormData.endTime}
-                onChange={(e) => setSlotFormData({ ...slotFormData, endTime: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white"
-              />
-            </div>
+          <div className="px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-[#22262C]/70 border border-slate-200/80 dark:border-[#383E47] flex items-center justify-between">
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              Time Window Label (Auto)
+            </span>
+            <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+              {buildTimeWindowLabel(slotFormData.startTime, slotFormData.endTime) || 'Select Start & End Time'}
+            </span>
           </div>
 
           <div>
-            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Geographic Region / Hub
+            <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Geographic Region / Hub<span className="text-red-500 ml-0.5">*</span>
             </label>
             <CustomSelect
               value={slotFormData.region}
-              onChange={(e) => setSlotFormData({ ...slotFormData, region: e.target.value })}
+              placeholder="Select Region / Hub"
+              onChange={(e) => {
+                setSlotFormError('');
+                setSlotFormData({ ...slotFormData, region: e.target.value });
+              }}
               className="w-full"
-              size="lg"
+              size="md"
             >
-              {REGION_NAMES.map((r) => (
+              <option value="">Select Region / Hub</option>
+              <option value="All Regions">All Regions</option>
+              {regionNames.map((r) => (
                 <option key={r} value={r}>
                   {r}
                 </option>
@@ -934,37 +916,129 @@ export const SchedulingPage = () => {
             </CustomSelect>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Monthly Job Capacity
-              </label>
-              <input
-                type="number"
-                min="1"
-                value={slotFormData.capacity}
-                onChange={(e) => setSlotFormData({ ...slotFormData, capacity: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white font-mono"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Operational Status
-              </label>
-              <CustomSelect
-                value={slotFormData.status}
-                onChange={(e) => setSlotFormData({ ...slotFormData, status: e.target.value })}
-                className="w-full"
-                size="lg"
-              >
-                <option value="Open">Open</option>
-                <option value="Almost Full">Almost Full</option>
-                <option value="Full">Full</option>
-                <option value="Disabled">Disabled</option>
-              </CustomSelect>
-            </div>
+          <div className={editingSlot ? 'grid grid-cols-2 gap-3' : ''}>
+            <InputField
+              label="Monthly Job Capacity"
+              required
+              type="number"
+              placeholder="e.g. 100"
+              min={editingSlot ? Math.max(1, Number(editingSlot.bookedJobs || 0)) : 1}
+              max={10000}
+              step={1}
+              value={slotFormData.capacity}
+              onChange={(e) => {
+                setSlotFormError('');
+                setSlotFormData({ ...slotFormData, capacity: e.target.value });
+              }}
+              className="font-mono"
+            />
+            {editingSlot && (
+              <div>
+                <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Operational Status
+                </label>
+                <CustomSelect
+                  value={slotFormData.status}
+                  onChange={(e) => setSlotFormData({ ...slotFormData, status: e.target.value })}
+                  className="w-full"
+                  size="md"
+                >
+                  <option value="Open">Open</option>
+                  <option value="Almost Full">Almost Full</option>
+                  <option value="Full">Full</option>
+                  <option value="Disabled">Disabled</option>
+                </CustomSelect>
+              </div>
+            )}
           </div>
         </form>
+      </SlideOverPanel>
+
+      {/* Slide-In Panel: Time Slot Details */}
+      <SlideOverPanel
+        isOpen={!!selectedSlot}
+        onClose={() => setSelectedSlot(null)}
+        title={selectedSlot ? selectedSlot.timeWindow : 'Time Slot Details'}
+        subtitle={selectedSlot ? `Geographic Hub: ${selectedSlot.region}` : ''}
+        icon={Eye}
+        footer={
+          <div className="flex items-center justify-end gap-2.5 w-full">
+            <Button variant="secondary" onClick={() => setSelectedSlot(null)}>
+              Close
+            </Button>
+            {selectedSlot && (
+              <Button
+                icon={Edit}
+                onClick={() => {
+                  const target = selectedSlot;
+                  setSelectedSlot(null);
+                  handleOpenEditSlot(target);
+                }}
+              >
+                Edit
+              </Button>
+            )}
+          </div>
+        }
+      >
+        {selectedSlot && (
+          <div className="space-y-4 text-xs">
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#22262C] border border-slate-200/80 dark:border-[#383E47] flex items-center justify-between">
+              <div>
+                <span className="text-[11px] uppercase tracking-wider font-semibold text-slate-400 block">
+                  Time Window
+                </span>
+                <span className="text-sm font-bold text-slate-900 dark:text-white mt-0.5 block">
+                  {selectedSlot.timeWindow}
+                </span>
+              </div>
+              <StatusPill status={selectedSlot.status} />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="p-3.5 rounded-xl bg-white dark:bg-[#1E2228] border border-slate-200/80 dark:border-[#383E47]">
+                <span className="text-[11px] text-slate-400 block">Start Time</span>
+                <span className="font-mono font-bold text-slate-900 dark:text-white mt-0.5 block">
+                  {selectedSlot.startTime || '—'}
+                </span>
+              </div>
+              <div className="p-3.5 rounded-xl bg-white dark:bg-[#1E2228] border border-slate-200/80 dark:border-[#383E47]">
+                <span className="text-[11px] text-slate-400 block">End Time</span>
+                <span className="font-mono font-bold text-slate-900 dark:text-white mt-0.5 block">
+                  {selectedSlot.endTime || '—'}
+                </span>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-white dark:bg-[#1E2228] border border-slate-200/80 dark:border-[#383E47]">
+              <span className="text-[11px] text-slate-400 block">Geographic Region / Hub</span>
+              <span className="font-semibold text-slate-900 dark:text-white mt-0.5 block">
+                {selectedSlot.region || 'All Regions'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div className="p-3.5 rounded-xl bg-white dark:bg-[#1E2228] border border-slate-200/80 dark:border-[#383E47]">
+                <span className="text-[11px] text-slate-400 block">Capacity</span>
+                <span className="font-mono font-bold text-slate-900 dark:text-white mt-0.5 block">
+                  {selectedSlot.capacity}
+                </span>
+              </div>
+              <div className="p-3.5 rounded-xl bg-white dark:bg-[#1E2228] border border-slate-200/80 dark:border-[#383E47]">
+                <span className="text-[11px] text-slate-400 block">Booked</span>
+                <span className="font-mono font-bold text-slate-900 dark:text-white mt-0.5 block">
+                  {selectedSlot.bookedJobs}
+                </span>
+              </div>
+              <div className="p-3.5 rounded-xl bg-white dark:bg-[#1E2228] border border-slate-200/80 dark:border-[#383E47]">
+                <span className="text-[11px] text-slate-400 block">Available</span>
+                <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 block">
+                  {Math.max(0, Number(selectedSlot.capacity || 0) - Number(selectedSlot.bookedJobs || 0))}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
       </SlideOverPanel>
 
       {/* Slide-In Panel 2: Reschedule Job Panel */}

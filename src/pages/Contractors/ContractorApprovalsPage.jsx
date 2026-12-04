@@ -1,32 +1,90 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   UserCheck,
-  ShieldAlert,
-  ShieldCheck,
   FileText,
   CheckCircle,
-  XCircle,
-  AlertCircle,
   RefreshCw,
-  ExternalLink,
   Eye,
   Check,
   X,
-  Send,
-  Building,
+  ShieldCheck,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { DataTable } from '../../components/common/DataTable';
 import { StatusPill } from '../../components/common/StatusPill';
 import { SlideOverPanel } from '../../components/common/SlideOverPanel';
 import { DocumentVerifyRow } from '../../components/common/DocumentVerifyRow';
-import { LocalMechanicalBadge, ApprovedByLocalMechanicalSeal } from '../../assets/logos';
-import { MockService } from '../../data/mockService';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useApp } from '../../context/AppContext';
+
+const buildDefaultDocuments = (row) => [
+  {
+    id: 'epa',
+    name: 'EPA 608 Certification',
+    type: 'Regulatory License',
+    file: row.epa_license || 'Pending upload',
+    verified: Boolean(row.epa_certified),
+  },
+  {
+    id: 'state_license',
+    name: 'State Contractor License',
+    type: 'State Licensing',
+    file: row.state_license || 'Pending upload',
+    verified: Boolean(row.state_license),
+  },
+  {
+    id: 'business_address',
+    name: 'Business Address Verification',
+    type: 'Business Location',
+    file: row.business_address || 'Pending verification',
+    verified: Boolean(row.business_address),
+  },
+  {
+    id: 'shipping_address',
+    name: 'Shipping Depot Address',
+    type: 'Equipment Delivery',
+    file: row.shipping_address || 'Pending verification',
+    verified: Boolean(row.shipping_address),
+  },
+  {
+    id: 'coi',
+    name: 'Certificate of Insurance (No-Tech HVAC Listed)',
+    type: 'Liability & Coverage',
+    file: row.insurance_carrier || 'Pending upload',
+    verified: Boolean(row.coi_verified),
+  },
+];
+
+const mapContractorToApproval = (row) => {
+  const docs =
+    Array.isArray(row.documents) && row.documents.length > 0
+      ? row.documents
+      : buildDefaultDocuments(row);
+  return {
+    id: row.id,
+    displayId: row.external_ref || `CNT-${String(row.id).slice(0, 6).toUpperCase()}`,
+    contractorName: row.contact_name || row.company_name || 'Contractor',
+    company: row.company_name || 'Independent Contractor',
+    region: row.region || 'Unassigned Territory',
+    email: row.email || '—',
+    phone: row.phone || '—',
+    submittedDate: row.created_at ? String(row.created_at).split('T')[0] : '—',
+    questionnaireScore: Number(row.questionnaire_score) || 0,
+    status: row.approval_status || 'Pending',
+    statusNotes:
+      row.rejection_reason ||
+      (row.approval_status === 'Approved'
+        ? 'Approved by No-Tech HVAC Contractor Authorization Team'
+        : 'Awaiting compliance & document verification'),
+    documents: docs,
+    allVerified: docs.every((d) => d.verified),
+  };
+};
 
 export const ContractorApprovalsPage = () => {
   const { addToast } = useApp();
-  const [approvals, setApprovals] = useState(() => MockService.getApprovals());
+  const [approvals, setApprovals] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [selectedApp, setSelectedApp] = useState(null);
   const [activeFilters, setActiveFilters] = useState({
     status: 'all',
@@ -36,13 +94,38 @@ export const ContractorApprovalsPage = () => {
   const [rejectReason, setRejectReason] = useState('');
   const [previewDoc, setPreviewDoc] = useState(null);
 
+  const fetchApprovals = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase) {
+      setApprovals([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('contractors')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      setApprovals((data || []).map(mapContractorToApproval));
+    } catch (err) {
+      addToast(err?.message || 'Failed to load contractor approvals', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [addToast]);
+
+  useEffect(() => {
+    fetchApprovals();
+  }, [fetchApprovals]);
+
   const columns = [
     {
-      key: 'id',
+      key: 'displayId',
       label: 'App ID',
       sortable: true,
       isMono: true,
-      width: '11%',
+      width: '12%',
     },
     {
       key: 'contractorName',
@@ -106,73 +189,105 @@ export const ContractorApprovalsPage = () => {
       key: 'status',
       label: 'All Queue Statuses',
       options: [
-        { label: 'Submitted', value: 'Submitted' },
-        { label: 'In Review', value: 'In Review' },
-        { label: 'Needs Info', value: 'Needs Info' },
+        { label: 'Pending', value: 'Pending' },
         { label: 'Approved', value: 'Approved' },
+        { label: 'Rejected', value: 'Rejected' },
+        { label: 'Suspended', value: 'Suspended' },
       ]
     }
   ];
 
-  const handleToggleDocVerify = (docId) => {
-    if (!selectedApp) return;
+  const handleToggleDocVerify = async (docId) => {
+    if (!selectedApp || !supabase) return;
 
-    const updatedDocs = selectedApp.documents.map(d => {
+    const updatedDocs = selectedApp.documents.map((d) => {
       if (d.id === docId) {
         return {
           ...d,
           verified: !d.verified,
-          verifiedAt: !d.verified ? new Date().toISOString().split('T')[0] : null
+          verifiedAt: !d.verified ? new Date().toISOString().split('T')[0] : null,
         };
       }
       return d;
     });
 
-    const allDone = updatedDocs.every(d => d.verified);
-    const updatedApp = {
-      ...selectedApp,
-      documents: updatedDocs,
-      allVerified: allDone
-    };
+    const epaVerified = Boolean(updatedDocs.find((d) => d.id === 'epa')?.verified);
+    const coiVerified = Boolean(updatedDocs.find((d) => d.id === 'coi')?.verified);
 
-    MockService.updateApproval(selectedApp.id, {
-      documents: updatedDocs,
-      allVerified: allDone,
-    });
+    try {
+      const { error } = await supabase
+        .from('contractors')
+        .update({
+          documents: updatedDocs,
+          epa_certified: epaVerified,
+          coi_verified: coiVerified,
+        })
+        .eq('id', selectedApp.id);
+      if (error) throw error;
 
-    setSelectedApp(updatedApp);
-    setApprovals(MockService.getApprovals());
-    addToast('Document verification status updated', 'info');
+      const updatedApp = {
+        ...selectedApp,
+        documents: updatedDocs,
+        allVerified: updatedDocs.every((d) => d.verified),
+      };
+      setSelectedApp(updatedApp);
+      setApprovals((prev) => prev.map((a) => (a.id === selectedApp.id ? updatedApp : a)));
+      addToast('Document verification status updated', 'info');
+    } catch (err) {
+      addToast(err?.message || 'Failed to update document status', 'error');
+    }
   };
 
-  const handleApprove = () => {
-    if (!selectedApp) return;
+  const handleApprove = async (target = selectedApp) => {
+    if (!target || !supabase) return;
+    try {
+      const { data, error } = await supabase
+        .from('contractors')
+        .update({
+          approval_status: 'Approved',
+          epa_certified: true,
+          coi_verified: true,
+          rejection_reason: null,
+        })
+        .eq('id', target.id)
+        .select()
+        .single();
+      if (error) throw error;
 
-    const updatedList = MockService.approveContractor(selectedApp.id);
-    setApprovals(updatedList);
-    const approved = updatedList.find(a => a.id === selectedApp.id);
-    setSelectedApp(approved);
-    addToast(`Contractor approved! Issued certificate ${approved.certificateId}`, 'success');
+      const mapped = mapContractorToApproval(data);
+      setApprovals((prev) => prev.map((a) => (a.id === mapped.id ? mapped : a)));
+      if (selectedApp?.id === mapped.id) setSelectedApp(mapped);
+      addToast(`Contractor ${mapped.contractorName} approved by Contractor Authorization Team`, 'success');
+    } catch (err) {
+      addToast(err?.message || 'Failed to approve contractor', 'error');
+    }
   };
 
-  const handleRejectSubmit = (e) => {
+  const handleRejectSubmit = async (e) => {
     e.preventDefault();
-    if (!rejectReason.trim() || !selectedApp) return;
+    if (!rejectReason.trim() || !selectedApp || !supabase) return;
+    const reasonText = `Rejected by Contractor Authorization Team: ${rejectReason.trim()}`;
+    try {
+      const { data, error } = await supabase
+        .from('contractors')
+        .update({
+          approval_status: 'Rejected',
+          rejection_reason: reasonText,
+        })
+        .eq('id', selectedApp.id)
+        .select()
+        .single();
+      if (error) throw error;
 
-    MockService.updateApproval(selectedApp.id, {
-      status: 'Rejected',
-      statusNotes: `Application rejected by Contractor Authorization Team: ${rejectReason.trim()}`,
-    });
-
-    setApprovals(MockService.getApprovals());
-    setSelectedApp(prev => ({
-      ...prev,
-      status: 'Rejected',
-      statusNotes: `Application rejected by Contractor Authorization Team: ${rejectReason.trim()}`,
-    }));
-    setRejectModalOpen(false);
-    setRejectReason('');
-    addToast('Application rejected with audit trail feedback', 'error');
+      const mapped = mapContractorToApproval(data);
+      setApprovals((prev) => prev.map((a) => (a.id === mapped.id ? mapped : a)));
+      setSelectedApp(mapped);
+      setRejectModalOpen(false);
+      setRejectReason('');
+      addToast('Application rejected with audit trail feedback', 'error');
+    } catch (err) {
+      addToast(err?.message || 'Failed to reject application', 'error');
+    }
   };
 
   return (
@@ -184,14 +299,11 @@ export const ContractorApprovalsPage = () => {
         actions={
           <div className="flex items-center gap-2">
             <button
-              onClick={() => {
-                setApprovals(MockService.getApprovals());
-                addToast('Approvals queue refreshed', 'info');
-              }}
+              onClick={fetchApprovals}
               className="p-2.5 rounded-xl water-pill text-slate-600 dark:text-slate-300"
               title="Refresh Queue"
             >
-              <RefreshCw className="w-4 h-4" />
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
           </div>
         }
@@ -201,6 +313,7 @@ export const ContractorApprovalsPage = () => {
       <DataTable
         columns={columns}
         data={approvals}
+        loading={loading}
         onRowClick={(row) => setSelectedApp(row)}
         searchPlaceholder="Search contractor name, company, license #..."
         filters={filterOptions}
@@ -216,11 +329,7 @@ export const ContractorApprovalsPage = () => {
           {
             label: 'Approve Contractor',
             icon: Check,
-            onClick: () => {
-              MockService.approveContractor(row.id);
-              setApprovals(MockService.getApprovals());
-              addToast(`Contractor ${row.contractorName} approved by Contractor Authorization Team`, 'success');
-            },
+            onClick: () => handleApprove(row),
           },
           { divider: true },
           {
@@ -241,7 +350,7 @@ export const ContractorApprovalsPage = () => {
         onClose={() => setSelectedApp(null)}
         title={selectedApp ? selectedApp.contractorName : ''}
         subtitle={selectedApp ? `${selectedApp.company} · ${selectedApp.region}` : ''}
-        idChip={selectedApp?.id}
+        idChip={selectedApp?.displayId}
         icon={UserCheck}
         footer={
           <div className="flex items-center justify-between w-full">
@@ -258,7 +367,7 @@ export const ContractorApprovalsPage = () => {
               </button>
               <button
                 type="button"
-                onClick={handleApprove}
+                onClick={() => handleApprove(selectedApp)}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold clean-pill-active shadow-sm transition-all"
               >
                 <Check className="w-3.5 h-3.5" />

@@ -327,7 +327,7 @@ export const TrainingQuestionnairePage = () => {
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
         icon={GraduationCap}
-        title="Training & Questionnaire"
+        title="Training & Quiz"
         subtitle="Manage certified question bank, passing mark criteria, and contractor test results."
         actions={
           <button
