@@ -134,13 +134,13 @@ const AvatarUploadField = ({ value, name, onChange, onError }) => {
           className="w-24 h-24 rounded-full object-cover border-2 border-[#A4A77E]/60 shadow-sm flex-shrink-0"
         />
       ) : (
-        <div className="w-24 h-24 rounded-full bg-[#A4A77E]/20 border-2 border-dashed border-[#A4A77E]/60 flex items-center justify-center font-mono font-bold text-lg text-[#4E5637] dark:text-[#C5CAB0] flex-shrink-0">
+        <div className="w-24 h-24 rounded-full bg-[#A4A77E]/20 border-2 border-dashed border-[#A4A77E]/60 flex items-center justify-center font-sans font-bold text-lg text-[#4E5637] dark:text-[#C5CAB0] flex-shrink-0">
           {initials}
         </div>
       )}
 
       <div className="flex-1 min-w-0">
-        <p className="font-mono font-bold text-slate-800 dark:text-slate-200 text-sm">
+        <p className="font-sans font-bold text-slate-800 dark:text-slate-200 text-sm">
           Avatar Photo
         </p>
         <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] mt-1 mb-3">
@@ -946,7 +946,7 @@ export const UsersRolesPage = () => {
         />
 
         <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-4">
-          <p className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <p className="font-sans text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             User Details
           </p>
 
@@ -977,7 +977,7 @@ export const UsersRolesPage = () => {
               placeholder="(555) 019-4821"
               value={activeFormData.phone}
               onChange={(e) => updateFormData({ phone: e.target.value })}
-              className="font-mono"
+              className="font-sans"
               error={!isEditMode ? formErrors.phone : undefined}
             />
           </div>
@@ -1026,7 +1026,7 @@ export const UsersRolesPage = () => {
 
         {!isEditMode && (
           <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-4">
-            <p className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <p className="font-sans text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Account Security
             </p>
 
@@ -1086,8 +1086,8 @@ export const UsersRolesPage = () => {
     const isLM = selectedUser.role.includes('Mechanical');
 
     return (
-      <div className="space-y-6 animate-fade-in w-full">
-        {/* Top Navigation & Breadcrumbs Bar (Matching BeautyOasisRx Layout) */}
+      <div className="space-y-6 animate-fade-in w-full font-sans">
+        {/* Top Navigation & Actions */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-1">
           <div className="flex items-center gap-3">
             <button
@@ -1100,12 +1100,10 @@ export const UsersRolesPage = () => {
               <ArrowLeft className="w-4 h-4 text-slate-500" />
               <span>Back to User Management</span>
             </button>
-            <div className="text-xs font-mono text-[#6D6E71] dark:text-[#8D8E92] hidden md:flex items-center gap-1.5">
-              <span>Dashboard</span>
-              <span>/</span>
+            <div className="text-xs text-[#6D6E71] dark:text-[#8D8E92] hidden md:flex items-center gap-1.5">
               <span>User Management</span>
               <span>/</span>
-              <span className="text-slate-900 dark:text-white font-bold">{selectedUser.name}</span>
+              <span className="text-slate-900 dark:text-white font-semibold">{selectedUser.name}</span>
             </div>
           </div>
 
@@ -1113,31 +1111,26 @@ export const UsersRolesPage = () => {
             <button
               onClick={async () => {
                 await fetchUsers();
-                addToast('User details synchronized', 'info');
+                addToast('Profile refreshed', 'info');
               }}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1A1D21] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#252A30] transition-colors"
-              title="Sync User Credentials"
+              title="Refresh profile"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>Sync</span>
+              <span>Refresh</span>
             </button>
 
-            {!isCurrent ? (
+            {!isCurrent && (
               <button
                 onClick={() => {
                   setCurrentUser(selectedUser);
-                  addToast(`Switched active context to ${selectedUser.name} (${selectedUser.role})`, 'info');
+                  addToast(`Switched active user to ${selectedUser.name}`, 'info');
                 }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#A4A77E]/50 bg-[#A4A77E]/15 text-xs font-semibold text-[#4E5637] dark:text-[#C5CAB0] hover:bg-[#A4A77E]/25 transition-colors"
               >
                 <UserCheck className="w-3.5 h-3.5" />
-                <span>Switch to this Role</span>
+                <span>Switch to User</span>
               </button>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-900/50">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span>Active Console Context</span>
-              </span>
             )}
 
             <button
@@ -1145,120 +1138,84 @@ export const UsersRolesPage = () => {
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold clean-pill-active shadow-sm"
             >
               <Edit2 className="w-3.5 h-3.5" />
-              <span>Edit User</span>
+              <span>Edit Profile</span>
             </button>
           </div>
         </div>
 
-        {/* Hero Header Card (Matching BeautyOasisRx Layout) */}
-        <div className="water-card rounded-2xl p-6 sm:p-7 border border-white/80 dark:border-white/10 shadow-water relative overflow-hidden">
+        {/* Clean Hero Profile Card */}
+        <div className="water-card rounded-2xl p-6 sm:p-7 border border-white/80 dark:border-white/10 shadow-water">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-            {/* Left: Avatar + Details */}
             <div className="flex items-start sm:items-center gap-4 sm:gap-5">
-              <div className="relative flex-shrink-0">
-                <img
-                  src={
-                    selectedUser.avatar ||
-                    'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=160&auto=format&fit=crop&q=80'
-                  }
-                  alt={selectedUser.name}
-                  className="w-16 h-16 sm:w-18 sm:h-18 rounded-2xl object-cover border-2 border-[#A4A77E] shadow-md"
-                />
-                {isCurrent && (
-                  <span
-                    className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-emerald-500 border-2 border-white dark:border-[#1E2227] flex items-center justify-center text-white"
-                    title="Active Context"
-                  >
-                    <Check className="w-3 h-3 stroke-[3]" />
-                  </span>
-                )}
-              </div>
+              <img
+                src={
+                  selectedUser.avatar ||
+                  'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=160&auto=format&fit=crop&q=80'
+                }
+                alt={selectedUser.name}
+                className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border-2 border-[#A4A77E]/70 shadow-sm flex-shrink-0"
+              />
 
               <div className="space-y-1.5 min-w-0">
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
-                    {selectedUser.name}
-                  </h2>
-                  <span
-                    className={`font-mono text-[10.5px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${isSuper
-                      ? 'bg-[#121417] text-white dark:bg-[#A4A77E] dark:text-[#121417]'
-                      : selectedUser.role === 'Customer'
-                        ? 'bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900/50'
-                        : selectedUser.role === 'Contractor'
-                          ? 'bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900/50'
-                          : 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900/50'
-                      }`}
-                  >
-                    Role: {selectedUser.role}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2 text-xs font-mono text-[#6D6E71] dark:text-[#8D8E92] flex-wrap">
-                  <span>ID: {selectedUser.id}</span>
-                  <button
-                    onClick={() => copyToClipboard(selectedUser.id)}
-                    className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
-                    title="Copy Operator Credential ID"
-                  >
-                    {copiedId ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                  </button>
-                  <span>•</span>
-                  <span>Hub: <strong className="text-slate-800 dark:text-slate-200">{selectedUser.hub || 'NorCal Assembly Hub'}</strong></span>
-                </div>
-
-                <div className="flex items-center gap-4 text-xs text-slate-600 dark:text-slate-300 flex-wrap pt-0.5">
+                <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+                  {selectedUser.name}
+                </h2>
+                <p className="text-sm font-medium text-[#555D50] dark:text-[#A4A77E]">
+                  {selectedUser.role} · {selectedUser.hub || 'NorCal Assembly Hub'}
+                </p>
+                <div className="flex items-center gap-4 text-xs text-slate-600 dark:text-slate-300 flex-wrap pt-1">
                   <span className="flex items-center gap-1.5">
                     <Mail className="w-3.5 h-3.5 text-[#A4A77E]" />
                     <span>{selectedUser.email}</span>
                   </span>
-                  <span>•</span>
+                  <span className="text-slate-300 dark:text-slate-600">•</span>
                   <span className="flex items-center gap-1.5">
                     <Phone className="w-3.5 h-3.5 text-[#A4A77E]" />
-                    <span>{selectedUser.phone || '(555) 019-4821 • Ext 104'}</span>
+                    <span>{selectedUser.phone || '(555) 019-4821'}</span>
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Right: 3 Metric Counters (Matching BeautyOasisRx layout) */}
+            {/* Clean Summary Tiles */}
             <div className="grid grid-cols-3 gap-3 sm:gap-4 lg:w-auto w-full pt-4 lg:pt-0 border-t lg:border-t-0 border-slate-100 dark:border-[#2B3037]">
-              <div className="p-3.5 rounded-xl border border-slate-200/90 dark:border-[#383E47] bg-white/60 dark:bg-[#1E2227]/60 text-center min-w-[105px]">
-                <span className="text-[10px] font-mono uppercase font-bold text-slate-500 block">
-                  GRANTED SCOPES
+              <div className="px-4 py-3 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-white/60 dark:bg-[#1E2227]/60 text-center min-w-[110px]">
+                <span className="text-[11px] font-medium text-slate-500 block">
+                  Role
                 </span>
-                <span className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white font-mono mt-0.5 block">
-                  {selectedUser.permissions?.length || 5} Scopes
-                </span>
-              </div>
-
-              <div className="p-3.5 rounded-xl border border-slate-200/90 dark:border-[#383E47] bg-white/60 dark:bg-[#1E2227]/60 text-center min-w-[105px]">
-                <span className="text-[10px] font-mono uppercase font-bold text-slate-500 block">
-                  SECURITY LEVEL
-                </span>
-                <span className="text-xs sm:text-sm font-bold text-emerald-600 dark:text-emerald-400 font-mono mt-1 block truncate">
-                  {selectedUser.securityTier ? selectedUser.securityTier.split(' ')[0] : 'Tier 1'}
+                <span className="text-sm font-bold text-slate-900 dark:text-white mt-0.5 block truncate">
+                  {selectedUser.role}
                 </span>
               </div>
 
-              <div className="p-3.5 rounded-xl border border-slate-200/90 dark:border-[#383E47] bg-white/60 dark:bg-[#1E2227]/60 text-center min-w-[105px]">
-                <span className="text-[10px] font-mono uppercase font-bold text-slate-500 block">
-                  AUTHORITY STATUS
+              <div className="px-4 py-3 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-white/60 dark:bg-[#1E2227]/60 text-center min-w-[110px]">
+                <span className="text-[11px] font-medium text-slate-500 block">
+                  Permissions
                 </span>
-                <span className="text-xs sm:text-sm font-bold text-[#4E5637] dark:text-[#C5CAB0] font-mono mt-1 block truncate">
-                  {isCurrent ? 'Active' : 'Standby'}
+                <span className="text-sm font-bold text-slate-900 dark:text-white mt-0.5 block">
+                  {selectedUser.permissions?.length || 0} Enabled
+                </span>
+              </div>
+
+              <div className="px-4 py-3 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-white/60 dark:bg-[#1E2227]/60 text-center min-w-[110px]">
+                <span className="text-[11px] font-medium text-slate-500 block">
+                  Status
+                </span>
+                <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 block">
+                  {isCurrent ? 'Active' : (selectedUser.authorityStatus || 'Active')}
                 </span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Sub-Tabs Navigation Bar (Matching BeautyOasisRx) */}
+        {/* Clean Sub-Tabs Navigation */}
         <div className="p-1.5 bg-slate-200/70 dark:bg-[#181B1F] border border-slate-300/60 dark:border-white/10 rounded-2xl inline-flex items-center gap-1.5 overflow-x-auto scrollbar-none max-w-full shadow-inner backdrop-blur-md">
           {[
             { id: 'overview', title: 'Overview', icon: UserCheck },
-            { id: 'scopes', title: 'Granted Scopes & Permissions', badge: `${selectedUser.permissions?.length || 0}`, icon: Key },
-            { id: 'qc', title: 'No-Tech HVAC QC & Enforcement', badge: 'Verified', icon: Award },
-            { id: 'audit', title: 'Audit Trail & Session Activity', badge: `${selectedUser.recentActivity?.length || 4}`, icon: Activity },
+            { id: 'scopes', title: 'Permissions', icon: Key },
+            { id: 'qc', title: 'Quality & Compliance', icon: Award },
+            { id: 'audit', title: 'Recent Activity', icon: Activity },
           ].map((tab) => {
             const Icon = tab.icon;
             const isActive = profileTab === tab.id;
@@ -1266,7 +1223,7 @@ export const UsersRolesPage = () => {
               <button
                 key={tab.id}
                 onClick={() => setProfileTab(tab.id)}
-                className={`group relative flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs tracking-tight whitespace-nowrap transition-all duration-200 ${isActive
+                className={`group relative flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs tracking-tight whitespace-nowrap transition-all duration-200 ${isActive
                   ? 'bg-white dark:bg-[#252A30] text-slate-900 dark:text-white font-semibold shadow-sm border border-slate-200/80 dark:border-white/10'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/5 font-medium'
                   }`}
@@ -1277,17 +1234,7 @@ export const UsersRolesPage = () => {
                     : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-700 dark:group-hover:text-slate-300'
                     }`}
                 />
-                <span className="font-sans">{tab.title}</span>
-                {tab.badge && (
-                  <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full transition-all ${isActive
-                      ? 'bg-slate-100 text-slate-800 dark:bg-white/15 dark:text-slate-200 border border-slate-200/80 dark:border-white/10'
-                      : 'bg-slate-300/50 text-slate-600 dark:bg-white/5 dark:text-slate-400 group-hover:bg-slate-300/70 dark:group-hover:bg-white/10'
-                      }`}
-                  >
-                    {tab.badge}
-                  </span>
-                )}
+                <span>{tab.title}</span>
               </button>
             );
           })}
@@ -1296,227 +1243,220 @@ export const UsersRolesPage = () => {
         {/* ==================== TAB 1: OVERVIEW ==================== */}
         {profileTab === 'overview' && (
           <div className="space-y-6">
-            {/* Top 3 KPI Cards */}
+            {/* 3 Clean Summary Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="water-card p-5 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-1">
+              <div className="water-card p-5 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono text-[#6D6E71] dark:text-[#8D8E92]">Enforced Authority Scopes</span>
+                  <span className="text-xs font-medium text-[#6D6E71] dark:text-[#8D8E92]">Assigned Permissions</span>
                   <div className="w-8 h-8 rounded-xl bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0] flex items-center justify-center">
                     <Key className="w-4 h-4" />
                   </div>
                 </div>
-                <div className="text-2xl font-extrabold text-slate-900 dark:text-white font-mono">
-                  {selectedUser.permissions?.length || 5} Scopes
+                <div className="text-2xl font-bold text-slate-900 dark:text-white">
+                  {selectedUser.permissions?.length || 0} Areas
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Segregation of duties verified · Zero policy conflicts
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Sections this profile can view and manage
                 </p>
               </div>
 
-              <div className="water-card p-5 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-1">
+              <div className="water-card p-5 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono text-[#6D6E71] dark:text-[#8D8E92]">Security Authority Rank</span>
+                  <span className="text-xs font-medium text-[#6D6E71] dark:text-[#8D8E92]">Role &amp; Access</span>
                   <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center">
                     <ShieldCheck className="w-4 h-4" />
                   </div>
                 </div>
-                <div className="text-2xl font-extrabold text-slate-900 dark:text-white">
+                <div className="text-2xl font-bold text-slate-900 dark:text-white">
                   {selectedUser.role}
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {selectedUser.securityTier || 'Tier 1 (Master Authority)'} · Hardware MFA Enforced
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {selectedUser.securityTier || 'Standard Access'}
                 </p>
               </div>
 
-              <div className="water-card p-5 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-1">
+              <div className="water-card p-5 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono text-[#6D6E71] dark:text-[#8D8E92]">Console Session Status</span>
+                  <span className="text-xs font-medium text-[#6D6E71] dark:text-[#8D8E92]">Last Active</span>
                   <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center">
                     <Clock className="w-4 h-4" />
                   </div>
                 </div>
-                <div className="text-2xl font-extrabold text-slate-900 dark:text-white font-mono">
+                <div className="text-2xl font-bold text-slate-900 dark:text-white">
                   {selectedUser.lastActive || 'Active now'}
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Sacramento Hub Secure Gateway · 256-bit Session Key
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {selectedUser.hub || 'NorCal Assembly Hub'}
                 </p>
               </div>
             </div>
 
-            {/* 2 Large Side-by-Side Cards (Matching BeautyOasisRx layout) */}
+            {/* 2 Clean Side-by-Side Cards */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Card 1: Operator Profile & System Access Credentials */}
+              {/* Card 1: Profile Details */}
               <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-5">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
-                  <h3 className="text-sm font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <UserCheck className="w-4 h-4 text-[#A4A77E]" />
-                    <span>Operator Profile & Access Credentials</span>
+                    <span>Profile Details</span>
                   </h3>
-                  <span className="font-mono text-xs font-bold text-slate-500">
-                    {selectedUser.id}
-                  </span>
                 </div>
 
                 <div className="space-y-3.5 text-xs">
-                  <div className="flex items-center justify-between py-1 border-b border-slate-50 dark:border-[#262A30]">
-                    <span className="text-slate-500 dark:text-slate-400">Full Legal Name:</span>
-                    <span className="font-bold text-slate-900 dark:text-white">{selectedUser.name}</span>
+                  <div className="flex items-center justify-between py-1.5 border-b border-slate-50 dark:border-[#262A30]">
+                    <span className="text-slate-500 dark:text-slate-400">Full Name</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">{selectedUser.name}</span>
                   </div>
 
-                  <div className="flex items-center justify-between py-1 border-b border-slate-50 dark:border-[#262A30]">
-                    <span className="text-slate-500 dark:text-slate-400">Corporate Email:</span>
-                    <span className="font-mono text-slate-900 dark:text-white">{selectedUser.email}</span>
+                  <div className="flex items-center justify-between py-1.5 border-b border-slate-50 dark:border-[#262A30]">
+                    <span className="text-slate-500 dark:text-slate-400">Email Address</span>
+                    <span className="font-medium text-slate-900 dark:text-white">{selectedUser.email}</span>
                   </div>
 
-                  <div className="flex items-center justify-between py-1 border-b border-slate-50 dark:border-[#262A30]">
-                    <span className="text-slate-500 dark:text-slate-400">Authority Role:</span>
-                    <span className="font-mono font-bold text-[#4E5637] dark:text-[#C5CAB0]">
+                  <div className="flex items-center justify-between py-1.5 border-b border-slate-50 dark:border-[#262A30]">
+                    <span className="text-slate-500 dark:text-slate-400">Phone Number</span>
+                    <span className="font-medium text-slate-900 dark:text-white">{selectedUser.phone || '(555) 019-4821'}</span>
+                  </div>
+
+                  <div className="flex items-center justify-between py-1.5 border-b border-slate-50 dark:border-[#262A30]">
+                    <span className="text-slate-500 dark:text-slate-400">Role</span>
+                    <span className="font-semibold text-[#4E5637] dark:text-[#C5CAB0]">
                       {selectedUser.role}
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between py-1 border-b border-slate-50 dark:border-[#262A30]">
-                    <span className="text-slate-500 dark:text-slate-400">Security Tier:</span>
-                    <span className="font-mono font-bold text-slate-900 dark:text-white">
-                      {selectedUser.securityTier || 'Tier 1'}
+                  <div className="flex items-center justify-between py-1.5 border-b border-slate-50 dark:border-[#262A30]">
+                    <span className="text-slate-500 dark:text-slate-400">Access Level</span>
+                    <span className="font-medium text-slate-900 dark:text-white">
+                      {selectedUser.securityTier || 'Standard Access'}
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between py-1 border-b border-slate-50 dark:border-[#262A30]">
-                    <span className="text-slate-500 dark:text-slate-400">Authorized Regional Hub:</span>
-                    <span className="text-slate-800 dark:text-slate-200">
-                      {selectedUser.hub || 'NorCal Regional Assembly Hub (Sacramento, CA)'}
+                  <div className="flex items-center justify-between py-1.5 border-b border-slate-50 dark:border-[#262A30]">
+                    <span className="text-slate-500 dark:text-slate-400">Location / Hub</span>
+                    <span className="font-medium text-slate-800 dark:text-slate-200">
+                      {selectedUser.hub || 'NorCal Assembly Hub'}
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between py-1 border-b border-slate-50 dark:border-[#262A30]">
-                    <span className="text-slate-500 dark:text-slate-400">Quality Oversight Affiliation:</span>
-                    <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                      No-Tech HVAC Compliance Team
+                  <div className="flex items-center justify-between py-1.5 border-b border-slate-50 dark:border-[#262A30]">
+                    <span className="text-slate-500 dark:text-slate-400">Team</span>
+                    <span className="font-medium text-slate-800 dark:text-slate-200">
+                      No-Tech HVAC Operations
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between py-1 border-b border-slate-50 dark:border-[#262A30]">
-                    <span className="text-slate-500 dark:text-slate-400">Account Authorized Since:</span>
-                    <span className="font-mono text-slate-800 dark:text-slate-200">
+                  <div className="flex items-center justify-between py-1.5">
+                    <span className="text-slate-500 dark:text-slate-400">Member Since</span>
+                    <span className="font-medium text-slate-800 dark:text-slate-200">
                       {selectedUser.joinedDate || 'January 14, 2024'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between py-1">
-                    <span className="text-slate-500 dark:text-slate-400">Active Console Session:</span>
-                    <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                      <CheckCircle className="w-3.5 h-3.5" />
-                      <span>{isCurrent ? 'Current Active Operator' : 'Standby Operator Context'}</span>
                     </span>
                   </div>
                 </div>
               </div>
 
-              {/* Card 2: Statutory Mandates & QC Enforcement Scope */}
-              <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-5">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
-                  <h3 className="text-sm font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                    <span>Statutory Mandates & QC Enforcement</span>
-                  </h3>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/40">
-                    Segregation Enforced
-                  </span>
-                </div>
-
-                <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-[#1E2227]/70 border border-slate-100 dark:border-[#2B3037] space-y-2.5 text-xs">
-                  <div className="flex items-start gap-2.5">
-                    <Shield className="w-4 h-4 text-[#A4A77E] flex-shrink-0 mt-0.5" />
-                    <div>
-                      <span className="font-bold text-slate-900 dark:text-white block">
-                        {isLM
-                          ? 'No-Tech HVAC Compliance Team Authority'
-                          : isSuper
-                            ? 'Full Executive Console & Override Authority'
-                            : 'Operational Quota & Dispatch Oversight'}
-                      </span>
-                      <p className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] mt-0.5 leading-relaxed">
-                        {isLM
-                          ? 'Holds statutory jurisdiction under the No-Tech HVAC Compliance Team. Authorized to approve or reject installer credentials and inspect zero refrigerant loss telemetry.'
-                          : isSuper
-                            ? 'Unrestricted console authority over chassis quotas, $200 reservation fees, batch overrides, and contractor revocation policies.'
-                            : 'Manages chassis fulfillment queues, warehouse compartment stock, and technician appointment windows.'}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-2.5 text-xs">
-                  <div className="flex items-center justify-between p-2.5 rounded-xl border border-slate-100 dark:border-[#2B3037]">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle className="w-4 h-4 text-emerald-600" />
-                      <span className="font-medium text-slate-800 dark:text-slate-200">
-                        No-Tech HVAC QC Audits
-                      </span>
-                    </div>
-                    <span className="font-mono text-[10.5px] font-bold text-emerald-600 uppercase">
-                      {isLM || isSuper ? 'Authorized' : 'Restricted'}
-                    </span>
+              {/* Card 2: Responsibilities & Access */}
+              <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water flex flex-col justify-between space-y-5">
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                      <span>Responsibilities &amp; Access</span>
+                    </h3>
                   </div>
 
-                  <div className="flex items-center justify-between p-2.5 rounded-xl border border-slate-100 dark:border-[#2B3037]">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle className="w-4 h-4 text-emerald-600" />
-                      <span className="font-medium text-slate-800 dark:text-slate-200">
-                        Contractor EPA 608 Certifications
-                      </span>
+                  <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-[#1E2227]/70 border border-slate-100 dark:border-[#2B3037] text-xs">
+                    <div className="flex items-start gap-2.5">
+                      <Shield className="w-4 h-4 text-[#A4A77E] flex-shrink-0 mt-0.5" />
+                      <div>
+                        <span className="font-bold text-slate-900 dark:text-white block">
+                          {isLM
+                            ? 'Quality & Compliance Oversight'
+                            : isSuper
+                              ? 'Full Administrative Access'
+                              : 'Operations & Scheduling Management'}
+                        </span>
+                        <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] mt-1 leading-relaxed">
+                          {isLM
+                            ? 'Reviews contractor applications, oversees quality inspections, and ensures installation standards are met.'
+                            : isSuper
+                              ? 'Full access to manage pricing, reservations, contractor approvals, customer support, and team permissions.'
+                              : 'Manages daily fulfillment schedules, unit inventory, and customer appointment windows.'}
+                        </p>
+                      </div>
                     </div>
-                    <span className="font-mono text-[10.5px] font-bold text-emerald-600 uppercase">
-                      {isLM || isSuper ? 'Statutory Delegate' : 'View Only'}
-                    </span>
                   </div>
 
-                  <div className="flex items-center justify-between p-2.5 rounded-xl border border-slate-100 dark:border-[#2B3037]">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle className="w-4 h-4 text-emerald-600" />
-                      <span className="font-medium text-slate-800 dark:text-slate-200">
-                        Repeat Deficiency Mandates
+                  <div className="space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between p-3 rounded-xl border border-slate-100 dark:border-[#2B3037]">
+                      <div className="flex items-center gap-2.5">
+                        <CheckCircle className="w-4 h-4 text-emerald-600" />
+                        <span className="font-medium text-slate-800 dark:text-slate-200">
+                          Quality Inspections
+                        </span>
+                      </div>
+                      <span className="text-xs font-semibold text-emerald-600">
+                        {isLM || isSuper ? 'Full Access' : 'View Only'}
                       </span>
                     </div>
-                    <span className="font-mono text-[10.5px] font-bold text-emerald-600 uppercase">
-                      Enforced
-                    </span>
-                  </div>
 
-                  <div className="flex items-center justify-between p-2.5 rounded-xl border border-slate-100 dark:border-[#2B3037]">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle className="w-4 h-4 text-emerald-600" />
-                      <span className="font-medium text-slate-800 dark:text-slate-200">
-                        Chassis Batch Quotas & Scheduling
+                    <div className="flex items-center justify-between p-3 rounded-xl border border-slate-100 dark:border-[#2B3037]">
+                      <div className="flex items-center gap-2.5">
+                        <CheckCircle className="w-4 h-4 text-emerald-600" />
+                        <span className="font-medium text-slate-800 dark:text-slate-200">
+                          Contractor Approvals &amp; Training
+                        </span>
+                      </div>
+                      <span className="text-xs font-semibold text-emerald-600">
+                        {isLM || isSuper ? 'Full Access' : 'View Only'}
                       </span>
                     </div>
-                    <span className="font-mono text-[10.5px] font-bold text-slate-600 dark:text-slate-400 uppercase">
-                      {isSuper || selectedUser.role.includes('Operations') ? 'Unrestricted' : 'Audited'}
-                    </span>
+
+                    <div className="flex items-center justify-between p-3 rounded-xl border border-slate-100 dark:border-[#2B3037]">
+                      <div className="flex items-center gap-2.5">
+                        <CheckCircle className="w-4 h-4 text-emerald-600" />
+                        <span className="font-medium text-slate-800 dark:text-slate-200">
+                          Pricing &amp; Catalog Management
+                        </span>
+                      </div>
+                      <span className="text-xs font-semibold text-emerald-600">
+                        {isSuper ? 'Full Access' : 'Standard'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between p-3 rounded-xl border border-slate-100 dark:border-[#2B3037]">
+                      <div className="flex items-center gap-2.5">
+                        <CheckCircle className="w-4 h-4 text-emerald-600" />
+                        <span className="font-medium text-slate-800 dark:text-slate-200">
+                          Orders &amp; Scheduling
+                        </span>
+                      </div>
+                      <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                        {isSuper || selectedUser.role.includes('Operations') ? 'Full Access' : 'View Only'}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
                 <div className="pt-2 flex items-center justify-between">
                   <button
                     onClick={() => handleOpenEditUser(selectedUser)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-[#383E47] text-xs font-semibold hover:bg-slate-100"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] text-xs font-semibold hover:bg-slate-100 dark:hover:bg-[#252A30] transition-colors"
                   >
                     <Edit2 className="w-3.5 h-3.5" />
-                    <span>Edit Scopes</span>
+                    <span>Edit Permissions</span>
                   </button>
 
                   {!isCurrent && (
                     <button
                       onClick={() => {
                         setCurrentUser(selectedUser);
-                        addToast(`Switched active operator context to ${selectedUser.name}`, 'info');
+                        addToast(`Switched active user to ${selectedUser.name}`, 'info');
                       }}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold clean-pill-active"
                     >
                       <UserCheck className="w-3.5 h-3.5" />
-                      <span>Switch to this Role</span>
+                      <span>Switch to User</span>
                     </button>
                   )}
                 </div>
@@ -1525,60 +1465,42 @@ export const UsersRolesPage = () => {
           </div>
         )}
 
-        {/* ==================== TAB 2: GRANTED SCOPES & PERMISSIONS ==================== */}
+        {/* ==================== TAB 2: PERMISSIONS ==================== */}
         {profileTab === 'scopes' && (
-          <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-6">
+          <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
               <div>
-                <h3 className="text-sm font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
-                  Granted Authority Scopes & Access Policies
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Assigned Permissions
                 </h3>
-                <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
-                  Enforced security policy permissions authorized for {selectedUser.name} ({selectedUser.role}).
+                <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] mt-0.5">
+                  Areas enabled for {selectedUser.name} ({selectedUser.role}).
                 </p>
               </div>
-              <span className="font-mono text-xs font-bold text-[#4E5637] dark:text-[#C5CAB0]">
-                {selectedUser.permissions?.length || 0} Total Scopes Active
+              <span className="text-xs font-semibold text-[#4E5637] dark:text-[#C5CAB0]">
+                {selectedUser.permissions?.length || 0} Enabled
               </span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {(selectedUser.permissions || []).map((permName, idx) => {
                 const meta = SCOPE_METADATA[permName] || {
-                  domain: 'Administrative Scope',
-                  risk: 'Operational',
-                  description: 'Active access scope authorized under this console role profile.',
+                  description: 'Enabled for this user profile.',
                 };
                 return (
                   <div
                     key={idx}
-                    className="p-4 rounded-xl water-card border border-slate-100 dark:border-[#2B3037] space-y-2 text-xs"
+                    className="p-4 rounded-xl border border-slate-100 dark:border-[#2B3037] bg-white/60 dark:bg-[#1E2227]/60 space-y-1.5 text-xs"
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <CheckCircle className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                        <span className="font-bold text-slate-900 dark:text-white text-xs">
-                          {permName}
-                        </span>
-                      </div>
-                      <span
-                        className={`text-[9.5px] font-mono font-bold px-2 py-0.5 rounded-full uppercase ${meta.risk === 'Critical'
-                          ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 border border-red-200 dark:border-red-900/40'
-                          : meta.risk === 'High'
-                            ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200 dark:border-amber-900/40'
-                            : 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border border-blue-200 dark:border-blue-900/40'
-                          }`}
-                      >
-                        {meta.risk}
+                    <div className="flex items-center gap-2">
+                      <CheckCircle className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                      <span className="font-semibold text-slate-900 dark:text-white">
+                        {permName}
                       </span>
                     </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 pl-6">
                       {meta.description}
-                    </div>
-                    <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-[#2B3037] text-[10.5px] font-mono">
-                      <span className="text-slate-400">Domain: {meta.domain}</span>
-                      <span className="text-emerald-600 font-bold">Enforced ✓</span>
-                    </div>
+                    </p>
                   </div>
                 );
               })}
@@ -1586,91 +1508,79 @@ export const UsersRolesPage = () => {
           </div>
         )}
 
-        {/* ==================== TAB 3: NO-TECH HVAC QC & ENFORCEMENT ==================== */}
+        {/* ==================== TAB 3: QUALITY & COMPLIANCE ==================== */}
         {profileTab === 'qc' && (
           <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-6">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
               <div>
-                <h3 className="text-sm font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
-                  No-Tech HVAC Compliance &amp; Quality Jurisdiction
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Quality &amp; Compliance Overview
                 </h3>
-                <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
-                  Zero-refrigerant-loss compliance, RFID telemetry audits, and certified contractor credentials.
+                <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] mt-0.5">
+                  Installation standards, contractor certifications, and quality reviews.
                 </p>
               </div>
-              <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#A4A77E]/15 border border-[#A4A77E]/30 text-xs font-mono font-bold text-[#4E5637] dark:text-[#C5CAB0]">
-                <ShieldCheck className="w-4 h-4 text-[#A4A77E]" />
-                <span>Statutory Authority</span>
-              </div>
             </div>
 
-            {/* Regulatory Protocol Card */}
             <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#1E2227]/70 border border-slate-100 dark:border-[#2B3037] space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-slate-900 dark:text-white">
-                  Zero Refrigerant Loss Mandate (EPA Clean Air Act Section 608)
-                </span>
-                <span className="font-mono text-emerald-600 font-bold">100% Compliant</span>
-              </div>
-              <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                All modular chassis disconnections and replacements must utilize factory pre-charged hermetic quick-connect dry couplings. Installation technicians without active No-Tech HVAC Contractor Authorization Team certifications are restricted from commissioning units.
+              <span className="font-bold text-xs text-slate-900 dark:text-white block">
+                Installation &amp; Safety Standards
+              </span>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                All modular unit installations follow No-Tech HVAC quality guidelines and require verified contractor credentials before activation.
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 text-xs">
                 <div className="p-3 rounded-xl bg-white dark:bg-[#252A30] border border-slate-200/80 dark:border-[#383E47]">
-                  <span className="text-[10.5px] font-mono text-slate-500 uppercase block">RFID Tag Verification</span>
-                  <span className="font-bold text-slate-900 dark:text-white mt-0.5 block">Automated Coupling Bus</span>
-                  <span className="text-[10px] text-emerald-600 font-mono">Enforced ✓</span>
+                  <span className="text-[11px] text-slate-500 block">Unit Verification</span>
+                  <span className="font-semibold text-slate-900 dark:text-white mt-0.5 block">Pre-Checked Modules</span>
                 </div>
                 <div className="p-3 rounded-xl bg-white dark:bg-[#252A30] border border-slate-200/80 dark:border-[#383E47]">
-                  <span className="text-[10.5px] font-mono text-slate-500 uppercase block">Delta-T Benchmark</span>
-                  <span className="font-bold text-slate-900 dark:text-white mt-0.5 block">18.0°F – 22.0°F Range</span>
-                  <span className="text-[10px] text-emerald-600 font-mono">Signed Off ✓</span>
+                  <span className="text-[11px] text-slate-500 block">Performance Range</span>
+                  <span className="font-semibold text-slate-900 dark:text-white mt-0.5 block">18.0°F – 22.0°F</span>
                 </div>
                 <div className="p-3 rounded-xl bg-white dark:bg-[#252A30] border border-slate-200/80 dark:border-[#383E47]">
-                  <span className="text-[10.5px] font-mono text-slate-500 uppercase block">Contractor Retraining</span>
-                  <span className="font-bold text-slate-900 dark:text-white mt-0.5 block">Zero Tolerance Policy</span>
-                  <span className="text-[10px] text-emerald-600 font-mono">Active Mandate</span>
+                  <span className="text-[11px] text-slate-500 block">Contractor Status</span>
+                  <span className="font-semibold text-slate-900 dark:text-white mt-0.5 block">Verified &amp; Certified</span>
                 </div>
               </div>
             </div>
 
-            {/* Recent QC Sign-Offs Table */}
             <div className="space-y-3">
-              <span className="font-mono uppercase font-bold text-xs text-slate-800 dark:text-slate-200 block">
-                Recent Quality Audits & Certifications Approved
+              <span className="font-bold text-xs text-slate-800 dark:text-slate-200 block">
+                Recent Approvals
               </span>
               <div className="space-y-2 text-xs">
                 {[
                   {
                     target: 'Marcus Vance (Vance Mechanical Services)',
-                    type: 'EPA 608 Contractor Certificate',
+                    type: 'Contractor Certification',
                     date: 'Yesterday at 3:15 PM',
-                    status: 'Approved & Signed',
+                    status: 'Approved',
                   },
                   {
-                    target: 'Jobsite David Sterling (Batch NT-BATCH-2026-084)',
-                    type: 'Delta-T Telemetry Benchmark (19.8°F)',
+                    target: 'David Sterling (Order NT-BATCH-2026-084)',
+                    type: 'Installation Quality Check',
                     date: 'Oct 24, 2026',
-                    status: 'Passed QC Review',
+                    status: 'Passed',
                   },
                   {
                     target: 'Robert Vance Jr. (Lic #CA-94812)',
-                    type: 'Contractor Authorization Team Official Seal Issuance',
+                    type: 'Contractor Authorization',
                     date: 'Oct 23, 2026',
-                    status: 'Certificate Issued',
+                    status: 'Issued',
                   },
                 ].map((item, idx) => (
                   <div
                     key={idx}
-                    className="p-3 rounded-xl water-card border border-slate-100 dark:border-[#2B3037] flex items-center justify-between"
+                    className="p-3.5 rounded-xl border border-slate-100 dark:border-[#2B3037] bg-white/60 dark:bg-[#1E2227]/60 flex items-center justify-between"
                   >
                     <div>
-                      <span className="font-bold text-slate-900 dark:text-white block">{item.target}</span>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">{item.type}</span>
+                      <span className="font-semibold text-slate-900 dark:text-white block">{item.target}</span>
+                      <span className="text-xs text-slate-500 dark:text-slate-400">{item.type}</span>
                     </div>
                     <div className="text-right">
-                      <span className="font-mono text-emerald-600 font-bold block">{item.status}</span>
-                      <span className="text-[10px] text-slate-400 font-mono">{item.date}</span>
+                      <span className="text-xs text-emerald-600 font-semibold block">{item.status}</span>
+                      <span className="text-[11px] text-slate-400">{item.date}</span>
                     </div>
                   </div>
                 ))}
@@ -1679,76 +1589,69 @@ export const UsersRolesPage = () => {
           </div>
         )}
 
-        {/* ==================== TAB 4: AUDIT TRAIL & SESSION ACTIVITY ==================== */}
+        {/* ==================== TAB 4: RECENT ACTIVITY ==================== */}
         {profileTab === 'audit' && (
-          <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-6">
+          <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
               <div>
-                <h3 className="text-sm font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
-                  Console Audit Trail & Security Event Log
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Recent Activity
                 </h3>
-                <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
-                  Cryptographic log of actions executed under credential identifier {selectedUser.id}.
+                <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] mt-0.5">
+                  Latest actions completed by {selectedUser.name}.
                 </p>
               </div>
-              <span className="font-mono text-emerald-600 font-bold text-xs">
-                Audit Verified ✓
-              </span>
             </div>
 
             <div className="space-y-3">
               {(selectedUser.recentActivity || [
                 {
                   id: 'act-def-1',
-                  action: 'Authorized Batch NT-BATCH-2026-084 quota allocation',
+                  action: 'Updated batch schedule for NT-BATCH-2026-084',
                   timestamp: 'Today at 10:24 AM',
-                  type: 'batch',
                   status: 'Completed',
                 },
                 {
                   id: 'act-def-2',
-                  action: 'Validated EPA 608 Certification renewal for Marcus Vance',
+                  action: 'Approved contractor certification renewal for Marcus Vance',
                   timestamp: 'Yesterday at 3:15 PM',
-                  type: 'contractor',
                   status: 'Approved',
                 },
                 {
                   id: 'act-def-3',
-                  action: 'Reviewed RFID zero-refrigerant-loss telemetry for Jobsite CUST-8024',
+                  action: 'Reviewed installation quality check for CUST-8024',
                   timestamp: 'Oct 24, 2026',
-                  type: 'qc',
                   status: 'Signed Off',
                 },
                 {
                   id: 'act-def-4',
-                  action: 'Synchronized assembly line compartment stock quotas',
+                  action: 'Updated warehouse compartment stock counts',
                   timestamp: 'Oct 21, 2026',
-                  type: 'system',
-                  status: 'Synchronized',
+                  status: 'Updated',
                 },
               ]).map((log, idx) => (
                 <div
                   key={log.id || idx}
-                  className="p-4 rounded-xl border border-slate-100 dark:border-[#2B3037] flex items-center justify-between text-xs"
+                  className="p-4 rounded-xl border border-slate-100 dark:border-[#2B3037] bg-white/60 dark:bg-[#1E2227]/60 flex items-center justify-between text-xs"
                 >
-                  <div className="flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 text-slate-600 dark:text-slate-300 mt-0.5">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 text-slate-600 dark:text-slate-300">
                       <Activity className="w-4 h-4" />
                     </div>
                     <div>
-                      <span className="font-bold text-slate-900 dark:text-white block">
+                      <span className="font-semibold text-slate-900 dark:text-white block">
                         {log.action}
                       </span>
-                      <span className="font-mono text-[10.5px] text-slate-500">
-                        Session IP: 192.168.1.42 · NorCal Assembly Hub Gateway
+                      <span className="text-[11px] text-slate-500">
+                        {selectedUser.hub || 'NorCal Assembly Hub'}
                       </span>
                     </div>
                   </div>
                   <div className="text-right flex-shrink-0">
-                    <span className="font-mono text-[10.5px] font-bold text-emerald-600 dark:text-emerald-400 block">
-                      {log.status || 'Verified'}
+                    <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 block">
+                      {log.status || 'Completed'}
                     </span>
-                    <span className="font-mono text-[10.5px] text-slate-400 block">
+                    <span className="text-[11px] text-slate-400 block">
                       {log.timestamp}
                     </span>
                   </div>
