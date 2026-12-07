@@ -407,29 +407,37 @@ export const ContractorApprovalsPage = () => {
             const blockers = getApprovalBlockers(selectedApp);
             const isApproved = selectedApp.status === 'Approved';
             return (
-              <div className="flex items-center justify-end w-full gap-2">
+              <div className="flex items-center justify-between w-full gap-2">
                 <Button
-                  variant="danger"
-                  icon={X}
-                  onClick={() => setRejectModalOpen(true)}
+                  variant="secondary"
+                  onClick={() => setSelectedApp(null)}
                 >
-                  Reject
+                  Close
                 </Button>
-                <Button
-                  variant="primary"
-                  icon={Check}
-                  disabled={isApproved || blockers.length > 0}
-                  onClick={() => handleApprove(selectedApp)}
-                  title={
-                    isApproved
-                      ? 'Already approved'
-                      : blockers.length > 0
-                        ? blockers[0]
-                        : 'Approve'
-                  }
-                >
-                  {isApproved ? 'Approved' : 'Approve'}
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="danger"
+                    icon={X}
+                    onClick={() => setRejectModalOpen(true)}
+                  >
+                    Reject
+                  </Button>
+                  <Button
+                    variant="primary"
+                    icon={Check}
+                    disabled={isApproved || blockers.length > 0}
+                    onClick={() => handleApprove(selectedApp)}
+                    title={
+                      isApproved
+                        ? 'Already approved'
+                        : blockers.length > 0
+                          ? blockers[0]
+                          : 'Approve'
+                    }
+                  >
+                    {isApproved ? 'Approved' : 'Approve'}
+                  </Button>
+                </div>
               </div>
             );
           })()
