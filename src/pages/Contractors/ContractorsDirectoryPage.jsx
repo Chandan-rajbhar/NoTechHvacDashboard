@@ -198,6 +198,7 @@ export const ContractorsDirectoryPage = () => {
 
   // View & Modal states
   const [viewMode, setViewMode] = useState('list');
+  const [profileTab, setProfileTab] = useState('overview');
   const [selectedContractor, setSelectedContractor] = useState(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingContractor, setEditingContractor] = useState(null);
@@ -334,6 +335,7 @@ export const ContractorsDirectoryPage = () => {
       if (match) {
         setSelectedContractor(match);
         setViewMode('profile');
+        setProfileTab('overview');
       }
     }
   }, [searchParams, contractors]);
@@ -341,12 +343,14 @@ export const ContractorsDirectoryPage = () => {
   const openContractorProfile = (contractor) => {
     setSelectedContractor(contractor);
     setViewMode('profile');
+    setProfileTab('overview');
     setSearchParams({ profile: contractor.id });
   };
 
   const closeContractorProfile = () => {
     setSelectedContractor(null);
     setViewMode('list');
+    setProfileTab('overview');
     setSearchParams({});
   };
 
@@ -757,12 +761,23 @@ export const ContractorsDirectoryPage = () => {
       label: 'EPA & State Lic',
       width: '16%',
       hideBelowXl: true,
-      render: (val, row) => (
-        <div className="text-xs truncate">
-          <div className="text-slate-800 dark:text-slate-200 font-medium truncate">{val}</div>
-          <div className="text-[10.5px] text-slate-500 truncate">{row.stateLicense}</div>
-        </div>
-      ),
+      render: (val, row) => {
+        const hasEpa = Boolean(val && val !== '—');
+        const hasState = Boolean(row.stateLicense && row.stateLicense !== '—');
+        if (!hasEpa && !hasState) {
+          return <span className="text-xs text-slate-400">—</span>;
+        }
+        return (
+          <div className="text-xs truncate">
+            {hasEpa && (
+              <div className="text-slate-800 dark:text-slate-200 font-medium truncate">{val}</div>
+            )}
+            {hasState && (
+              <div className="text-[10.5px] text-slate-500 truncate">{row.stateLicense}</div>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: 'rating',
@@ -1380,106 +1395,156 @@ export const ContractorsDirectoryPage = () => {
           </div>
         </div>
 
-        {/* 4 Summary KPI Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 w-full">
-          <KpiCard
-            compact
-            accent="olive"
-            title="Authorization"
-            value={selectedContractor.approvalStatus}
-            icon={ShieldCheck}
-            subtext="Contractor Authorization Team"
-          />
-          <KpiCard
-            compact
-            accent="amber"
-            title="Rating"
-            value={selectedContractor.rating ? `${selectedContractor.rating} ★` : '—'}
-            icon={Star}
-            subtext={`${selectedContractor.reviewCount} customer reviews`}
-          />
-          <KpiCard
-            compact
-            accent="blue"
-            title="Experience"
-            value={`${selectedContractor.experienceYears} yrs`}
-            icon={Award}
-            subtext={`${selectedContractor.distanceMiles} mi depot radius`}
-          />
-          <KpiCard
-            compact
-            accent="emerald"
-            title="Completed Jobs"
-            value={selectedContractor.completedJobs}
-            icon={Briefcase}
-            subtext={`${selectedContractor.unselectCount} customer unselects`}
-          />
+        {/* Segmented Sub-Tabs Navigation Bar */}
+        <div className="p-1 bg-white dark:bg-[#1A1D21] border border-slate-200/90 dark:border-white/10 rounded-xl inline-flex items-center gap-1 overflow-x-auto scrollbar-none max-w-full shadow-2xs">
+          {[
+            { id: 'overview', title: 'Overview', icon: Eye },
+            { id: 'licensing', title: 'Licensing & Addresses', icon: ShieldCheck },
+            { id: 'jobs', title: 'Assigned Jobs', badge: `${assignedJobs.length}`, icon: Briefcase },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const isActive = profileTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setProfileTab(tab.id)}
+                className={`group relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold tracking-tight whitespace-nowrap border transition-colors duration-150 cursor-pointer ${
+                  isActive
+                    ? 'bg-[#5A633C] dark:bg-[#A4A77E] text-white dark:text-[#121417] border-[#5A633C] dark:border-[#A4A77E] shadow-xs'
+                    : 'bg-transparent text-slate-600 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-white hover:bg-[#F3F5F0] dark:hover:bg-[#232721]'
+                }`}
+              >
+                <Icon
+                  className={`w-3.5 h-3.5 flex-shrink-0 transition-colors ${
+                    isActive
+                      ? 'text-white dark:text-[#121417]'
+                      : 'text-slate-400 dark:text-slate-500 group-hover:text-[#5A633C] dark:group-hover:text-[#A4A77E]'
+                  }`}
+                />
+                <span className="font-sans">{tab.title}</span>
+                {tab.badge && (
+                  <span
+                    className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border border-transparent leading-none transition-colors ${
+                      isActive
+                        ? 'bg-white/20 text-white dark:bg-black/15 dark:text-[#121417]'
+                        : 'bg-slate-200/70 text-slate-600 dark:bg-white/10 dark:text-slate-300'
+                    }`}
+                  >
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
-        {/* 2 Side-by-Side Detail Cards */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="water-card p-6 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#1A1D21] space-y-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 pb-3 border-b border-slate-100 dark:border-[#2B3037]">
-              Account &amp; Contact Details
-            </h3>
+        {/* TAB 1: OVERVIEW */}
+        {profileTab === 'overview' && (
+          <div className="space-y-6">
+            {/* 4 Summary KPI Cards */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 w-full">
+              <KpiCard
+                compact
+                accent="olive"
+                title="Authorization"
+                value={selectedContractor.approvalStatus}
+                icon={ShieldCheck}
+                subtext="Contractor Authorization Team"
+              />
+              <KpiCard
+                compact
+                accent="amber"
+                title="Rating"
+                value={selectedContractor.rating ? `${selectedContractor.rating} ★` : '—'}
+                icon={Star}
+                subtext={`${selectedContractor.reviewCount} customer reviews`}
+              />
+              <KpiCard
+                compact
+                accent="blue"
+                title="Experience"
+                value={`${selectedContractor.experienceYears} yrs`}
+                icon={Award}
+                subtext={`${selectedContractor.distanceMiles} mi depot radius`}
+              />
+              <KpiCard
+                compact
+                accent="emerald"
+                title="Completed Jobs"
+                value={selectedContractor.completedJobs}
+                icon={Briefcase}
+                subtext={`${selectedContractor.unselectCount} customer unselects`}
+              />
+            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
-                <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
-                  Full Name
-                </span>
-                <span className="font-semibold text-slate-900 dark:text-white">
-                  {selectedContractor.name}
-                </span>
-              </div>
+            {/* Account & Contact Details */}
+            <div className="water-card p-6 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#1A1D21] space-y-4">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 pb-3 border-b border-slate-100 dark:border-[#2B3037]">
+                Account &amp; Contact Details
+              </h3>
 
-              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
-                <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
-                  Company Name
-                </span>
-                <span className="font-semibold text-slate-900 dark:text-white">
-                  {selectedContractor.company}
-                </span>
-              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                  <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
+                    Full Name
+                  </span>
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {selectedContractor.name}
+                  </span>
+                </div>
 
-              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
-                <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
-                  Email Address
-                </span>
-                <span className="font-semibold text-slate-900 dark:text-white break-all">
-                  {selectedContractor.email || '—'}
-                </span>
-              </div>
+                <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                  <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
+                    Company Name
+                  </span>
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {selectedContractor.company}
+                  </span>
+                </div>
 
-              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
-                <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
-                  Phone Number
-                </span>
-                <span className="font-semibold text-slate-900 dark:text-white">
-                  {selectedContractor.phone || '—'}
-                </span>
-              </div>
+                <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                  <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
+                    Email Address
+                  </span>
+                  <span className="font-semibold text-slate-900 dark:text-white break-all">
+                    {selectedContractor.email || '—'}
+                  </span>
+                </div>
 
-              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
-                <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
-                  Service Region
-                </span>
-                <span className="font-semibold text-slate-900 dark:text-white">
-                  {selectedContractor.region || '—'}
-                </span>
-              </div>
+                <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                  <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
+                    Phone Number
+                  </span>
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {selectedContractor.phone || '—'}
+                  </span>
+                </div>
 
-              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
-                <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
-                  Last Sign-In
-                </span>
-                <span className="font-semibold text-slate-900 dark:text-white">
-                  {selectedContractor.lastLogin || 'No sign-in recorded yet'}
-                </span>
+                <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                  <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
+                    Service Region
+                  </span>
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {selectedContractor.region || '—'}
+                  </span>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D]">
+                  <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium mb-1">
+                    Last Sign-In
+                  </span>
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {selectedContractor.lastLogin || 'No sign-in recorded yet'}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
+        )}
 
+        {/* TAB 2: LICENSING & ADDRESSES */}
+        {profileTab === 'licensing' && (
           <div className="water-card p-6 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#1A1D21] space-y-4">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 pb-3 border-b border-slate-100 dark:border-[#2B3037]">
               Licensing, Insurance &amp; Addresses
@@ -1532,9 +1597,10 @@ export const ContractorsDirectoryPage = () => {
               </div>
             </div>
           </div>
-        </div>
+        )}
 
-        {/* Assigned Jobs & Installations */}
+        {/* TAB 3: ASSIGNED JOBS & INSTALLATIONS */}
+        {profileTab === 'jobs' && (
         <div className="water-card p-6 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#1A1D21] space-y-4">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#2B3037]">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -1602,6 +1668,7 @@ export const ContractorsDirectoryPage = () => {
             </div>
           )}
         </div>
+        )}
 
         {contractorFormSheet}
         {deleteConfirmModal}
