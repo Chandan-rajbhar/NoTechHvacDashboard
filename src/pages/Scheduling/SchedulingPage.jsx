@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Button } from '../../components/common/Button';
+import { DatePicker } from '../../components/common/DatePicker';
 import { SlideOverPanel } from '../../components/common/SlideOverPanel';
 import { DataTable } from '../../components/common/DataTable';
 import { CustomSelect } from '../../components/common/CustomSelect';
@@ -45,6 +46,11 @@ const buildTimeWindowLabel = (startTime, endTime) => {
   const s = formatTime12h(startTime);
   const e = formatTime12h(endTime);
   return s && e ? `${s} - ${e}` : '';
+};
+
+const getLocalTodayIso = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 };
 
 const timeToMinutes = (time24) => {
@@ -89,6 +95,8 @@ export const SchedulingPage = () => {
   const [contractorsList, setContractorsList] = useState([]);
   const [slotFilters, setSlotFilters] = useState({ status: 'all', region: 'all' });
   const [dispatchFilters, setDispatchFilters] = useState({ status: 'all', region: 'all' });
+  const [selectedSlotDate, setSelectedSlotDate] = useState(getLocalTodayIso);
+  const [rpcAvailabilityById, setRpcAvailabilityById] = useState(null);
 
   const fetchSchedulingData = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) {
@@ -137,6 +145,39 @@ export const SchedulingPage = () => {
     fetchSchedulingData();
   }, [fetchSchedulingData]);
 
+  // Sync live per-date availability from Supabase RPC when available (falls back cleanly if RPC not yet deployed)
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !selectedSlotDate) {
+      setRpcAvailabilityById(null);
+      return;
+    }
+    let cancelled = false;
+    supabase
+      .rpc('get_slot_availability', { p_date: selectedSlotDate, p_region: null })
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error || !Array.isArray(data)) {
+          setRpcAvailabilityById(null);
+          return;
+        }
+        const map = {};
+        data.forEach((row) => {
+          map[row.id] = {
+            bookedCount: Number(row.booked_count) || 0,
+            effectiveStatus: row.effective_status,
+            baseStatus: row.base_status,
+          };
+        });
+        setRpcAvailabilityById(map);
+      })
+      .catch(() => {
+        if (!cancelled) setRpcAvailabilityById(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedSlotDate, slotsData, dispatchJobs]);
+
   // Dispatch Filters
   const [filterDate, setFilterDate] = useState('');
   const [filterRegion, setFilterRegion] = useState('all');
@@ -164,14 +205,67 @@ export const SchedulingPage = () => {
   // Job Details Modal
   const [selectedJob, setSelectedJob] = useState(null);
 
+  // Compute daily booked jobs and auto-status per selected date
+  const slotsWithDailyUsage = useMemo(() => {
+    const norm = (v) => String(v || '').trim().toLowerCase();
+    return slotsData.map((slot) => {
+      const rpcRow = rpcAvailabilityById?.[slot.id];
+      if (rpcRow) {
+        return {
+          ...slot,
+          baseStatus: rpcRow.baseStatus || slot.status || 'Open',
+          bookedJobs: rpcRow.bookedCount,
+          status: rpcRow.effectiveStatus || slot.status || 'Open',
+        };
+      }
+
+      const slotWindow = norm(slot.timeWindow);
+      const slotRegion = norm(slot.region);
+      const dailyBooked = dispatchJobs.filter((job) => {
+        if (job.date !== selectedSlotDate) return false;
+        if (norm(job.status) === 'cancelled') return false;
+        if (norm(job.timeWindow) !== slotWindow) return false;
+        if (slotRegion && slotRegion !== 'all regions' && norm(job.region) !== slotRegion) {
+          return false;
+        }
+        return true;
+      }).length;
+
+      let effectiveStatus = slot.status || 'Open';
+      if (effectiveStatus !== 'Disabled') {
+        const cap = Number(slot.capacity) || 0;
+        if (cap > 0 && dailyBooked >= cap) {
+          effectiveStatus = 'Full';
+        } else if (cap > 0 && dailyBooked / cap >= 0.8) {
+          effectiveStatus = 'Almost Full';
+        } else {
+          effectiveStatus = 'Open';
+        }
+      }
+
+      return {
+        ...slot,
+        baseStatus: slot.status || 'Open',
+        bookedJobs: dailyBooked,
+        status: effectiveStatus,
+      };
+    });
+  }, [slotsData, dispatchJobs, selectedSlotDate]);
+
   // 4 Compact Numbers
-  const totalSlots = slotsData.length;
-  const totalBooked = useMemo(() => slotsData.reduce((acc, s) => acc + (s.bookedJobs || 0), 0), [slotsData]);
-  const totalCapacity = useMemo(() => slotsData.reduce((acc, s) => acc + (s.capacity || 0), 0), [slotsData]);
+  const totalSlots = slotsWithDailyUsage.length;
+  const totalBooked = useMemo(
+    () => slotsWithDailyUsage.reduce((acc, s) => acc + (s.bookedJobs || 0), 0),
+    [slotsWithDailyUsage]
+  );
+  const totalCapacity = useMemo(
+    () => slotsWithDailyUsage.reduce((acc, s) => acc + (s.capacity || 0), 0),
+    [slotsWithDailyUsage]
+  );
   const totalAvailable = Math.max(0, totalCapacity - totalBooked);
   const fullSlotsCount = useMemo(
-    () => slotsData.filter((s) => s.status === 'Full' || s.status === 'Almost Full').length,
-    [slotsData]
+    () => slotsWithDailyUsage.filter((s) => s.status === 'Full' || s.status === 'Almost Full').length,
+    [slotsWithDailyUsage]
   );
 
   const [slotFormError, setSlotFormError] = useState('');
@@ -202,7 +296,7 @@ export const SchedulingPage = () => {
       endTime: endVal,
       region: slot.region || 'All Regions',
       capacity: slot.capacity,
-      status: slot.status || 'Open',
+      status: slot.baseStatus === 'Disabled' ? 'Disabled' : 'Open',
     });
     setIsSlotModalOpen(true);
   };
@@ -241,7 +335,7 @@ export const SchedulingPage = () => {
     }
 
     if (!Number.isInteger(parsedCapacity) || parsedCapacity < 1 || parsedCapacity > 10000) {
-      const msg = 'Monthly Job Capacity must be a whole number between 1 and 10,000.';
+      const msg = 'Slot Capacity must be a whole number between 1 and 10,000.';
       setSlotFormError(msg);
       addToast(msg, 'error');
       return;
@@ -307,10 +401,10 @@ export const SchedulingPage = () => {
     }
   };
 
-  const handleToggleSlotStatus = async (slot) => {
-    if (!supabase) return;
-    const newStatus = slot.status === 'Disabled' ? 'Open' : 'Disabled';
-    if (newStatus === 'Disabled' && slot.bookedJobs > 0) {
+  const handleUpdateSlotAvailability = async (slot, nextStatus) => {
+    if (!supabase || !slot) return;
+    if (nextStatus === (slot.baseStatus || slot.status)) return;
+    if (nextStatus === 'Disabled' && slot.bookedJobs > 0) {
       const confirm = window.confirm(
         `This slot currently has ${slot.bookedJobs} booked jobs. Are you sure you want to disable it?`
       );
@@ -320,16 +414,26 @@ export const SchedulingPage = () => {
     try {
       const { error } = await supabase
         .from('scheduling_slots')
-        .update({ status: newStatus })
+        .update({ status: nextStatus })
         .eq('id', slot.id);
       if (error) throw error;
       setSlotsData((prev) =>
-        prev.map((s) => (s.id === slot.id ? { ...s, status: newStatus } : s))
+        prev.map((s) => (s.id === slot.id ? { ...s, status: nextStatus } : s))
       );
-      addToast(`Slot ${slot.timeWindow} marked as ${newStatus}`, 'info');
+      setSelectedSlot((prev) =>
+        prev && prev.id === slot.id
+          ? { ...prev, baseStatus: nextStatus, status: nextStatus }
+          : prev
+      );
+      addToast(`Slot ${slot.timeWindow} marked as ${nextStatus}`, 'info');
     } catch (err) {
       addToast(err?.message || 'Failed to update slot status', 'error');
     }
+  };
+
+  const handleToggleSlotStatus = async (slot) => {
+    const newStatus = slot.status === 'Disabled' ? 'Open' : 'Disabled';
+    await handleUpdateSlotAvailability(slot, newStatus);
   };
 
   const handleDeleteSlot = async (slot) => {
@@ -524,7 +628,7 @@ export const SchedulingPage = () => {
       key: 'timeWindow',
       label: 'Time Window',
       sortable: true,
-      width: '20%',
+      width: '24%',
       render: (val) => (
         <div className="flex items-center gap-2">
           <Clock className="w-4 h-4 text-[#73784F] dark:text-[#A4A77E] flex-shrink-0" />
@@ -538,7 +642,7 @@ export const SchedulingPage = () => {
       key: 'region',
       label: 'Region / Hub',
       sortable: true,
-      width: '25%',
+      width: '32%',
       render: (val) => (
         <div className="flex items-center gap-1.5 min-w-0">
           <MapPin className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
@@ -550,14 +654,14 @@ export const SchedulingPage = () => {
     },
     {
       key: 'capacity',
-      label: 'Capacity',
+      label: 'Daily Capacity',
       sortable: true,
-      width: '22%',
+      width: '24%',
       render: (val, row) => {
         const pct = row.capacity > 0 ? Math.round((row.bookedJobs / row.capacity) * 100) : 0;
         return (
-          <div className="space-y-1.5 max-w-[170px]">
-            <div className="flex items-center justify-between text-xs font-mono">
+          <div className="space-y-1.5 max-w-[200px]">
+            <div className="flex items-center justify-between text-xs font-sans">
               <span className="text-slate-700 dark:text-slate-300 font-bold tabular-nums">
                 {row.bookedJobs} / {val}
               </span>
@@ -576,21 +680,10 @@ export const SchedulingPage = () => {
       },
     },
     {
-      key: 'bookedJobs',
-      label: 'Booked Jobs',
-      sortable: true,
-      width: '13%',
-      render: (val) => (
-        <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white tabular-nums">
-          {val} jobs
-        </span>
-      ),
-    },
-    {
       key: 'status',
       label: 'Status',
       sortable: true,
-      width: '10%',
+      width: '12%',
       isStatus: true,
     },
   ];
@@ -650,7 +743,7 @@ export const SchedulingPage = () => {
       sortable: true,
       width: '11%',
       render: (val) => (
-        <span className="font-mono text-xs text-slate-700 dark:text-slate-300">
+        <span className="font-sans tabular-nums text-xs text-slate-700 dark:text-slate-300">
           {val}
         </span>
       ),
@@ -742,7 +835,7 @@ export const SchedulingPage = () => {
         compact
         icon={CalendarIcon}
         title="Time Slots"
-        subtitle="Manage 3-hour dispatch windows and regional hub booking capacity."
+        subtitle="Manage daily service windows and per-day regional hub booking capacity."
         actions={
           <Button icon={Plus} onClick={handleOpenAddSlot}>
             Add Time Slot
@@ -794,13 +887,21 @@ export const SchedulingPage = () => {
         compact
         showViewToggle={false}
         columns={slotColumns}
-        data={slotsData}
+        data={slotsWithDailyUsage}
+        onRowClick={(row) => setSelectedSlot(row)}
         searchPlaceholder="Search time window or regional hub..."
         searchMaxWidthClass="md:max-w-xs"
         alignFiltersLeft
         filters={slotFilterOptions}
         activeFilters={slotFilters}
         onFilterChange={(k, v) => setSlotFilters((prev) => ({ ...prev, [k]: v }))}
+        actions={
+          <DatePicker
+            value={selectedSlotDate}
+            onChange={setSelectedSlotDate}
+            showArrows
+          />
+        }
         pageSize={10}
         rowActions={(row) => [
           {
@@ -887,7 +988,7 @@ export const SchedulingPage = () => {
             <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
               Time Window Label (Auto)
             </span>
-            <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+            <span className="font-sans font-bold text-slate-800 dark:text-slate-100">
               {buildTimeWindowLabel(slotFormData.startTime, slotFormData.endTime) || 'Select Start & End Time'}
             </span>
           </div>
@@ -918,10 +1019,10 @@ export const SchedulingPage = () => {
 
           <div className={editingSlot ? 'grid grid-cols-2 gap-3' : ''}>
             <InputField
-              label="Monthly Job Capacity"
+              label="Slot Capacity"
               required
               type="number"
-              placeholder="e.g. 100"
+              placeholder="e.g. 10"
               min={editingSlot ? Math.max(1, Number(editingSlot.bookedJobs || 0)) : 1}
               max={10000}
               step={1}
@@ -930,22 +1031,20 @@ export const SchedulingPage = () => {
                 setSlotFormError('');
                 setSlotFormData({ ...slotFormData, capacity: e.target.value });
               }}
-              className="font-mono"
+              className="font-sans tabular-nums"
             />
             {editingSlot && (
               <div>
                 <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Operational Status
+                  Window Availability
                 </label>
                 <CustomSelect
-                  value={slotFormData.status}
+                  value={slotFormData.status === 'Disabled' ? 'Disabled' : 'Open'}
                   onChange={(e) => setSlotFormData({ ...slotFormData, status: e.target.value })}
                   className="w-full"
                   size="md"
                 >
                   <option value="Open">Open</option>
-                  <option value="Almost Full">Almost Full</option>
-                  <option value="Full">Full</option>
                   <option value="Disabled">Disabled</option>
                 </CustomSelect>
               </div>
@@ -962,26 +1061,48 @@ export const SchedulingPage = () => {
         subtitle={selectedSlot ? `Geographic Hub: ${selectedSlot.region}` : ''}
         icon={Eye}
         footer={
-          <div className="flex items-center justify-end gap-2.5 w-full">
-            <Button variant="secondary" onClick={() => setSelectedSlot(null)}>
-              Close
-            </Button>
-            {selectedSlot && (
-              <Button
-                icon={Edit}
-                onClick={() => {
-                  const target = selectedSlot;
-                  setSelectedSlot(null);
-                  handleOpenEditSlot(target);
-                }}
-              >
-                Edit
+          <div className="flex items-center justify-between gap-2.5 w-full flex-wrap">
+            <div>
+              {selectedSlot && (() => {
+                const liveSlot = slotsWithDailyUsage.find((s) => s.id === selectedSlot.id) || selectedSlot;
+                const isDisabled = liveSlot.baseStatus === 'Disabled' || liveSlot.status === 'Disabled';
+                return (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={isDisabled ? Check : Ban}
+                    onClick={() =>
+                      handleUpdateSlotAvailability(liveSlot, isDisabled ? 'Open' : 'Disabled')
+                    }
+                  >
+                    {isDisabled ? 'Enable Window' : 'Disable Window'}
+                  </Button>
+                );
+              })()}
+            </div>
+            <div className="flex items-center gap-2.5">
+              <Button variant="secondary" onClick={() => setSelectedSlot(null)}>
+                Close
               </Button>
-            )}
+              {selectedSlot && (
+                <Button
+                  icon={Edit}
+                  onClick={() => {
+                    const target = selectedSlot;
+                    setSelectedSlot(null);
+                    handleOpenEditSlot(target);
+                  }}
+                >
+                  Edit
+                </Button>
+              )}
+            </div>
           </div>
         }
       >
-        {selectedSlot && (
+        {selectedSlot && (() => {
+          const liveSlot = slotsWithDailyUsage.find((s) => s.id === selectedSlot.id) || selectedSlot;
+          return (
           <div className="space-y-4 text-xs">
             <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#22262C] border border-slate-200/80 dark:border-[#383E47] flex items-center justify-between">
               <div>
@@ -989,23 +1110,23 @@ export const SchedulingPage = () => {
                   Time Window
                 </span>
                 <span className="text-sm font-bold text-slate-900 dark:text-white mt-0.5 block">
-                  {selectedSlot.timeWindow}
+                  {liveSlot.timeWindow}
                 </span>
               </div>
-              <StatusPill status={selectedSlot.status} />
+              <StatusPill status={liveSlot.status} />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div className="p-3.5 rounded-xl bg-white dark:bg-[#1E2228] border border-slate-200/80 dark:border-[#383E47]">
                 <span className="text-[11px] text-slate-400 block">Start Time</span>
-                <span className="font-mono font-bold text-slate-900 dark:text-white mt-0.5 block">
-                  {selectedSlot.startTime || '—'}
+                <span className="font-sans tabular-nums font-bold text-slate-900 dark:text-white mt-0.5 block">
+                  {liveSlot.startTime || '—'}
                 </span>
               </div>
               <div className="p-3.5 rounded-xl bg-white dark:bg-[#1E2228] border border-slate-200/80 dark:border-[#383E47]">
                 <span className="text-[11px] text-slate-400 block">End Time</span>
-                <span className="font-mono font-bold text-slate-900 dark:text-white mt-0.5 block">
-                  {selectedSlot.endTime || '—'}
+                <span className="font-sans tabular-nums font-bold text-slate-900 dark:text-white mt-0.5 block">
+                  {liveSlot.endTime || '—'}
                 </span>
               </div>
             </div>
@@ -1013,32 +1134,33 @@ export const SchedulingPage = () => {
             <div className="p-3.5 rounded-xl bg-white dark:bg-[#1E2228] border border-slate-200/80 dark:border-[#383E47]">
               <span className="text-[11px] text-slate-400 block">Geographic Region / Hub</span>
               <span className="font-semibold text-slate-900 dark:text-white mt-0.5 block">
-                {selectedSlot.region || 'All Regions'}
+                {liveSlot.region || 'All Regions'}
               </span>
             </div>
 
             <div className="grid grid-cols-3 gap-3">
               <div className="p-3.5 rounded-xl bg-white dark:bg-[#1E2228] border border-slate-200/80 dark:border-[#383E47]">
-                <span className="text-[11px] text-slate-400 block">Capacity</span>
-                <span className="font-mono font-bold text-slate-900 dark:text-white mt-0.5 block">
-                  {selectedSlot.capacity}
+                <span className="text-[11px] text-slate-400 block">Daily Capacity</span>
+                <span className="font-sans tabular-nums font-bold text-slate-900 dark:text-white mt-0.5 block">
+                  {liveSlot.capacity}
                 </span>
               </div>
               <div className="p-3.5 rounded-xl bg-white dark:bg-[#1E2228] border border-slate-200/80 dark:border-[#383E47]">
-                <span className="text-[11px] text-slate-400 block">Booked</span>
-                <span className="font-mono font-bold text-slate-900 dark:text-white mt-0.5 block">
-                  {selectedSlot.bookedJobs}
+                <span className="text-[11px] text-slate-400 block">Booked ({selectedSlotDate})</span>
+                <span className="font-sans tabular-nums font-bold text-slate-900 dark:text-white mt-0.5 block">
+                  {liveSlot.bookedJobs}
                 </span>
               </div>
               <div className="p-3.5 rounded-xl bg-white dark:bg-[#1E2228] border border-slate-200/80 dark:border-[#383E47]">
                 <span className="text-[11px] text-slate-400 block">Available</span>
-                <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 block">
-                  {Math.max(0, Number(selectedSlot.capacity || 0) - Number(selectedSlot.bookedJobs || 0))}
+                <span className="font-sans tabular-nums font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 block">
+                  {Math.max(0, Number(liveSlot.capacity || 0) - Number(liveSlot.bookedJobs || 0))}
                 </span>
               </div>
             </div>
           </div>
-        )}
+          );
+        })()}
       </SlideOverPanel>
 
       {/* Slide-In Panel 2: Reschedule Job Panel */}
@@ -1078,7 +1200,7 @@ export const SchedulingPage = () => {
                 required
                 value={targetDate}
                 onChange={(e) => setTargetDate(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white font-mono"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white font-sans tabular-nums"
               />
             </div>
 
@@ -1187,11 +1309,11 @@ export const SchedulingPage = () => {
 
             <div className="p-3.5 rounded-xl border border-[#A4A77E]/30 bg-[#F8FAF6] dark:bg-[#1E251E] space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[10.5px] font-mono uppercase font-bold text-[#465B43] dark:text-[#BFC399] flex items-center gap-1.5">
+                <span className="text-[10.5px] font-sans uppercase font-bold text-[#465B43] dark:text-[#BFC399] flex items-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5" />
                   <span>Platform Assignment Criteria</span>
                 </span>
-                <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-bold">
+                <span className="text-[10px] font-sans text-emerald-600 dark:text-emerald-400 font-bold">
                   Platform Assigned
                 </span>
               </div>
@@ -1200,13 +1322,13 @@ export const SchedulingPage = () => {
                   'Assigned by platform based on verified qualifications, slot availability, and depot proximity.'}
               </p>
               <div className="flex items-center gap-2 flex-wrap pt-1">
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-white dark:bg-[#22262C] border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-sans font-semibold bg-white dark:bg-[#22262C] border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200">
                   Qualifications ✓
                 </span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-white dark:bg-[#22262C] border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-sans font-semibold bg-white dark:bg-[#22262C] border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200">
                   Availability ✓
                 </span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-white dark:bg-[#22262C] border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-sans font-semibold bg-white dark:bg-[#22262C] border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200">
                   Geography ✓
                 </span>
               </div>
@@ -1264,12 +1386,12 @@ export const SchedulingPage = () => {
                         {contractor.name}
                       </span>
                       {idx === 0 && (
-                        <span className="px-2 py-0.5 rounded-full text-[9.5px] font-mono font-bold bg-[#A4A77E]/20 text-[#4E5637] dark:text-[#C5CAB0]">
+                        <span className="px-2 py-0.5 rounded-full text-[9.5px] font-sans font-bold bg-[#A4A77E]/20 text-[#4E5637] dark:text-[#C5CAB0]">
                           Recommended
                         </span>
                       )}
                       {isCurrent && (
-                        <span className="px-2 py-0.5 rounded-full text-[9.5px] font-mono font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400">
+                        <span className="px-2 py-0.5 rounded-full text-[9.5px] font-sans font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400">
                           Currently Assigned
                         </span>
                       )}
@@ -1278,11 +1400,11 @@ export const SchedulingPage = () => {
                       {contractor.company} · ★ {contractor.rating}
                     </div>
                     <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-sans bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400">
                         EPA &amp; Certified ✓
                       </span>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-sans ${
                           isAvailable
                             ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
                             : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400'
@@ -1290,7 +1412,7 @@ export const SchedulingPage = () => {
                       >
                         {isAvailable ? 'Available' : hasSlotConflict ? 'Slot Conflict' : contractor.status}
                       </span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-300">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-sans bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-300">
                         {radiusMiles} mi {regionMatch ? '· Same Hub' : ''}
                       </span>
                     </div>
