@@ -53,10 +53,12 @@ export const DashboardOverview = () => {
   const navigate = useNavigate();
   const { addToast } = useApp();
 
-  const [reservations, setReservations] = useState(() => MockService.getReservations());
-  const [approvals] = useState(() => MockService.getApprovals());
-  const [inquiries] = useState(() => MockService.getInquiries());
-  const [flags] = useState(() => MockService.getFlags());
+  const [reservations, setReservations] = useState([]);
+  const [pendingApprovals, setPendingApprovals] = useState([]);
+  const [pendingQcItems, setPendingQcItems] = useState([]);
+  const [regionChartData, setRegionChartData] = useState([]);
+  const [slotChartData, setSlotChartData] = useState([]);
+  const [slotSummary, setSlotSummary] = useState({ booked: 0, capacity: 0, activeRegions: 0 });
   const [selectedRes, setSelectedRes] = useState(null);
 
   // Pagination for Recent Reservations
@@ -108,17 +110,94 @@ export const DashboardOverview = () => {
   const fetchRealKpis = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) return;
     try {
-      const [resResult, contractorResult] = await Promise.all([
+      const [resResult, contractorResult, slotsResult, regionsResult, qcResult] = await Promise.all([
         supabase
           .from('reservations')
-          .select('status, production_stage, fee_status, deposit_paid'),
+          .select('*')
+          .order('created_at', { ascending: false }),
         supabase
           .from('contractors')
-          .select('approval_status'),
+          .select('id, contact_name, company_name, region, approval_status, created_at')
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('scheduling_slots')
+          .select('id, time_window, region, capacity, booked_jobs, status, start_time')
+          .order('start_time', { ascending: true }),
+        supabase
+          .from('regions')
+          .select('id, name, is_active')
+          .eq('is_active', true),
+        supabase
+          .from('installations_qc')
+          .select('id, job_code, customer_name, contractor_name, qc_status, created_at')
+          .order('created_at', { ascending: false }),
       ]);
 
       const resRows = resResult.data || [];
       const contractorRows = contractorResult.data || [];
+      const slotRows = slotsResult.data || [];
+      const regionRows = regionsResult.data || [];
+      const qcRows = qcResult.data || [];
+
+      setReservations(
+        resRows.map((r) => ({
+          id: r.batch_code || `RES-${String(r.id).slice(0, 6).toUpperCase()}`,
+          dbId: r.id,
+          customerName: r.customer_name || 'Customer',
+          customerEmail: r.customer_email || '—',
+          batchNumber: r.batch_code || 'Pending Batch',
+          tonnage: r.tonnage || '3.0 Ton',
+          configuration: r.configuration || 'Upflow',
+          frontPanelColor: r.color_code || '#373A3C',
+          frontPanelColorName: r.color_name || 'Standard',
+          reservationFee: Number(r.deposit_paid || 0),
+          feeStatus: r.fee_status || 'Pending',
+          productionStage: r.production_stage || 'Reservation',
+          productionProgressPercent: Number(r.production_progress ?? 0),
+          status: r.status || 'Queued',
+          assignedContractorName: r.assigned_contractor_name || '',
+          region: r.region || 'Unassigned',
+        }))
+      );
+
+      setPendingApprovals(
+        contractorRows.filter((c) => (c.approval_status || 'Pending') === 'Pending')
+      );
+
+      setPendingQcItems(
+        qcRows.filter((q) => q.qc_status === 'Pending Review' || q.qc_status === 'Flagged')
+      );
+
+      const palette = ['#A4A77E', '#73784F', '#C2B59B', '#5D6D7E', '#465B43', '#868962'];
+      const regionMap = {};
+      resRows.forEach((r) => {
+        const key = (r.region || 'Unassigned').trim();
+        regionMap[key] = (regionMap[key] || 0) + 1;
+      });
+      const sortedRegions = Object.entries(regionMap)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 6)
+        .map(([region, count], idx) => ({
+          region: region.length > 22 ? `${region.slice(0, 20)}…` : region,
+          count,
+          fill: palette[idx % palette.length],
+        }));
+      setRegionChartData(sortedRegions);
+
+      setSlotChartData(
+        slotRows.map((s) => ({
+          slot: s.time_window,
+          count: Number(s.booked_jobs || 0),
+        }))
+      );
+
+      const totalBooked = slotRows.reduce((sum, s) => sum + Number(s.booked_jobs || 0), 0);
+      const totalCap = slotRows.reduce((sum, s) => sum + Number(s.capacity || 0), 0);
+      setSlotSummary({
+        booked: totalBooked,
+        capacity: totalCap,
+        activeRegions: regionRows.length,
+      });
 
       setKpiStats({
         totalReservations: resRows.length,
@@ -134,10 +213,14 @@ export const DashboardOverview = () => {
           (c) => c.approval_status === 'Approved'
         ).length,
         pendingContractorsCount: contractorRows.filter(
-          (c) => c.approval_status === 'Pending'
+          (c) => (c.approval_status || 'Pending') === 'Pending'
         ).length,
         depositsCollected: resRows.reduce(
-          (sum, r) => sum + (r.fee_status === 'Paid' ? Number(r.deposit_paid || 0) : 0),
+          (sum, r) =>
+            sum +
+            (r.fee_status === 'Paid' || r.fee_status === 'Fully Paid'
+              ? Number(r.deposit_paid || 0)
+              : 0),
           0
         ),
         completedCount: resRows.filter((r) => r.status === 'Completed').length,
@@ -146,7 +229,7 @@ export const DashboardOverview = () => {
             (r) => !r.production_stage || r.production_stage === 'Reservation'
           ).length,
           assembly: resRows.filter(
-            (r) => r.production_stage === 'Assembly & Pre-Calibration'
+            (r) => r.production_stage === 'Assembly & Pre-Calibration' || r.production_stage === 'Assembly'
           ).length,
           qualityCheck: resRows.filter(
             (r) => r.production_stage === 'Quality Check'
@@ -164,15 +247,6 @@ export const DashboardOverview = () => {
     fetchRealKpis();
   }, [fetchRealKpis]);
 
-  // Chart 1: Reservations by Region
-  const regionChartData = [
-    { region: 'NorCal Hub', count: 48, fill: '#A4A77E' },
-    { region: 'Bay Area', count: 36, fill: '#73784F' },
-    { region: 'Central Valley', count: 24, fill: '#C2B59B' },
-    { region: 'North Coast', count: 18, fill: '#5D6D7E' },
-    { region: 'Sierra Foothills', count: 16, fill: '#465B43' },
-  ];
-
   // Chart 2: Production Stage Funnel (Real Data from Supabase)
   const funnelChartData = [
     { stage: 'Reservation (0%)', count: kpiStats.stageCounts.reservation, fill: '#6D6E71' },
@@ -180,18 +254,6 @@ export const DashboardOverview = () => {
     { stage: 'Quality Check (70%)', count: kpiStats.stageCounts.qualityCheck, fill: '#A4A77E' },
     { stage: 'Ready (90%)', count: kpiStats.stageCounts.ready, fill: '#868962' },
     { stage: 'Installed (100%)', count: kpiStats.stageCounts.installed, fill: '#465B43' },
-  ];
-
-  // Chart 3: Installations by Time Slot (8 slots)
-  const slotChartData = [
-    { slot: '7-10 AM', count: 14 },
-    { slot: '10-1 PM', count: 22 },
-    { slot: '1-4 PM', count: 19 },
-    { slot: '4-7 PM', count: 12 },
-    { slot: '7-10 PM', count: 8 },
-    { slot: '10-1 AM', count: 3 },
-    { slot: '1-4 AM', count: 1 },
-    { slot: '4-7 AM', count: 2 },
   ];
 
   const handleCreateBatch = (e) => {
@@ -268,45 +330,58 @@ export const DashboardOverview = () => {
       </div>
 
       {/* Regional Hub Quota Banner with water sheen */}
-      <div className="water-card water-shine rounded-2xl p-5 border border-white/80 dark:border-white/10 flex flex-col md:flex-row md:items-center md:justify-between gap-4 w-full">
-        <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl water-pill flex items-center justify-center text-[#465B43] dark:text-[#BFC399] flex-shrink-0">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white uppercase tracking-wider font-mono">
-                Northern California Regional Hub Allocation
-              </h3>
-              <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E5E9E0] text-[#3F4F3B] dark:bg-[#252E23] dark:text-[#BFC399] border border-[#CCD4BE]/60">
-                88% ALLOCATED
-              </span>
+      {(() => {
+        const allocPct =
+          slotSummary.capacity > 0
+            ? Math.min(100, Math.round((slotSummary.booked / slotSummary.capacity) * 100))
+            : 0;
+        return (
+          <div className="water-card water-shine rounded-2xl p-5 border border-white/80 dark:border-white/10 flex flex-col md:flex-row md:items-center md:justify-between gap-4 w-full">
+            <div className="flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-xl water-pill flex items-center justify-center text-[#465B43] dark:text-[#BFC399] flex-shrink-0">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white uppercase tracking-wider font-mono">
+                    Regional Hub &amp; Dispatch Slot Allocation
+                  </h3>
+                  <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E5E9E0] text-[#3F4F3B] dark:bg-[#252E23] dark:text-[#BFC399] border border-[#CCD4BE]/60">
+                    {allocPct}% ALLOCATED
+                  </span>
+                </div>
+                <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] mt-0.5">
+                  {slotSummary.booked} of {slotSummary.capacity} slot capacity booked across {slotSummary.activeRegions} active service regions.
+                </p>
+              </div>
             </div>
-            <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] mt-0.5">
-              352 of 400 monthly chassis quota assigned. Automated lead-time adjustment active for Sacramento Depot.
-            </p>
-          </div>
-        </div>
 
-        <div className="flex items-center gap-4 flex-shrink-0">
-          <div className="w-56 hidden sm:block">
-            <div className="flex items-center justify-between text-[11px] font-mono text-[#6D6E71] dark:text-[#8D8E92] mb-1">
-              <span>Quota Used</span>
-              <span className="font-bold text-slate-900 dark:text-white tabular-nums">352 / 400</span>
-            </div>
-            <div className="w-full bg-slate-200/80 dark:bg-slate-700 rounded-full h-2 overflow-hidden">
-              <div className="bg-gradient-to-r from-[#868962] to-[#A4A77E] h-2 rounded-full shadow-glow-green" style={{ width: '88%' }} />
+            <div className="flex items-center gap-4 flex-shrink-0">
+              <div className="w-56 hidden sm:block">
+                <div className="flex items-center justify-between text-[11px] font-mono text-[#6D6E71] dark:text-[#8D8E92] mb-1">
+                  <span>Capacity Used</span>
+                  <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                    {slotSummary.booked} / {slotSummary.capacity}
+                  </span>
+                </div>
+                <div className="w-full bg-slate-200/80 dark:bg-slate-700 rounded-full h-2 overflow-hidden">
+                  <div
+                    className="bg-gradient-to-r from-[#868962] to-[#A4A77E] h-2 rounded-full shadow-glow-green"
+                    style={{ width: `${allocPct}%` }}
+                  />
+                </div>
+              </div>
+              <button
+                onClick={() => navigate('/scheduling')}
+                className="text-xs font-semibold font-mono text-[#555D50] dark:text-[#BFC399] hover:underline flex items-center gap-1 water-pill px-3 py-1.5 rounded-xl"
+              >
+                <span>View Capacity</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
-          <button
-            onClick={() => navigate('/scheduling')}
-            className="text-xs font-semibold font-mono text-[#555D50] dark:text-[#BFC399] hover:underline flex items-center gap-1 water-pill px-3 py-1.5 rounded-xl"
-          >
-            <span>View Capacity</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
+        );
+      })()}
 
       {/* Main Charts Row (Fluid Full Width) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 w-full">
@@ -322,7 +397,7 @@ export const DashboardOverview = () => {
               </p>
             </div>
             <span className="text-[11px] font-mono text-[#A4A77E] font-bold">
-              142 Total
+              {kpiStats.totalReservations} Total
             </span>
           </div>
 
@@ -419,14 +494,14 @@ export const DashboardOverview = () => {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider font-mono">
-                Installations by Time Slot (8 Designated Windows)
+                Installations by Time Slot
               </h3>
               <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
                 Active 3-hour installation service windows
               </p>
             </div>
             <span className="text-[11px] font-mono text-[#73784F] dark:text-[#BFC399] font-bold">
-              8 Slots
+              {slotChartData.length} Slots
             </span>
           </div>
 
@@ -464,7 +539,7 @@ export const DashboardOverview = () => {
           </div>
         </div>
 
-        {/* Side Cards: Contractor Approvals Waiting & Latest Inquiries (5 cols) */}
+        {/* Side Cards: Contractor Approvals Waiting & Installations QC Queue (5 cols) */}
         <div className="xl:col-span-5 min-w-0 space-y-4">
           {/* Side Card 1: Contractor Approvals Waiting */}
           <div className="water-card rounded-2xl p-5 border border-white/80 dark:border-white/10">
@@ -475,28 +550,34 @@ export const DashboardOverview = () => {
                 </h4>
               </div>
               <span className="font-mono text-xs font-bold text-[#A4A77E]">
-                {approvals.filter(a => a.status !== 'Approved').length} in Queue
+                {pendingApprovals.length} in Queue
               </span>
             </div>
 
             <div className="space-y-2.5">
-              {approvals.slice(0, 2).map((app) => (
-                <div
-                  key={app.id}
-                  onClick={() => navigate('/contractor-approvals')}
-                  className="p-3 rounded-xl border border-slate-100 dark:border-white/5 bg-white/70 dark:bg-[#22262C] hover:border-[#CCD4BE] dark:hover:border-[#4B5640] transition-colors cursor-pointer flex items-center justify-between"
-                >
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                      {app.contractorName}
-                    </p>
-                    <p className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] truncate">
-                      {app.company} • {app.region.split(' ')[0]}
-                    </p>
+              {pendingApprovals.length === 0 ? (
+                <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] py-2">
+                  No contractor applications pending review.
+                </p>
+              ) : (
+                pendingApprovals.slice(0, 2).map((app) => (
+                  <div
+                    key={app.id}
+                    onClick={() => navigate('/contractor-approvals')}
+                    className="p-3 rounded-xl border border-slate-100 dark:border-white/5 bg-white/70 dark:bg-[#22262C] hover:border-[#CCD4BE] dark:hover:border-[#4B5640] transition-colors cursor-pointer flex items-center justify-between"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                        {app.contact_name || app.company_name || 'Applicant'}
+                      </p>
+                      <p className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] truncate">
+                        {app.company_name || 'Independent'} • {app.region || 'Unassigned'}
+                      </p>
+                    </div>
+                    <StatusPill status={app.approval_status || 'Pending'} size="xs" />
                   </div>
-                  <StatusPill status={app.status} size="xs" />
-                </div>
-              ))}
+                ))
+              )}
             </div>
 
             <button
@@ -507,17 +588,17 @@ export const DashboardOverview = () => {
             </button>
           </div>
 
-          {/* Side Card 2: Latest Customer & Contractor Inquiries */}
+          {/* Side Card 2: Installations & QC Queue */}
           <div className="water-card rounded-2xl p-5 border border-white/80 dark:border-white/10">
             <div className="flex items-center justify-between mb-3">
               <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase font-mono tracking-wider flex items-center gap-2">
-                <span>Recent Inquiries</span>
+                <span>QC Queue</span>
                 <span className="text-[9.5px] px-1.5 py-0.2 rounded-full water-pill text-slate-600 dark:text-slate-300 font-mono">
-                  Inbox
+                  {pendingQcItems.length} Pending
                 </span>
               </h4>
               <button
-                onClick={() => navigate('/inquiries-chatbot')}
+                onClick={() => navigate('/installations-qc')}
                 className="text-xs text-[#73784F] dark:text-[#A4A77E] hover:underline font-mono"
               >
                 View all
@@ -525,21 +606,27 @@ export const DashboardOverview = () => {
             </div>
 
             <div className="space-y-2">
-              {inquiries.slice(0, 2).map((inq) => (
-                <div
-                  key={inq.id}
-                  onClick={() => navigate('/inquiries-chatbot')}
-                  className="p-2.5 rounded-xl border border-slate-100 dark:border-white/5 hover:bg-white/90 dark:hover:bg-[#2B3037] transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center justify-between text-xs font-bold mb-0.5">
-                    <span className="text-slate-900 dark:text-white truncate">{inq.fromName}</span>
-                    <span className="font-mono text-[10px] text-[#6D6E71]">{inq.role}</span>
+              {pendingQcItems.length === 0 ? (
+                <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] py-2">
+                  No installations awaiting QC review.
+                </p>
+              ) : (
+                pendingQcItems.slice(0, 2).map((qc) => (
+                  <div
+                    key={qc.id}
+                    onClick={() => navigate('/installations-qc')}
+                    className="p-2.5 rounded-xl border border-slate-100 dark:border-white/5 hover:bg-white/90 dark:hover:bg-[#2B3037] transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between text-xs font-bold mb-0.5">
+                      <span className="text-slate-900 dark:text-white truncate">{qc.customer_name}</span>
+                      <span className="font-mono text-[10px] text-[#6D6E71]">{qc.job_code}</span>
+                    </div>
+                    <p className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] truncate">
+                      {qc.contractor_name || 'Contractor'} • {qc.qc_status}
+                    </p>
                   </div>
-                  <p className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] truncate">
-                    {inq.message}
-                  </p>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
         </div>
@@ -561,7 +648,7 @@ export const DashboardOverview = () => {
             onClick={() => navigate('/reservations')}
             className="text-xs font-semibold font-mono text-[#555D50] dark:text-[#BFC399] hover:underline flex items-center gap-1 water-pill px-3 py-1.5 rounded-xl"
           >
-            <span>View All Reservations (142)</span>
+            <span>View All Reservations ({kpiStats.totalReservations})</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -581,10 +668,17 @@ export const DashboardOverview = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100/80 dark:divide-white/5">
-              {pagedReservations.map((res) => (
+              {reservations.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-4 py-8 text-center text-xs text-[#6D6E71] dark:text-[#8D8E92]">
+                    No reservations found yet.
+                  </td>
+                </tr>
+              ) : (
+                reservations.slice(0, 5).map((res) => (
                 <tr
                   key={res.id}
-                  onClick={() => setSelectedRes(res)}
+                  onClick={() => navigate(`/reservations/${res.dbId || res.id}`)}
                   className="hover:bg-[#A4A77E]/8 dark:hover:bg-[#A4A77E]/10 cursor-pointer transition-colors"
                 >
                   <td className="px-4 py-3.5 font-mono text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
@@ -639,64 +733,21 @@ export const DashboardOverview = () => {
                     <StatusPill status={res.status} size="xs" />
                   </td>
                 </tr>
-              ))}
+                ))
+              )}
             </tbody>
           </table>
         </div>
 
-        {/* Dashboard Recent Reservations Pagination Footer */}
-        <div className="pt-4 mt-3 border-t border-slate-200/70 dark:border-white/5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-[#6D6E71] dark:text-[#8D8E92]">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50/90 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 text-[11.5px] sm:text-xs text-slate-600 dark:text-slate-300 shadow-2xs font-sans backdrop-blur-xs">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#A4A77E] flex-shrink-0 animate-pulse-subtle" />
-            <span className="text-slate-400 dark:text-slate-400 font-normal">Showing</span>
-            <span className="font-bold text-slate-900 dark:text-white tabular-nums font-mono">
-              {(resPage - 1) * resPageSize + 1}
-            </span>
-            <span className="text-slate-400 dark:text-slate-400 font-normal">to</span>
-            <span className="font-bold text-slate-900 dark:text-white tabular-nums font-mono">
-              {Math.min(resPage * resPageSize, reservations.length)}
-            </span>
-            <span className="text-slate-400 dark:text-slate-400 font-normal">of</span>
-            <span className="font-bold text-slate-900 dark:text-white tabular-nums font-mono">
-              {reservations.length}
-            </span>
-            <span className="text-slate-500 dark:text-slate-400 font-medium">entries</span>
-          </div>
-
-          <div className="w-full sm:w-auto flex items-center justify-center sm:justify-end overflow-x-auto py-0.5">
-            <Pagination className="mx-0 w-auto justify-center sm:justify-end">
-              <PaginationContent className="gap-1 flex-nowrap items-center">
-                <PaginationItem>
-                  <PaginationPrevious
-                    onClick={() => setResPage((p) => Math.max(p - 1, 1))}
-                    disabled={resPage <= 1}
-                  />
-                </PaginationItem>
-
-                {resPageNumbers.map((pg, idx) => (
-                  <PaginationItem key={pg === '...' ? `res-ellipsis-${idx}` : pg}>
-                    {pg === '...' ? (
-                      <PaginationEllipsis />
-                    ) : (
-                      <PaginationLink
-                        isActive={resPage === pg}
-                        onClick={() => setResPage(pg)}
-                      >
-                        {pg}
-                      </PaginationLink>
-                    )}
-                  </PaginationItem>
-                ))}
-
-                <PaginationItem>
-                  <PaginationNext
-                    onClick={() => setResPage((p) => Math.min(p + 1, totalResPages))}
-                    disabled={resPage >= totalResPages}
-                  />
-                </PaginationItem>
-              </PaginationContent>
-            </Pagination>
-          </div>
+        <div className="pt-4 mt-3 border-t border-slate-200/70 dark:border-white/5 flex items-center justify-center">
+          <button
+            type="button"
+            onClick={() => navigate('/reservations')}
+            className="text-xs font-semibold font-mono text-[#555D50] dark:text-[#BFC399] hover:underline inline-flex items-center gap-1.5 water-pill px-4 py-2 rounded-xl cursor-pointer"
+          >
+            <span>View More</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
 
