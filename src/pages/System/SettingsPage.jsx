@@ -7,6 +7,10 @@ import {
   Bell,
   Sliders,
   DollarSign,
+  Sun,
+  Moon,
+  Monitor,
+  Check,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { NoTechWordmarkEst2022, LocalMechanicalBadge } from '../../assets/logos';
@@ -14,8 +18,38 @@ import { MockService } from '../../data/mockService';
 import { useApp } from '../../context/AppContext';
 
 export const SettingsPage = () => {
-  const { addToast } = useApp();
+  const { addToast, themeMode, setThemeMode } = useApp();
   const [settings, setSettings] = useState(() => MockService.getSettings());
+
+  const THEME_OPTIONS = [
+    {
+      id: 'light',
+      label: 'Light',
+      description: 'Clean bright interface for well-lit workspaces',
+      icon: Sun,
+      previewClass: 'bg-[#F6F8F5] border-slate-200',
+      barClass: 'bg-white border-slate-200/80',
+      dotClass: 'bg-[#5A633C]',
+    },
+    {
+      id: 'dark',
+      label: 'Dark',
+      description: 'Low-glare dark interface for comfortable viewing',
+      icon: Moon,
+      previewClass: 'bg-[#121417] border-[#2B3037]',
+      barClass: 'bg-[#1E2227] border-[#383E47]',
+      dotClass: 'bg-[#A4A77E]',
+    },
+    {
+      id: 'system',
+      label: 'System Default',
+      description: 'Automatically matches your device appearance',
+      icon: Monitor,
+      previewClass: 'bg-gradient-to-r from-[#F6F8F5] via-[#F6F8F5] to-[#121417] border-slate-300 dark:border-[#383E47]',
+      barClass: 'bg-white/80 dark:bg-[#1E2227]/80 border-slate-200/70 dark:border-[#383E47]',
+      dotClass: 'bg-[#73784F] dark:bg-[#A4A77E]',
+    },
+  ];
 
   const handleSave = (e) => {
     e.preventDefault();
@@ -158,6 +192,80 @@ export const SettingsPage = () => {
                 Enforce RFID dual-scan completion before job certificate sign-off
               </span>
             </label>
+          </div>
+        </div>
+
+        {/* Appearance & Theme */}
+        <div className="water-card rounded-2xl p-6 border border-white/80 dark:border-white/10 space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-100/90 dark:border-white/5 flex-wrap gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+                Appearance &amp; Theme
+              </h3>
+              <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] mt-0.5">
+                Choose how the dashboard looks for your workspace
+              </p>
+            </div>
+            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0]">
+              Active: {THEME_OPTIONS.find((t) => t.id === themeMode)?.label || 'System Default'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {THEME_OPTIONS.map((opt) => {
+              const Icon = opt.icon;
+              const isSelected = themeMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setThemeMode(opt.id);
+                    addToast(`Theme switched to ${opt.label}`, 'info');
+                  }}
+                  className={`group text-left p-4 rounded-2xl border transition-all duration-150 cursor-pointer ${
+                    isSelected
+                      ? 'border-[#5A633C] dark:border-[#A4A77E] bg-[#F8FAF6] dark:bg-[#1E241E] shadow-xs ring-1 ring-[#5A633C]/20 dark:ring-[#A4A77E]/25'
+                      : 'border-slate-200/80 dark:border-[#383E47] bg-white/60 dark:bg-[#1A1D21]/60 hover:border-slate-300 dark:hover:border-white/20'
+                  }`}
+                >
+                  {/* Mini Theme Preview */}
+                  <div className={`h-16 rounded-xl border p-2.5 mb-3 flex flex-col justify-between ${opt.previewClass}`}>
+                    <div className="flex items-center justify-between">
+                      <span className={`w-2 h-2 rounded-full ${opt.dotClass}`} />
+                      <span className="w-8 h-1.5 rounded-full bg-slate-400/35" />
+                    </div>
+                    <div className={`h-6 rounded-lg border px-2 flex items-center gap-1.5 ${opt.barClass}`}>
+                      <span className={`w-2.5 h-2.5 rounded ${opt.dotClass}`} />
+                      <span className="w-12 h-1.5 rounded-full bg-slate-400/40" />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Icon
+                        className={`w-4 h-4 ${
+                          isSelected
+                            ? 'text-[#5A633C] dark:text-[#A4A77E]'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      />
+                      <span className="text-xs font-bold text-slate-900 dark:text-white">
+                        {opt.label}
+                      </span>
+                    </div>
+                    {isSelected && (
+                      <span className="w-5 h-5 rounded-full bg-[#5A633C] dark:bg-[#A4A77E] text-white dark:text-[#121417] flex items-center justify-center">
+                        <Check className="w-3 h-3 stroke-[3]" />
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] mt-1 leading-relaxed">
+                    {opt.description}
+                  </p>
+                </button>
+              );
+            })}
           </div>
         </div>
 

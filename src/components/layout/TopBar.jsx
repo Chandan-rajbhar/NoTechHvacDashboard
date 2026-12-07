@@ -35,6 +35,7 @@ const ROUTE_LABELS = {
   '/funding-round': 'Funding Round',
   '/data-room': 'Data Room',
   '/users-roles': 'User Management',
+  '/admin-profile': 'Admin Profile',
   '/payments': 'Payments & Deposits',
   '/settings': 'Console Settings',
 };
@@ -246,7 +247,7 @@ export const TopBar = () => {
 
                 <div className="py-1">
                   <Link
-                    to={`/users-roles?profile=${currentUser?.id || 'usr-1'}`}
+                    to="/admin-profile"
                     onClick={() => setProfileMenuOpen(false)}
                     className="w-full px-4 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#2B3037] flex items-center gap-2.5 font-medium"
                   >

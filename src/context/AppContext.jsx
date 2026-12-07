@@ -12,11 +12,19 @@ import {
 const AppContext = createContext();
 
 export const AppProvider = ({ children }) => {
-  // Theme state: dark / light
-  const [isDark, setIsDark] = useState(() => {
+  // Theme state: 'light' | 'dark' | 'system'
+  const [themeMode, setThemeModeState] = useState(() => {
     try {
       const saved = localStorage.getItem('notech_theme');
-      if (saved) return saved === 'dark';
+      if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
+      return 'system';
+    } catch {
+      return 'system';
+    }
+  });
+
+  const [systemPrefersDark, setSystemPrefersDark] = useState(() => {
+    try {
       return window.matchMedia('(prefers-color-scheme: dark)').matches;
     } catch {
       return false;
@@ -24,29 +32,32 @@ export const AppProvider = ({ children }) => {
   });
 
   useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handler = (e) => setSystemPrefersDark(e.matches);
+    mq.addEventListener?.('change', handler);
+    return () => mq.removeEventListener?.('change', handler);
+  }, []);
+
+  const isDark = themeMode === 'system' ? systemPrefersDark : themeMode === 'dark';
+
+  useEffect(() => {
     const root = document.documentElement;
     if (isDark) {
       root.classList.add('dark');
-      localStorage.setItem('notech_theme', 'dark');
     } else {
       root.classList.remove('dark');
-      localStorage.setItem('notech_theme', 'light');
     }
-  }, [isDark]);
+    try {
+      localStorage.setItem('notech_theme', themeMode);
+    } catch {
+      // ignore storage errors
+    }
+  }, [isDark, themeMode]);
 
-  const toggleDarkMode = () => {
-    const nextIsDark = !isDark;
+  const setThemeMode = (nextMode) => {
     const root = document.documentElement;
-
     const applyTheme = () => {
-      if (nextIsDark) {
-        root.classList.add('dark');
-        localStorage.setItem('notech_theme', 'dark');
-      } else {
-        root.classList.remove('dark');
-        localStorage.setItem('notech_theme', 'light');
-      }
-      setIsDark(nextIsDark);
+      setThemeModeState(nextMode);
     };
 
     if (
@@ -63,6 +74,10 @@ export const AppProvider = ({ children }) => {
       root.classList.remove('theme-transition');
     }, 320);
     applyTheme();
+  };
+
+  const toggleDarkMode = () => {
+    setThemeMode(isDark ? 'light' : 'dark');
   };
 
   // Active user (Harrison Gray default, or switchable to Claire Beauchamp LM Reviewer)
@@ -241,6 +256,8 @@ export const AppProvider = ({ children }) => {
     <AppContext.Provider
       value={{
         isDark,
+        themeMode,
+        setThemeMode,
         toggleDarkMode,
         currentUser,
         setCurrentUser,

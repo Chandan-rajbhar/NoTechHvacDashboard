@@ -66,6 +66,9 @@ const DataRoomPage = lazy(() =>
 const UsersRolesPage = lazy(() =>
   import('./pages/Administration/UsersRolesPage').then((m) => ({ default: m.UsersRolesPage }))
 );
+const AdminProfilePage = lazy(() =>
+  import('./pages/Administration/AdminProfilePage').then((m) => ({ default: m.AdminProfilePage }))
+);
 const PaymentsPage = lazy(() =>
   import('./pages/Administration/PaymentsPage').then((m) => ({ default: m.PaymentsPage }))
 );
@@ -329,6 +332,14 @@ export default function App() {
               element={
                 <Suspense fallback={loaderFallback}>
                   <UsersRolesPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="admin-profile"
+              element={
+                <Suspense fallback={loaderFallback}>
+                  <AdminProfilePage />
                 </Suspense>
               }
             />
