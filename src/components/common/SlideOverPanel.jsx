@@ -17,6 +17,7 @@ export const SlideOverPanel = ({
   subtitle,
   idChip,
   icon: Icon,
+  headerBottom,
   children,
   footer,
   width = 'max-w-2xl', // default ~50% width
@@ -95,8 +96,14 @@ export const SlideOverPanel = ({
             </button>
           </div>
 
+          {headerBottom && (
+            <div className="px-4 sm:px-6 py-3 border-b border-slate-200 dark:border-[#383E47] bg-[#F8FAF6]/60 dark:bg-[#1E2227]/60 flex-shrink-0">
+              {headerBottom}
+            </div>
+          )}
+
           {/* Body */}
-          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5 sm:space-y-6 text-slate-700 dark:text-slate-200">
+          <div className="flex-1 overflow-y-auto [scrollbar-gutter:stable] px-4 sm:px-6 py-5 sm:py-6 space-y-5 sm:space-y-6 text-slate-700 dark:text-slate-200">
             {children}
           </div>
 

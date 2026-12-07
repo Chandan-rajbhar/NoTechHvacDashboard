@@ -10,6 +10,8 @@ import {
   Clock,
   Hash,
   X,
+  FileText,
+  Building2,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Button } from '../../components/common/Button';
@@ -17,6 +19,8 @@ import { DataTable } from '../../components/common/DataTable';
 import { InputField } from '../../components/common/InputField';
 import { CustomSelect } from '../../components/common/CustomSelect';
 import { StatusPill } from '../../components/common/StatusPill';
+import { BadgePill } from '../../components/common/BadgePill';
+import { SectionCard } from '../../components/common/SectionCard';
 import { SlideOverPanel } from '../../components/common/SlideOverPanel';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
@@ -119,6 +123,9 @@ export const RegionsPage = () => {
 
   // View Details & Add / Edit SlideOver State
   const [viewRegion, setViewRegion] = useState(null);
+  const [detailsTab, setDetailsTab] = useState('overview');
+  const [coverageViewMode, setCoverageViewMode] = useState('grouped');
+  const [coverageSearch, setCoverageSearch] = useState('');
   const [panelOpen, setPanelOpen] = useState(false);
   const [editingRegion, setEditingRegion] = useState(null);
   const [formData, setFormData] = useState({
@@ -181,6 +188,43 @@ export const RegionsPage = () => {
   useEffect(() => {
     fetchRegions();
   }, [fetchRegions]);
+
+  useEffect(() => {
+    if (!viewRegion) return;
+    setDetailsTab('overview');
+    setCoverageSearch('');
+    const countryName = viewRegion.country || 'United States';
+    const countryObj =
+      ALL_COUNTRIES.find((c) => c.name === countryName) ||
+      ALL_COUNTRIES.find((c) => c.isoCode === 'US');
+    if (!countryObj?.isoCode) return;
+
+    const statesList = String(viewRegion.state || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const citiesList = Array.isArray(viewRegion.cities) ? viewRegion.cities.filter(Boolean) : [];
+    if (statesList.length === 0 || citiesList.length === 0) return;
+
+    const countryStates = State.getStatesOfCountry(countryObj.isoCode) || [];
+    const jobs = [];
+    statesList.forEach((stName) => {
+      const stObj = countryStates.find((s) => s.name === stName);
+      if (!stObj?.isoCode) return;
+      citiesList.forEach((city) => {
+        const key = `${countryObj.isoCode}:${stObj.isoCode}:${city.toLowerCase()}`;
+        if (!CITY_ZIP_CACHE.has(key)) {
+          jobs.push(fetchCityPostalCodes(city, countryObj.isoCode, stObj.isoCode));
+        }
+      });
+    });
+
+    if (jobs.length > 0) {
+      Promise.all(jobs).then(() => {
+        setZipCacheVersion((v) => v + 1);
+      });
+    }
+  }, [viewRegion]);
 
   const openAddPanel = () => {
     setEditingRegion(null);
@@ -960,6 +1004,57 @@ export const RegionsPage = () => {
         title={viewRegion?.name || 'Region Details'}
         subtitle="Service hub configuration and regional availability."
         icon={MapPin}
+        headerBottom={
+          viewRegion ? (
+            <div className="p-1 bg-white dark:bg-[#1A1D21] border border-slate-200/90 dark:border-white/10 rounded-xl flex w-full items-center gap-1 overflow-x-auto scrollbar-none shadow-2xs">
+              {[
+                { id: 'overview', title: 'Overview', icon: Eye },
+                {
+                  id: 'coverage',
+                  title: 'Geographical Coverage',
+                  badge: `${String(viewRegion.state || '').split(',').map((s) => s.trim()).filter(Boolean).length}`,
+                  icon: MapPin,
+                },
+                { id: 'notes', title: 'Notes & Info', icon: FileText },
+              ].map((tab) => {
+                const Icon = tab.icon;
+                const isActive = detailsTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setDetailsTab(tab.id)}
+                    className={`group relative flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold tracking-tight whitespace-nowrap border transition-colors duration-150 cursor-pointer ${
+                      isActive
+                        ? 'bg-[#5A633C] dark:bg-[#A4A77E] text-white dark:text-[#121417] border-[#5A633C] dark:border-[#A4A77E] shadow-xs'
+                        : 'bg-transparent text-slate-600 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-white hover:bg-[#F3F5F0] dark:hover:bg-[#232721]'
+                    }`}
+                  >
+                    <Icon
+                      className={`w-3.5 h-3.5 flex-shrink-0 transition-colors ${
+                        isActive
+                          ? 'text-white dark:text-[#121417]'
+                          : 'text-slate-400 dark:text-slate-500 group-hover:text-[#5A633C] dark:group-hover:text-[#A4A77E]'
+                      }`}
+                    />
+                    <span className="font-sans">{tab.title}</span>
+                    {tab.badge && (
+                      <span
+                        className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border border-transparent leading-none transition-colors ${
+                          isActive
+                            ? 'bg-white/20 text-white dark:bg-black/15 dark:text-[#121417]'
+                            : 'bg-slate-200/70 text-slate-600 dark:bg-white/10 dark:text-slate-300'
+                        }`}
+                      >
+                        {tab.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null
+        }
         footer={
           <>
             <Button variant="secondary" onClick={() => setViewRegion(null)}>
@@ -978,126 +1073,560 @@ export const RegionsPage = () => {
           </>
         }
       >
-        {viewRegion && (
-          <div className="space-y-5 font-sans">
-            {/* Clean Status & Hub Header Strip */}
-            <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-200/80 dark:border-[#2B3037]">
-              <div className="flex items-center gap-2">
-                <span className="px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 dark:bg-[#22262C] text-slate-800 dark:text-slate-200 border border-slate-200/80 dark:border-[#383E47]">
-                  {viewRegion.code || '—'}
-                </span>
-                <span className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
-                  {viewRegion.state || '—'}, {viewRegion.country || 'United States'}
-                </span>
-              </div>
-              <StatusPill status={viewRegion.status} size="sm" />
+        {viewRegion && (() => {
+          const statesList = String(viewRegion.state || '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+          const citiesList = Array.isArray(viewRegion.cities) ? viewRegion.cities.filter(Boolean) : [];
+          const zipsList = Array.isArray(viewRegion.zip_codes) ? viewRegion.zip_codes.filter(Boolean) : [];
+
+          const countryName = viewRegion.country || 'United States';
+          const countryObj =
+            ALL_COUNTRIES.find((c) => c.name === countryName) ||
+            ALL_COUNTRIES.find((c) => c.isoCode === 'US');
+          const countryIso = countryObj?.isoCode;
+          const countryStates = countryIso ? State.getStatesOfCountry(countryIso) || [] : [];
+
+          const assignedCities = new Set();
+          const assignedZips = new Set();
+
+          const stateGroups = statesList.map((stName) => {
+            const stObj = countryStates.find((s) => s.name === stName);
+            const stCityNames =
+              countryIso && stObj?.isoCode
+                ? new Set(
+                    (City.getCitiesOfState(countryIso, stObj.isoCode) || []).map((c) =>
+                      c.name.toLowerCase()
+                    )
+                  )
+                : new Set();
+
+            const matchedCities = citiesList.filter((c) => {
+              if (assignedCities.has(c)) return false;
+              if (stCityNames.has(c.toLowerCase())) {
+                assignedCities.add(c);
+                return true;
+              }
+              return false;
+            });
+
+            return {
+              state: stName,
+              stateIso: stObj?.isoCode || '',
+              cities: matchedCities,
+            };
+          });
+
+          const leftoverCities = citiesList.filter((c) => !assignedCities.has(c));
+          if (leftoverCities.length > 0 && stateGroups.length > 0) {
+            stateGroups[0] = {
+              ...stateGroups[0],
+              cities: [...stateGroups[0].cities, ...leftoverCities],
+            };
+          }
+
+          const stateCoverageGroups = stateGroups.map((sg) => {
+            const cityItems = sg.cities.map((city) => {
+              const cached =
+                countryIso && sg.stateIso
+                  ? CITY_ZIP_CACHE.get(`${countryIso}:${sg.stateIso}:${city.toLowerCase()}`) || []
+                  : [];
+              const cityZipSet = new Set(cached);
+              const matchedZips = zipsList.filter((z) => cityZipSet.has(z));
+              matchedZips.forEach((z) => assignedZips.add(z));
+              return { city, zips: matchedZips };
+            });
+
+            return {
+              state: sg.state,
+              cities: cityItems,
+              totalZips: cityItems.reduce((sum, c) => sum + c.zips.length, 0),
+            };
+          });
+
+          const unassignedZips = zipsList.filter((z) => !assignedZips.has(z));
+          if (
+            unassignedZips.length > 0 &&
+            stateCoverageGroups.length === 1 &&
+            stateCoverageGroups[0].cities.length === 1
+          ) {
+            stateCoverageGroups[0].cities[0] = {
+              ...stateCoverageGroups[0].cities[0],
+              zips: [...new Set([...stateCoverageGroups[0].cities[0].zips, ...unassignedZips])],
+            };
+            stateCoverageGroups[0].totalZips = stateCoverageGroups[0].cities[0].zips.length;
+          }
+          const remainingOtherZips =
+            stateCoverageGroups.length === 1 && stateCoverageGroups[0].cities.length === 1
+              ? []
+              : unassignedZips;
+
+          const q = coverageSearch.trim().toLowerCase();
+          const filteredStateCoverageGroups = q
+            ? stateCoverageGroups
+                .map((sg) => {
+                  const stateMatches = sg.state.toLowerCase().includes(q);
+                  if (stateMatches) return sg;
+                  const matchingCities = sg.cities
+                    .map((cItem) => {
+                      const cityMatches = cItem.city.toLowerCase().includes(q);
+                      if (cityMatches) return cItem;
+                      const matchingZips = cItem.zips.filter((z) =>
+                        z.toLowerCase().includes(q)
+                      );
+                      if (matchingZips.length > 0) {
+                        return { ...cItem, zips: matchingZips };
+                      }
+                      return null;
+                    })
+                    .filter(Boolean);
+                  if (matchingCities.length === 0) return null;
+                  return {
+                    ...sg,
+                    cities: matchingCities,
+                    totalZips: matchingCities.reduce((sum, c) => sum + c.zips.length, 0),
+                  };
+                })
+                .filter(Boolean)
+            : stateCoverageGroups;
+
+          const filteredRemainingOtherZips = q
+            ? remainingOtherZips.filter((z) => z.toLowerCase().includes(q))
+            : remainingOtherZips;
+
+          const filteredStatesList = q
+            ? statesList.filter((s) => s.toLowerCase().includes(q))
+            : statesList;
+          const filteredCitiesList = q
+            ? citiesList.filter((c) => c.toLowerCase().includes(q))
+            : citiesList;
+          const filteredZipsList = q
+            ? zipsList.filter((z) => z.toLowerCase().includes(q))
+            : zipsList;
+
+          return (
+            <div className="space-y-4 text-sm font-sans">
+              {detailsTab === 'overview' && (
+                <div className="space-y-4">
+                  {/* Hero Summary Card */}
+                  <div className="p-5 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-[#F8FAF6]/70 dark:bg-[#1E2228] shadow-2xs">
+                    <div className="flex items-start gap-3.5">
+                      <div className="w-11 h-11 rounded-2xl bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0] border border-[#A4A77E]/30 flex items-center justify-center flex-shrink-0">
+                        <MapPin className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <h3 className="font-bold text-lg text-slate-900 dark:text-white leading-tight break-words">
+                            {viewRegion.name}
+                          </h3>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <BadgePill variant="olive" className="font-mono">
+                              {viewRegion.code || '—'}
+                            </BadgePill>
+                            <StatusPill status={viewRegion.status} size="sm" />
+                          </div>
+                        </div>
+                        <p className="text-xs sm:text-sm text-[#6D6E71] dark:text-[#8D8E92] mt-1 break-words">
+                          {statesList.length > 0 ? statesList.join(', ') : 'No states configured'} · {viewRegion.country || 'United States'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Region Configuration */}
+                  <SectionCard title="Region Configuration">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center gap-3 shadow-2xs">
+                        <div className="w-8 h-8 rounded-lg bg-[#A4A77E]/15 text-[#5E633C] dark:text-[#C5CAB0] flex items-center justify-center flex-shrink-0">
+                          <MapPin className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                            Region Name
+                          </span>
+                          <span className="text-sm font-semibold text-slate-900 dark:text-white break-words block mt-0.5">
+                            {viewRegion.name || '—'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center gap-3 shadow-2xs">
+                        <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#2B3037] text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
+                          <Hash className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                            Region Code
+                          </span>
+                          <span className="text-sm font-semibold text-slate-900 dark:text-white font-mono block mt-0.5">
+                            {viewRegion.code || '—'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center gap-3 shadow-2xs">
+                        <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#2B3037] text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
+                          <Globe className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                            Country
+                          </span>
+                          <span className="text-sm font-semibold text-slate-900 dark:text-white block mt-0.5">
+                            {viewRegion.country || 'United States'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center gap-3 shadow-2xs">
+                        <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#2B3037] text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
+                          <Clock className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                            Timezone
+                          </span>
+                          <span className="text-sm font-semibold text-slate-900 dark:text-white break-words block mt-0.5">
+                            {viewRegion.timezone || 'Not Specified'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </SectionCard>
+
+                  {/* Quick Coverage Summary */}
+                  <SectionCard
+                    title="Coverage Summary"
+                    action={
+                      <button
+                        type="button"
+                        onClick={() => setDetailsTab('coverage')}
+                        className="text-[11px] font-semibold text-[#5A633C] dark:text-[#A4A77E] hover:underline cursor-pointer"
+                      >
+                        View full coverage →
+                      </button>
+                    }
+                  >
+                    <div className="grid grid-cols-3 gap-2.5 text-center">
+                      <div className="p-3 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] shadow-2xs">
+                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                          States
+                        </span>
+                        <span className="text-lg font-bold text-slate-900 dark:text-white tabular-nums mt-0.5 block">
+                          {statesList.length}
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] shadow-2xs">
+                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                          Cities
+                        </span>
+                        <span className="text-lg font-bold text-slate-900 dark:text-white tabular-nums mt-0.5 block">
+                          {citiesList.length}
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] shadow-2xs">
+                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                          ZIP Codes
+                        </span>
+                        <span className="text-lg font-bold text-[#5A633C] dark:text-[#A4A77E] tabular-nums mt-0.5 block">
+                          {zipsList.length}
+                        </span>
+                      </div>
+                    </div>
+                  </SectionCard>
+                </div>
+              )}
+
+              {detailsTab === 'coverage' && (
+                <SectionCard title="Geographical Coverage">
+                  <div className="space-y-3">
+                    {/* Search & Compact View Mode Controls */}
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                      <InputField
+                        isSearch
+                        size="sm"
+                        containerClassName="flex-1 min-w-0"
+                        placeholder="Search state, city, or ZIP..."
+                        value={coverageSearch}
+                        onChange={(e) => setCoverageSearch(e.target.value)}
+                        onClear={() => setCoverageSearch('')}
+                      />
+
+                      <CustomSelect
+                        size="sm"
+                        value={coverageViewMode}
+                        onChange={(e) => setCoverageViewMode(e.target.value)}
+                        options={[
+                          { label: 'Grouped View', value: 'grouped' },
+                          { label: 'Table View', value: 'table' },
+                          { label: 'Compact View', value: 'compact' },
+                        ]}
+                        className="w-full sm:w-40 flex-shrink-0"
+                      />
+                    </div>
+
+                    {/* 1. Hierarchy / Grouped (State -> City -> ZIP) */}
+                    {coverageViewMode === 'grouped' && (
+                      <div className="space-y-3">
+                        {filteredStateCoverageGroups.length > 0 ? (
+                          filteredStateCoverageGroups.map((sg) => (
+                            <div
+                              key={sg.state}
+                              className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] shadow-2xs overflow-hidden"
+                            >
+                              <div className="px-3.5 py-2.5 bg-[#F8FAF6] dark:bg-[#1B1F24] border-b border-slate-200/80 dark:border-[#30363F] flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <Building2 className="w-3.5 h-3.5 text-[#5A633C] dark:text-[#A4A77E] flex-shrink-0" />
+                                  <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                    {sg.state}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1.5 flex-shrink-0">
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-white dark:bg-[#252A30] text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-[#383E47]">
+                                    {sg.cities.length} {sg.cities.length === 1 ? 'city' : 'cities'}
+                                  </span>
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#5A633C]/10 text-[#5A633C] dark:bg-[#A4A77E]/15 dark:text-[#A4A77E]">
+                                    {sg.totalZips} {sg.totalZips === 1 ? 'ZIP' : 'ZIPs'}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {sg.cities.length > 0 ? (
+                                <div className="divide-y divide-slate-100 dark:divide-[#2B3037]">
+                                  {sg.cities.map((cItem) => (
+                                    <div key={cItem.city} className="p-3.5 space-y-2">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                                          {cItem.city}
+                                        </span>
+                                        <span className="text-[11px] font-semibold text-[#5A633C] dark:text-[#A4A77E]">
+                                          {cItem.zips.length} {cItem.zips.length === 1 ? 'ZIP' : 'ZIPs'}
+                                        </span>
+                                      </div>
+                                      {cItem.zips.length > 0 ? (
+                                        <div className="flex flex-wrap gap-1.5">
+                                          {cItem.zips.map((zip) => (
+                                            <span
+                                              key={zip}
+                                              className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-slate-100 dark:bg-[#2B3037] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-[#383E47]"
+                                            >
+                                              {zip}
+                                            </span>
+                                          ))}
+                                        </div>
+                                      ) : (
+                                        <p className="text-[11px] text-slate-400">No ZIP codes assigned</p>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <div className="p-3.5">
+                                  <p className="text-xs text-slate-400">No cities configured for this state</p>
+                                </div>
+                              )}
+                            </div>
+                          ))
+                        ) : (
+                          <div className="p-4 rounded-xl border border-dashed border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-center">
+                            <p className="text-xs text-slate-400">No matching states, cities, or ZIP codes found</p>
+                          </div>
+                        )}
+
+                        {filteredRemainingOtherZips.length > 0 && (
+                          <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] shadow-2xs space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                Additional Region ZIPs
+                              </span>
+                              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                {filteredRemainingOtherZips.length} {filteredRemainingOtherZips.length === 1 ? 'ZIP' : 'ZIPs'}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {filteredRemainingOtherZips.map((zip) => (
+                                <span
+                                  key={zip}
+                                  className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-slate-100 dark:bg-[#2B3037] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-[#383E47]"
+                                >
+                                  {zip}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* 2. Table / Matrix View (State | City | ZIP Codes) */}
+                    {coverageViewMode === 'table' && (
+                      <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] overflow-hidden">
+                        <table className="w-full text-left border-collapse text-xs">
+                          <thead>
+                            <tr className="border-b border-slate-200 dark:border-[#30363F] bg-[#F8FAF6] dark:bg-[#1B1F24] text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                              <th className="py-2.5 px-3 font-semibold">State</th>
+                              <th className="py-2.5 px-3 font-semibold">City</th>
+                              <th className="py-2.5 px-3 font-semibold">ZIP Codes</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 dark:divide-[#2B3037]">
+                            {filteredStateCoverageGroups.length > 0 ? (
+                              filteredStateCoverageGroups.flatMap((sg) =>
+                                sg.cities.length > 0
+                                  ? sg.cities.map((cItem) => (
+                                      <tr key={`${sg.state}-${cItem.city}`}>
+                                        <td className="py-2.5 px-3 font-semibold text-slate-800 dark:text-slate-200 align-top">
+                                          {sg.state}
+                                        </td>
+                                        <td className="py-2.5 px-3 font-medium text-slate-700 dark:text-slate-300 align-top">
+                                          {cItem.city}
+                                        </td>
+                                        <td className="py-2.5 px-3 align-top">
+                                          {cItem.zips.length > 0 ? (
+                                            <div className="flex flex-wrap gap-1">
+                                              {cItem.zips.map((zip) => (
+                                                <span
+                                                  key={zip}
+                                                  className="px-1.5 py-0.5 rounded text-[10.5px] font-mono font-semibold bg-slate-100 dark:bg-[#2B3037] text-slate-700 dark:text-slate-200"
+                                                >
+                                                  {zip}
+                                                </span>
+                                              ))}
+                                            </div>
+                                          ) : (
+                                            <span className="text-slate-400">—</span>
+                                          )}
+                                        </td>
+                                      </tr>
+                                    ))
+                                  : [
+                                      <tr key={sg.state}>
+                                        <td className="py-2.5 px-3 font-semibold text-slate-800 dark:text-slate-200">
+                                          {sg.state}
+                                        </td>
+                                        <td className="py-2.5 px-3 text-slate-400">—</td>
+                                        <td className="py-2.5 px-3 text-slate-400">—</td>
+                                      </tr>,
+                                    ]
+                              )
+                            ) : (
+                              <tr>
+                                <td colSpan={3} className="py-6 text-center text-xs text-slate-400">
+                                  No matching states, cities, or ZIP codes found
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
+                    {/* 3. Compact / Flat Summary (Grouped Chips) */}
+                    {coverageViewMode === 'compact' && (
+                      <div className="space-y-3">
+                        <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] space-y-2">
+                          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                            States ({filteredStatesList.length})
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {filteredStatesList.length > 0 ? (
+                              filteredStatesList.map((st) => (
+                                <BadgePill key={st} variant="olive">
+                                  {st}
+                                </BadgePill>
+                              ))
+                            ) : (
+                              <span className="text-xs text-slate-400">None</span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] space-y-2">
+                          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                            Cities ({filteredCitiesList.length})
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {filteredCitiesList.length > 0 ? (
+                              filteredCitiesList.map((c) => (
+                                <BadgePill key={c} variant="slate">
+                                  {c}
+                                </BadgePill>
+                              ))
+                            ) : (
+                              <span className="text-xs text-slate-400">None</span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] space-y-2">
+                          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                            ZIP / Postal Codes ({filteredZipsList.length})
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {filteredZipsList.length > 0 ? (
+                              filteredZipsList.map((zip) => (
+                                <span
+                                  key={zip}
+                                  className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-slate-100 dark:bg-[#2B3037] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-[#383E47]"
+                                >
+                                  {zip}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-xs text-slate-400">None</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                  </div>
+                </SectionCard>
+              )}
+
+              {detailsTab === 'notes' && (
+                <div className="space-y-4">
+                  <SectionCard title="Notes & Description">
+                    <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-start gap-3 shadow-2xs">
+                      <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#2B3037] text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0 mt-0.5">
+                        <FileText className="w-4 h-4" />
+                      </div>
+                      <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed break-words">
+                        {viewRegion.description || 'No operational notes or hub coverage description provided.'}
+                      </p>
+                    </div>
+                  </SectionCard>
+
+                  <SectionCard title="Record Activity">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] shadow-2xs">
+                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                          Created
+                        </span>
+                        <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white block mt-0.5">
+                          {viewRegion.created_at
+                            ? new Date(viewRegion.created_at).toLocaleString()
+                            : '—'}
+                        </span>
+                      </div>
+                      <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] shadow-2xs">
+                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                          Last Updated
+                        </span>
+                        <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white block mt-0.5">
+                          {viewRegion.updated_at
+                            ? new Date(viewRegion.updated_at).toLocaleString()
+                            : '—'}
+                        </span>
+                      </div>
+                    </div>
+                  </SectionCard>
+                </div>
+              )}
             </div>
-
-            {/* Single Clean Divided Specification List */}
-            <div className="rounded-xl border border-slate-200/90 dark:border-[#30363F] bg-white dark:bg-[#1B1F24] divide-y divide-slate-100 dark:divide-[#282D35] overflow-hidden">
-              <div className="px-4 py-3 flex items-center justify-between gap-4 text-xs">
-                <span className="inline-flex items-center gap-2 text-[#6D6E71] dark:text-[#8D8E92] font-medium">
-                  <MapPin className="w-3.5 h-3.5 text-[#73784F] dark:text-[#A4A77E]" />
-                  <span>Region Name</span>
-                </span>
-                <span className="font-semibold text-slate-900 dark:text-white text-right">
-                  {viewRegion.name}
-                </span>
-              </div>
-
-              <div className="px-4 py-3 flex items-center justify-between gap-4 text-xs">
-                <span className="inline-flex items-center gap-2 text-[#6D6E71] dark:text-[#8D8E92] font-medium">
-                  <Hash className="w-3.5 h-3.5 text-[#73784F] dark:text-[#A4A77E]" />
-                  <span>Region Code</span>
-                </span>
-                <span className="font-semibold text-slate-900 dark:text-white text-right">
-                  {viewRegion.code || '—'}
-                </span>
-              </div>
-
-              <div className="px-4 py-3 flex items-center justify-between gap-4 text-xs">
-                <span className="inline-flex items-center gap-2 text-[#6D6E71] dark:text-[#8D8E92] font-medium">
-                  <MapPin className="w-3.5 h-3.5 text-[#73784F] dark:text-[#A4A77E]" />
-                  <span>State / Province</span>
-                </span>
-                <span className="font-semibold text-slate-900 dark:text-white text-right">
-                  {viewRegion.state || '—'}
-                </span>
-              </div>
-
-              <div className="px-4 py-3 flex items-center justify-between gap-4 text-xs">
-                <span className="inline-flex items-center gap-2 text-[#6D6E71] dark:text-[#8D8E92] font-medium">
-                  <Globe className="w-3.5 h-3.5 text-[#73784F] dark:text-[#A4A77E]" />
-                  <span>Country</span>
-                </span>
-                <span className="font-semibold text-slate-900 dark:text-white text-right">
-                  {viewRegion.country || 'United States'}
-                </span>
-              </div>
-
-              <div className="px-4 py-3 flex items-center justify-between gap-4 text-xs">
-                <span className="inline-flex items-center gap-2 text-[#6D6E71] dark:text-[#8D8E92] font-medium">
-                  <Clock className="w-3.5 h-3.5 text-[#73784F] dark:text-[#A4A77E]" />
-                  <span>Timezone</span>
-                </span>
-                <span className="font-semibold text-slate-900 dark:text-white text-right">
-                  {viewRegion.timezone || 'Not Specified'}
-                </span>
-              </div>
-
-              <div className="px-4 py-3 flex items-start justify-between gap-4 text-xs">
-                <span className="text-[#6D6E71] dark:text-[#8D8E92] font-medium flex-shrink-0">
-                  Cities
-                </span>
-                <span className="font-medium text-slate-900 dark:text-white text-right">
-                  {Array.isArray(viewRegion.cities) && viewRegion.cities.length > 0
-                    ? viewRegion.cities.join(', ')
-                    : '—'}
-                </span>
-              </div>
-
-              <div className="px-4 py-3 flex items-start justify-between gap-4 text-xs">
-                <span className="text-[#6D6E71] dark:text-[#8D8E92] font-medium flex-shrink-0">
-                  ZIP / Postal Codes
-                </span>
-                <span className="font-medium text-slate-900 dark:text-white text-right">
-                  {Array.isArray(viewRegion.zip_codes) && viewRegion.zip_codes.length > 0
-                    ? viewRegion.zip_codes.join(', ')
-                    : '—'}
-                </span>
-              </div>
-
-              <div className="px-4 py-3 flex items-start justify-between gap-4 text-xs">
-                <span className="text-[#6D6E71] dark:text-[#8D8E92] font-medium flex-shrink-0">
-                  Description
-                </span>
-                <span className="text-slate-700 dark:text-slate-300 text-right">
-                  {viewRegion.description || '—'}
-                </span>
-              </div>
-            </div>
-
-            {/* Metadata Footer */}
-            <div className="rounded-xl border border-slate-200/80 dark:border-[#30363F] bg-slate-50/70 dark:bg-[#181B20] px-4 py-3 flex items-center justify-between gap-4 text-[11px] text-[#6D6E71] dark:text-[#8D8E92]">
-              <div>
-                <span className="block text-[10px] uppercase tracking-wider">Created</span>
-                <span className="font-medium text-slate-800 dark:text-slate-200">
-                  {viewRegion.created_at
-                    ? new Date(viewRegion.created_at).toLocaleString()
-                    : '—'}
-                </span>
-              </div>
-              <div className="text-right">
-                <span className="block text-[10px] uppercase tracking-wider">Last Updated</span>
-                <span className="font-medium text-slate-800 dark:text-slate-200">
-                  {viewRegion.updated_at
-                    ? new Date(viewRegion.updated_at).toLocaleString()
-                    : '—'}
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
+          );
+        })()}
       </SlideOverPanel>
 
       {/* Add / Edit Region SlideOver */}
@@ -1109,7 +1638,6 @@ export const RegionsPage = () => {
         }}
         title={editingRegion ? 'Edit Service Region' : 'Add Service Region'}
         subtitle="Configure regional hub availability for customer checkout and contractor matching."
-        idChip={editingRegion?.code}
         icon={MapPin}
         footer={
           <div className="flex items-center justify-end gap-2.5 w-full">
