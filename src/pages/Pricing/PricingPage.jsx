@@ -380,138 +380,85 @@ export const PricingPage = () => {
         title="Pricing & Options"
         subtitle="Manage system pricing matrices, financing terms, and airflow configurations."
         actions={
-          <div className="flex items-center gap-2.5">
-            {activeTab === 'tonnage' && (
+          activeTab === 'tonnage' ? (
+            <div className="flex items-center gap-2.5">
               <button
                 onClick={() => setIsAddTierModalOpen(true)}
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold clean-pill-active transition-all shadow-water"
               >
                 <span>Add Pricing Tier</span>
               </button>
-            )}
-            <button
-              onClick={() => {
-                setTonnageList(MockService.getTonnageOptions());
-                loadFromSupabase(true);
-              }}
-              className="p-2.5 rounded-xl water-pill text-slate-600 dark:text-slate-300"
-              title="Refresh"
-            >
-              <RefreshCw className="w-4 h-4" />
-            </button>
-          </div>
+            </div>
+          ) : null
         }
       />
 
-      {/* Premium Segmented Tabs Navigation */}
-      <div className="relative p-1.5 bg-slate-200/70 dark:bg-[#181B1F] border border-slate-300/60 dark:border-white/10 rounded-2xl inline-flex items-center gap-1 max-w-full shadow-inner backdrop-blur-md">
-        {(canScrollLeft || canScrollRight) && (
-          <button
-            type="button"
-            disabled={!canScrollLeft}
-            onClick={() => scrollTabsBy(-240)}
-            className={`flex-shrink-0 p-2 rounded-xl bg-white/90 dark:bg-[#252A30] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-white/10 shadow-xs transition-all ${
-              canScrollLeft
-                ? 'hover:bg-white dark:hover:bg-[#2E343B] opacity-100 cursor-pointer'
-                : 'opacity-35 cursor-default'
-            }`}
-            title="Scroll left"
-            aria-label="Scroll tabs left"
-          >
-            <ChevronLeft className="w-3.5 h-3.5" />
-          </button>
-        )}
-
-        <div
-          ref={tabsScrollRef}
-          onScroll={updateTabScrollState}
-          className="flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden"
-          style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-        >
-          {[
-            {
-              id: 'tonnage',
-              title: 'Tonnage & Base Pricing',
-              badge: `${tonnageList.length} Tiers`,
-              icon: Layers,
-            },
-            {
-              id: 'config',
-              title: 'Airflow Configurations',
-              badge: `${configOptions?.length || 3} Modes`,
-              icon: Wind,
-            },
-            {
-              id: 'colors',
-              title: 'Color Spectrum',
-              badge: `${colors.length} Colors`,
-              icon: Palette,
-            },
-            {
-              id: 'compatibility',
-              title: 'Check Compatibility',
-              badge: `${compatibilityQuestions.length} Questions`,
-              icon: ShieldCheck,
-            },
-            {
-              id: 'selection',
-              title: 'Selection Options',
-              badge: 'Website Lists',
-              icon: Box,
-            },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`group relative flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs tracking-tight whitespace-nowrap transition-all duration-200 flex-shrink-0 ${
-                  isActive
-                    ? 'bg-white dark:bg-[#252A30] text-slate-900 dark:text-white font-semibold shadow-sm border border-slate-200/80 dark:border-white/10'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/5 font-medium'
+      {/* Segmented Sub-Tabs Navigation Bar */}
+      <div className="p-1 bg-white dark:bg-[#1A1D21] border border-slate-200/90 dark:border-white/10 rounded-xl inline-flex items-center gap-1 overflow-x-auto scrollbar-none max-w-full shadow-2xs">
+        {[
+          {
+            id: 'tonnage',
+            title: 'Tonnage & Base Pricing',
+            badge: `${tonnageList.length} Tiers`,
+            icon: Layers,
+          },
+          {
+            id: 'config',
+            title: 'Airflow Configurations',
+            badge: `${configOptions?.length || 3} Modes`,
+            icon: Wind,
+          },
+          {
+            id: 'colors',
+            title: 'Color Spectrum',
+            badge: `${colors.length} Colors`,
+            icon: Palette,
+          },
+          {
+            id: 'compatibility',
+            title: 'Check Compatibility',
+            badge: `${compatibilityQuestions.length} Questions`,
+            icon: ShieldCheck,
+          },
+          {
+            id: 'selection',
+            title: 'Selection Options',
+            badge: 'Website Lists',
+            icon: Box,
+          },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`group relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold tracking-tight whitespace-nowrap border transition-colors duration-150 cursor-pointer ${isActive
+                ? 'bg-[#5A633C] dark:bg-[#A4A77E] text-white dark:text-[#121417] border-[#5A633C] dark:border-[#A4A77E] shadow-xs'
+                : 'bg-transparent text-slate-600 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-white hover:bg-[#F3F5F0] dark:hover:bg-[#232721]'
                 }`}
-              >
-                <Icon
-                  className={`w-3.5 h-3.5 transition-colors ${
-                    isActive
-                      ? 'text-slate-900 dark:text-[#A4A77E]'
-                      : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-700 dark:group-hover:text-slate-300'
+            >
+              <Icon
+                className={`w-3.5 h-3.5 flex-shrink-0 transition-colors ${isActive
+                  ? 'text-white dark:text-[#121417]'
+                  : 'text-slate-400 dark:text-slate-500 group-hover:text-[#5A633C] dark:group-hover:text-[#A4A77E]'
                   }`}
-                />
-                <span className="font-sans">{tab.title}</span>
-                {tab.badge && (
-                  <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full transition-all ${
-                      isActive
-                        ? 'bg-slate-100 text-slate-800 dark:bg-white/15 dark:text-slate-200 border border-slate-200/80 dark:border-white/10'
-                        : 'bg-slate-300/50 text-slate-600 dark:bg-white/5 dark:text-slate-400 group-hover:bg-slate-300/70 dark:group-hover:bg-white/10'
+              />
+              <span className="font-sans">{tab.title}</span>
+              {tab.badge && (
+                <span
+                  className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border border-transparent leading-none transition-colors ${isActive
+                    ? 'bg-white/20 text-white dark:bg-black/15 dark:text-[#121417]'
+                    : 'bg-slate-200/70 text-slate-600 dark:bg-white/10 dark:text-slate-300'
                     }`}
-                  >
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        {(canScrollLeft || canScrollRight) && (
-          <button
-            type="button"
-            disabled={!canScrollRight}
-            onClick={() => scrollTabsBy(240)}
-            className={`flex-shrink-0 p-2 rounded-xl bg-white/90 dark:bg-[#252A30] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-white/10 shadow-xs transition-all ${
-              canScrollRight
-                ? 'hover:bg-white dark:hover:bg-[#2E343B] opacity-100 cursor-pointer'
-                : 'opacity-35 cursor-default'
-            }`}
-            title="Scroll right"
-            aria-label="Scroll tabs right"
-          >
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
-        )}
+                >
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {/* TAB 1: Tonnage & Pricing Data Table Form */}
