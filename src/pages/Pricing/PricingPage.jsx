@@ -103,16 +103,15 @@ export const PricingPage = () => {
   const [installEnvs, setInstallEnvs] = useState(() => MockService.getInstallationEnvironments());
   const [newInfoSource, setNewInfoSource] = useState('');
   const [newInstallEnv, setNewInstallEnv] = useState('');
-  const [financingPlans, setFinancingPlans] = useState(() => MockService.getFinancingPlans());
-  const [editingPlanId, setEditingPlanId] = useState(null);
-  const [planEditForm, setPlanEditForm] = useState(null);
-  const [isAddPlanOpen, setIsAddPlanOpen] = useState(false);
-  const [newPlanForm, setNewPlanForm] = useState({
-    name: '',
-    monthlyPrice: '',
-    durationMonths: '36',
-    apr: '0',
-    subtitle: '',
+  const [compatibilityQuestions, setCompatibilityQuestions] = useState(() => MockService.getCompatibilityQuestions());
+  const [editingQuestionId, setEditingQuestionId] = useState(null);
+  const [questionEditForm, setQuestionEditForm] = useState(null);
+  const [isAddQuestionOpen, setIsAddQuestionOpen] = useState(false);
+  const [newQuestionForm, setNewQuestionForm] = useState({
+    stepLabel: '',
+    question: '',
+    optionsText: '',
+    optional: false,
     active: true,
   });
 
@@ -167,7 +166,7 @@ export const PricingPage = () => {
       [PRICING_KEYS.COLORS, colors, (v) => { setColors(v); MockService.saveColors(v); }],
       [PRICING_KEYS.FINISHES, surfaceFinishes, (v) => { setSurfaceFinishes(v); MockService.saveSurfaceFinishes(v); }],
       [PRICING_KEYS.TEXTURES, panelTextures, (v) => { setPanelTextures(v); MockService.savePanelTextures(v); }],
-      [PRICING_KEYS.FINANCING, financingPlans, (v) => { setFinancingPlans(v); MockService.saveFinancingPlans(v); }],
+      [PRICING_KEYS.COMPATIBILITY, compatibilityQuestions, (v) => { setCompatibilityQuestions(v); MockService.saveCompatibilityQuestions(v); }],
       [PRICING_KEYS.INFO_SOURCES, infoSources, (v) => { setInfoSources(v); MockService.saveInformationSources(v); }],
       [PRICING_KEYS.INSTALL_ENVS, installEnvs, (v) => { setInstallEnvs(v); MockService.saveInstallationEnvironments(v); }],
       [PRICING_KEYS.SWAPPABLE_MODULES, compartments, (v) => { setCompartments(v); }],
@@ -449,10 +448,10 @@ export const PricingPage = () => {
               icon: Palette,
             },
             {
-              id: 'financing',
-              title: 'Financing Plans',
-              badge: 'Terms & Quotas',
-              icon: CreditCard,
+              id: 'compatibility',
+              title: 'Check Compatibility',
+              badge: `${compatibilityQuestions.length} Questions`,
+              icon: ShieldCheck,
             },
             {
               id: 'selection',
@@ -1557,113 +1556,119 @@ export const PricingPage = () => {
         );
       })()}
 
-      {/* TAB 4: Financing Plans */}
-      {activeTab === 'financing' && (
-        <div className="space-y-6 w-full">
-          <div className="water-card rounded-2xl p-6 border border-white/80 dark:border-white/10 bg-[#F8FAF6] dark:bg-[#1E241E] w-full">
-            <div className="flex items-start justify-between gap-4 flex-wrap mb-4">
+      {/* TAB 4: Check Compatibility */}
+      {activeTab === 'compatibility' && (
+        <div className="space-y-6 w-full font-sans">
+          <div className="water-card rounded-2xl p-6 border border-white/80 dark:border-white/10 w-full space-y-5">
+            <div className="flex items-start justify-between gap-4 flex-wrap">
               <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-sans tracking-wider mb-1">
-                  Structured Financing Options
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight mb-1">
+                  Check Compatibility
                 </h3>
                 <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
-                  Transparent financing plans for complete modular HVAC systems with no early payoff penalties.
+                  Manage the preliminary compatibility questions and answer options shown on the website before checkout.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setIsAddPlanOpen((prev) => !prev)}
+                onClick={() => setIsAddQuestionOpen((prev) => !prev)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold clean-pill-active shadow-xs"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Add Financing Plan</span>
+                <span>Add Question</span>
               </button>
             </div>
 
-            {/* Inline Create Financing Plan Form */}
-            {isAddPlanOpen && (
+            {/* Inline Create Question Form */}
+            {isAddQuestionOpen && (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (!newPlanForm.name.trim() || !newPlanForm.monthlyPrice) return;
+                  const qText = newQuestionForm.question.trim();
+                  if (!qText) return;
+                  const parsedOptions = newQuestionForm.optionsText
+                    .split(',')
+                    .map((o) => o.trim())
+                    .filter(Boolean);
                   const created = {
-                    id: `plan-${Date.now().toString(36)}`,
-                    name: newPlanForm.name.trim(),
-                    monthlyPrice: Number(newPlanForm.monthlyPrice) || 0,
-                    durationMonths: Number(newPlanForm.durationMonths) || 0,
-                    apr: Number(newPlanForm.apr) || 0,
-                    subtitle:
-                      newPlanForm.subtitle.trim() ||
-                      `${Number(newPlanForm.apr || 0).toFixed(2)}% APR`,
-                    active: newPlanForm.active,
+                    id: `compat-${Date.now().toString(36)}`,
+                    stepLabel: newQuestionForm.stepLabel.trim() || `Step ${compatibilityQuestions.length + 1}`,
+                    question: qText,
+                    options: parsedOptions.length > 0 ? parsedOptions : ['Yes', 'No', 'Not sure'],
+                    optional: !!newQuestionForm.optional,
+                    active: newQuestionForm.active !== false,
                   };
-                  const updated = [...financingPlans, created];
-                  setFinancingPlans(updated);
-                  MockService.saveFinancingPlans(updated);
-                  syncKey(PRICING_KEYS.FINANCING, updated);
-                  setIsAddPlanOpen(false);
-                  setNewPlanForm({
-                    name: '',
-                    monthlyPrice: '',
-                    durationMonths: '36',
-                    apr: '0',
-                    subtitle: '',
+                  const updated = [...compatibilityQuestions, created];
+                  setCompatibilityQuestions(updated);
+                  MockService.saveCompatibilityQuestions(updated);
+                  syncKey(PRICING_KEYS.COMPATIBILITY, updated);
+                  setIsAddQuestionOpen(false);
+                  setNewQuestionForm({
+                    stepLabel: '',
+                    question: '',
+                    optionsText: '',
+                    optional: false,
                     active: true,
                   });
-                  addToast(`Added "${created.name}" to financing plans`, 'success');
+                  addToast('Added compatibility question', 'success');
                 }}
-                className="mb-5 p-4 rounded-xl border border-[#A4A77E]/60 bg-white/80 dark:bg-[#1A1D21] space-y-3 text-xs"
+                className="p-4 rounded-xl border border-[#A4A77E]/60 bg-white/80 dark:bg-[#1A1D21] space-y-3 text-xs"
               >
-                <div className="font-sans font-bold uppercase text-[11px] text-[#73784F] dark:text-[#A4A77E]">
-                  New Financing Plan
+                <div className="font-semibold text-xs text-[#73784F] dark:text-[#A4A77E]">
+                  New Compatibility Question
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <input
                     type="text"
                     required
-                    placeholder="Plan Name (e.g. 36-Month Plan)"
-                    value={newPlanForm.name}
-                    onChange={(e) => setNewPlanForm((p) => ({ ...p, name: e.target.value }))}
+                    placeholder="Step Label (e.g. Space & Clearance)"
+                    value={newQuestionForm.stepLabel}
+                    onChange={(e) => setNewQuestionForm((p) => ({ ...p, stepLabel: e.target.value }))}
                     className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white"
-                  />
-                  <input
-                    type="number"
-                    required
-                    min="1"
-                    placeholder="Monthly $/mo"
-                    value={newPlanForm.monthlyPrice}
-                    onChange={(e) => setNewPlanForm((p) => ({ ...p, monthlyPrice: e.target.value }))}
-                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white font-sans"
-                  />
-                  <input
-                    type="number"
-                    min="0"
-                    placeholder="Months (0 = Subscription)"
-                    value={newPlanForm.durationMonths}
-                    onChange={(e) => setNewPlanForm((p) => ({ ...p, durationMonths: e.target.value }))}
-                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white font-sans"
-                  />
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="APR %"
-                    value={newPlanForm.apr}
-                    onChange={(e) => setNewPlanForm((p) => ({ ...p, apr: e.target.value }))}
-                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white font-sans"
                   />
                   <input
                     type="text"
-                    placeholder="Terms / Subtitle"
-                    value={newPlanForm.subtitle}
-                    onChange={(e) => setNewPlanForm((p) => ({ ...p, subtitle: e.target.value }))}
-                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white"
+                    required
+                    placeholder="Question text..."
+                    value={newQuestionForm.question}
+                    onChange={(e) => setNewQuestionForm((p) => ({ ...p, question: e.target.value }))}
+                    className="md:col-span-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white"
                   />
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-center">
+                  <input
+                    type="text"
+                    required
+                    placeholder="Options separated by comma (e.g. Yes, No, Not sure)"
+                    value={newQuestionForm.optionsText}
+                    onChange={(e) => setNewQuestionForm((p) => ({ ...p, optionsText: e.target.value }))}
+                    className="md:col-span-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white"
+                  />
+                  <div className="flex items-center gap-4">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer text-xs text-slate-700 dark:text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={newQuestionForm.optional}
+                        onChange={(e) => setNewQuestionForm((p) => ({ ...p, optional: e.target.checked }))}
+                        className="rounded accent-[#73784F]"
+                      />
+                      <span>Optional</span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer text-xs text-slate-700 dark:text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={newQuestionForm.active}
+                        onChange={(e) => setNewQuestionForm((p) => ({ ...p, active: e.target.checked }))}
+                        className="rounded accent-[#73784F]"
+                      />
+                      <span>Active</span>
+                    </label>
+                  </div>
                 </div>
                 <div className="flex items-center justify-end gap-2">
                   <button
                     type="button"
-                    onClick={() => setIsAddPlanOpen(false)}
+                    onClick={() => setIsAddQuestionOpen(false)}
                     className="px-3 py-1.5 rounded-lg water-pill font-semibold"
                   >
                     Cancel
@@ -1672,177 +1677,196 @@ export const PricingPage = () => {
                     type="submit"
                     className="px-4 py-1.5 rounded-lg clean-pill-active font-semibold"
                   >
-                    Save Plan
+                    Save Question
                   </button>
                 </div>
               </form>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-sans">
-              {financingPlans.map((plan) => {
-                const isEditingPlan = editingPlanId === plan.id;
-                const isActivePlan = plan.active !== false;
+            {/* Questions List */}
+            <div className="space-y-3">
+              {compatibilityQuestions.map((item, idx) => {
+                const isEditingQ = editingQuestionId === item.id;
+                const isActiveQ = item.active !== false;
+                const qNumber = String(idx + 1).padStart(2, '0');
 
                 return (
                   <div
-                    key={plan.id}
-                    className={`p-4 rounded-xl water-card flex flex-col justify-between ${!isActivePlan ? 'opacity-60' : ''}`}
+                    key={item.id}
+                    className={`p-4 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-white/70 dark:bg-[#1E2227]/70 transition-all ${!isActiveQ ? 'opacity-60' : ''}`}
                   >
-                    {isEditingPlan && planEditForm ? (
-                      <div className="space-y-2.5 font-sans">
-                        <div className="flex items-center justify-between">
-                          <span className="font-sans text-[10px] font-bold uppercase text-[#73784F] dark:text-[#A4A77E]">
-                            Edit Plan
+                    {isEditingQ && questionEditForm ? (
+                      <div className="space-y-3 text-xs">
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <span className="font-semibold text-[#73784F] dark:text-[#A4A77E]">
+                            Edit Question {qNumber}
                           </span>
-                          <label className="inline-flex items-center gap-1.5 cursor-pointer font-sans text-[11px]">
+                          <div className="flex items-center gap-4">
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={questionEditForm.optional}
+                                onChange={(e) => setQuestionEditForm((p) => ({ ...p, optional: e.target.checked }))}
+                                className="rounded accent-[#73784F]"
+                              />
+                              <span>Optional</span>
+                            </label>
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={questionEditForm.active}
+                                onChange={(e) => setQuestionEditForm((p) => ({ ...p, active: e.target.checked }))}
+                                className="rounded accent-[#73784F]"
+                              />
+                              <span>Active</span>
+                            </label>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                          <div>
+                            <label className="block text-[11px] text-[#6D6E71] mb-1">Step Label</label>
                             <input
-                              type="checkbox"
-                              checked={planEditForm.active}
-                              onChange={(e) => setPlanEditForm((p) => ({ ...p, active: e.target.checked }))}
-                              className="rounded accent-[#73784F]"
+                              type="text"
+                              value={questionEditForm.stepLabel}
+                              onChange={(e) => setQuestionEditForm((p) => ({ ...p, stepLabel: e.target.value }))}
+                              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white"
                             />
-                            <span>Active</span>
+                          </div>
+                          <div className="md:col-span-2">
+                            <label className="block text-[11px] text-[#6D6E71] mb-1">Question</label>
+                            <input
+                              type="text"
+                              value={questionEditForm.question}
+                              onChange={(e) => setQuestionEditForm((p) => ({ ...p, question: e.target.value }))}
+                              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] text-[#6D6E71] mb-1">
+                            Answer Options (comma separated)
                           </label>
+                          <input
+                            type="text"
+                            value={questionEditForm.optionsText}
+                            onChange={(e) => setQuestionEditForm((p) => ({ ...p, optionsText: e.target.value }))}
+                            className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white"
+                          />
                         </div>
-                        <input
-                          type="text"
-                          value={planEditForm.name}
-                          onChange={(e) => setPlanEditForm((p) => ({ ...p, name: e.target.value }))}
-                          placeholder="Plan Name"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-xs font-semibold text-slate-900 dark:text-white"
-                        />
-                        <div className="grid grid-cols-3 gap-2">
-                          <div>
-                            <label className="block text-[9.5px] font-sans text-[#6D6E71] mb-0.5">$/mo</label>
-                            <input
-                              type="number"
-                              value={planEditForm.monthlyPrice}
-                              onChange={(e) => setPlanEditForm((p) => ({ ...p, monthlyPrice: e.target.value }))}
-                              className="w-full px-2 py-1 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-xs font-sans"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[9.5px] font-sans text-[#6D6E71] mb-0.5">Months</label>
-                            <input
-                              type="number"
-                              value={planEditForm.durationMonths}
-                              onChange={(e) => setPlanEditForm((p) => ({ ...p, durationMonths: e.target.value }))}
-                              className="w-full px-2 py-1 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-xs font-sans"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[9.5px] font-sans text-[#6D6E71] mb-0.5">APR %</label>
-                            <input
-                              type="number"
-                              step="0.01"
-                              value={planEditForm.apr}
-                              onChange={(e) => setPlanEditForm((p) => ({ ...p, apr: e.target.value }))}
-                              className="w-full px-2 py-1 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-xs font-sans"
-                            />
-                          </div>
-                        </div>
-                        <input
-                          type="text"
-                          value={planEditForm.subtitle}
-                          onChange={(e) => setPlanEditForm((p) => ({ ...p, subtitle: e.target.value }))}
-                          placeholder="Terms / Subtitle"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-xs text-slate-900 dark:text-white"
-                        />
-                        <div className="flex items-center justify-end gap-1.5 pt-1">
+
+                        <div className="flex items-center justify-end gap-2 pt-1">
                           <button
                             type="button"
                             onClick={() => {
-                              setEditingPlanId(null);
-                              setPlanEditForm(null);
+                              setEditingQuestionId(null);
+                              setQuestionEditForm(null);
                             }}
-                            className="px-2.5 py-1 rounded-lg water-pill text-xs font-semibold"
+                            className="px-3 py-1.5 rounded-lg water-pill font-semibold"
                           >
                             Cancel
                           </button>
                           <button
                             type="button"
                             onClick={() => {
-                              const updated = financingPlans.map((item) =>
-                                item.id === plan.id
+                              const parsedOptions = questionEditForm.optionsText
+                                .split(',')
+                                .map((o) => o.trim())
+                                .filter(Boolean);
+                              const updated = compatibilityQuestions.map((q) =>
+                                q.id === item.id
                                   ? {
-                                    ...item,
-                                    name: planEditForm.name.trim() || item.name,
-                                    monthlyPrice: Number(planEditForm.monthlyPrice) || 0,
-                                    durationMonths: Number(planEditForm.durationMonths) || 0,
-                                    apr: Number(planEditForm.apr) || 0,
-                                    subtitle: planEditForm.subtitle.trim() || item.subtitle,
-                                    active: planEditForm.active,
+                                    ...q,
+                                    stepLabel: questionEditForm.stepLabel.trim() || q.stepLabel,
+                                    question: questionEditForm.question.trim() || q.question,
+                                    options: parsedOptions.length > 0 ? parsedOptions : q.options,
+                                    optional: !!questionEditForm.optional,
+                                    active: questionEditForm.active,
                                   }
-                                  : item
+                                  : q
                               );
-                              setFinancingPlans(updated);
-                              MockService.saveFinancingPlans(updated);
-                              syncKey(PRICING_KEYS.FINANCING, updated);
-                              setEditingPlanId(null);
-                              setPlanEditForm(null);
-                              addToast(`Updated "${plan.name}"`, 'success');
+                              setCompatibilityQuestions(updated);
+                              MockService.saveCompatibilityQuestions(updated);
+                              syncKey(PRICING_KEYS.COMPATIBILITY, updated);
+                              setEditingQuestionId(null);
+                              setQuestionEditForm(null);
+                              addToast(`Updated question ${qNumber}`, 'success');
                             }}
-                            className="px-3 py-1 rounded-lg clean-pill-active text-xs font-semibold"
+                            className="px-3.5 py-1.5 rounded-lg clean-pill-active font-semibold"
                           >
                             Save
                           </button>
                         </div>
                       </div>
                     ) : (
-                      <>
-                        <div>
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="font-bold text-slate-900 dark:text-white text-sm truncate">
-                              {plan.name}
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs font-bold text-[#73784F] dark:text-[#A4A77E]">
+                                {qNumber}
+                              </span>
+                              <span className="text-xs font-medium text-[#6D6E71] dark:text-[#8D8E92]">
+                                {item.stepLabel}
+                              </span>
+                              {item.optional && (
+                                <span className="text-[11px] text-slate-400">(Optional)</span>
+                              )}
                             </div>
-                            <div className="flex items-center gap-1 flex-shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingPlanId(plan.id);
-                                  setPlanEditForm({
-                                    name: plan.name,
-                                    monthlyPrice: plan.monthlyPrice,
-                                    durationMonths: plan.durationMonths,
-                                    apr: plan.apr,
-                                    subtitle: plan.subtitle,
-                                    active: plan.active !== false,
-                                  });
-                                }}
-                                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded"
-                                title="Edit Plan"
-                              >
-                                <Edit2 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const updated = financingPlans.filter((p) => p.id !== plan.id);
-                                  setFinancingPlans(updated);
-                                  MockService.saveFinancingPlans(updated);
-                                  syncKey(PRICING_KEYS.FINANCING, updated);
-                                  addToast(`Removed "${plan.name}"`, 'info');
-                                }}
-                                className="p-1 text-slate-400 hover:text-red-500 rounded"
-                                title="Delete Plan"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                            <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                              {item.question}
                             </div>
                           </div>
-                          <div className="text-lg font-extrabold text-[#73784F] dark:text-[#A4A77E] mt-1 tabular-nums">
-                            ${plan.monthlyPrice} / mo
+
+                          <div className="flex items-center gap-2 flex-shrink-0">
+                            <StatusPill status={isActiveQ ? 'Active' : 'Inactive'} size="xs" />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingQuestionId(item.id);
+                                setQuestionEditForm({
+                                  stepLabel: item.stepLabel,
+                                  question: item.question,
+                                  optionsText: (item.options || []).join(', '),
+                                  optional: !!item.optional,
+                                  active: item.active !== false,
+                                });
+                              }}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5"
+                              title="Edit Question"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = compatibilityQuestions.filter((q) => q.id !== item.id);
+                                setCompatibilityQuestions(updated);
+                                MockService.saveCompatibilityQuestions(updated);
+                                syncKey(PRICING_KEYS.COMPATIBILITY, updated);
+                                addToast(`Removed question ${qNumber}`, 'info');
+                              }}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30"
+                              title="Delete Question"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
-                          <div className="text-[11px] text-slate-500 mt-0.5">{plan.subtitle}</div>
                         </div>
 
-                        <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-white/5 flex items-center justify-between text-[10px]">
-                          <span className="text-[#6D6E71]">
-                            {plan.durationMonths > 0 ? `${plan.durationMonths} Mo · ${plan.apr}% APR` : 'Ongoing Subscription'}
-                          </span>
-                          <StatusPill status={isActivePlan ? 'Active' : 'Inactive'} size="xs" />
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {(item.options || []).map((opt, optIdx) => (
+                            <span
+                              key={optIdx}
+                              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-xs text-slate-700 dark:text-slate-200"
+                            >
+                              <span className="w-2 h-2 rounded-full border border-slate-400" />
+                              <span>{opt}</span>
+                            </span>
+                          ))}
                         </div>
-                      </>
+                      </div>
                     )}
                   </div>
                 );

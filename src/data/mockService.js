@@ -57,6 +57,7 @@ const STORAGE_KEYS = {
   SURFACE_FINISHES: 'notech_surface_finishes_v1',
   PANEL_TEXTURES: 'notech_panel_textures_v1',
   FINANCING_PLANS: 'notech_financing_plans_v1',
+  COMPATIBILITY_QUESTIONS: 'notech_compatibility_questions_v1',
 };
 
 // Safe load from LocalStorage or initialize with default
@@ -201,6 +202,49 @@ export const MockService = {
     },
   ]),
   saveFinancingPlans: (list) => saveStored(STORAGE_KEYS.FINANCING_PLANS, list),
+  getCompatibilityQuestions: () => getStoredOrDefault(STORAGE_KEYS.COMPATIBILITY_QUESTIONS, [
+    {
+      id: 'compat-1',
+      stepLabel: 'Space & Clearance',
+      question: 'Is there enough room around the unit to install it and service it later?',
+      options: ['Yes, there is enough room', 'Not sure, I need a site visit'],
+      optional: false,
+      active: true,
+    },
+    {
+      id: 'compat-2',
+      stepLabel: 'Fuel Source',
+      question: 'What fuel will the system use?',
+      options: ['Natural Gas', 'Propane', 'Not sure'],
+      optional: false,
+      active: true,
+    },
+    {
+      id: 'compat-3',
+      stepLabel: 'Electrical Power',
+      question: 'What type of electrical power is available at the installation area?',
+      options: ['208/230V Single-Phase', '208V 3-Phase Commercial', 'Not sure'],
+      optional: false,
+      active: true,
+    },
+    {
+      id: 'compat-4',
+      stepLabel: 'Unit Distance',
+      question: 'Roughly how far will the indoor unit be from the outdoor unit?',
+      options: ['Under 80 ft', 'Over 80 ft', 'Not sure'],
+      optional: true,
+      active: true,
+    },
+    {
+      id: 'compat-5',
+      stepLabel: 'Support Platform',
+      question: "Will the unit sit on a strong, level platform made of 2'x6' wood or equivalent steel?",
+      options: ['Yes', 'No, I need help with this', 'Not sure'],
+      optional: false,
+      active: true,
+    },
+  ]),
+  saveCompatibilityQuestions: (list) => saveStored(STORAGE_KEYS.COMPATIBILITY_QUESTIONS, list),
   getRegions: () => REGIONS,
   getQuestionnaire: () => QUESTIONNAIRE_QUESTIONS,
   getAssessments: () => CONTRACTOR_ASSESSMENTS,

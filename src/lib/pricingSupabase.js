@@ -7,6 +7,7 @@ export const PRICING_KEYS = {
   FINISHES: 'surface_finishes',
   TEXTURES: 'panel_textures',
   FINANCING: 'financing_plans',
+  COMPATIBILITY: 'compatibility_questions',
   INFO_SOURCES: 'information_sources',
   INSTALL_ENVS: 'installation_environments',
   SWAPPABLE_MODULES: 'swappable_modules',
