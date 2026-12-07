@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { State, City } from 'country-state-city';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Users,
@@ -54,6 +55,40 @@ import { ApprovedByLocalMechanicalSeal } from '../../assets/logos';
 import { INFORMATION_SOURCES, INSTALLATION_ENVIRONMENTS } from '../../data/mockData';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useApp } from '../../context/AppContext';
+
+const US_STATES = State.getStatesOfCountry('US');
+const CUST_ZIP_CACHE = new Map();
+
+const fetchUsCityZips = async (cityName, stateIso) => {
+  if (!cityName || !stateIso) return [];
+  const cacheKey = `US:${stateIso}:${cityName.toLowerCase()}`;
+  if (CUST_ZIP_CACHE.has(cacheKey)) return CUST_ZIP_CACHE.get(cacheKey);
+  let zips = [];
+  try {
+    const res = await fetch(
+      `https://api.zippopotam.us/us/${stateIso.toLowerCase()}/${encodeURIComponent(cityName.toLowerCase())}`
+    );
+    if (res.ok) {
+      const data = await res.json();
+      zips = [
+        ...new Set((data?.places || []).map((p) => p?.['post code']?.trim()).filter(Boolean)),
+      ];
+    }
+  } catch {
+    // ignore network errors
+  }
+  CUST_ZIP_CACHE.set(cacheKey, zips);
+  return zips;
+};
+
+const normalizeUsStateName = (raw) => {
+  const val = String(raw || '').trim();
+  if (!val) return '';
+  const match = US_STATES.find(
+    (s) => s.name.toLowerCase() === val.toLowerCase() || s.isoCode.toLowerCase() === val.toLowerCase()
+  );
+  return match ? match.name : val;
+};
 
 const parseInformationSource = (val) => {
   const raw = (val || '').trim();
@@ -235,6 +270,8 @@ export const CustomersPage = () => {
   // Edit Customer Drawer State
   const [isEditingCust, setIsEditingCust] = useState(false);
   const [custEditForm, setCustEditForm] = useState(null);
+  const [custSuggestedZips, setCustSuggestedZips] = useState([]);
+  const [custManualZip, setCustManualZip] = useState(false);
   const [custFilters, setCustFilters] = useState({ userStatus: 'all' });
 
   const custFilterOptions = [
@@ -330,7 +367,7 @@ export const CustomersPage = () => {
       status: cust.userStatus === 'Inactive' ? 'Inactive' : 'Active',
       address: cust.address,
       city: cust.city,
-      state: cust.state,
+      state: normalizeUsStateName(cust.state),
       zip: cust.zip,
       informationSource: parsedSource.source,
       informationSourceOther: parsedSource.otherText,
@@ -689,10 +726,25 @@ export const CustomersPage = () => {
     return (name.slice(0, 2) || 'CU').toUpperCase();
   };
 
+  const loadCustZips = useCallback(async (cityName, stateName) => {
+    const stObj = US_STATES.find((s) => s.name === normalizeUsStateName(stateName));
+    if (!stObj || !cityName) {
+      setCustSuggestedZips([]);
+      return;
+    }
+    const zips = await fetchUsCityZips(cityName, stObj.isoCode);
+    setCustSuggestedZips(zips);
+  }, []);
+
   // Unified Add / Edit Customer Slide-Over Sheet
   const isCustEditMode = isEditingCust && !!custEditForm;
   const isCustSheetOpen = isAddCustModalOpen || isCustEditMode;
   const activeCustForm = isCustEditMode ? custEditForm : newCustForm;
+
+  useEffect(() => {
+    if (!isCustSheetOpen) return;
+    loadCustZips(activeCustForm?.city, activeCustForm?.state);
+  }, [isCustSheetOpen, activeCustForm?.city, activeCustForm?.state, loadCustZips]);
   const updateCustForm = (patch) => {
     if (isCustEditMode) {
       setCustEditForm((prev) => ({ ...prev, ...patch }));
@@ -839,29 +891,121 @@ export const CustomersPage = () => {
             onChange={(e) => updateCustForm({ address: e.target.value })}
           />
 
-          <div className="grid grid-cols-3 gap-3">
-            <InputField
-              label="City"
-              type="text"
-              placeholder="Sacramento"
-              value={activeCustForm?.city || ''}
-              onChange={(e) => updateCustForm({ city: e.target.value })}
-            />
-            <InputField
-              label="State"
-              type="text"
-              placeholder="CA"
-              value={activeCustForm?.state || ''}
-              onChange={(e) => updateCustForm({ state: e.target.value })}
-            />
-            <InputField
-              label="ZIP"
-              type="text"
-              placeholder="95814"
-              value={activeCustForm?.zip || ''}
-              onChange={(e) => updateCustForm({ zip: e.target.value })}
-            />
-          </div>
+          {(() => {
+            const currentState = normalizeUsStateName(activeCustForm?.state || '');
+            const selectedStateObj = US_STATES.find((s) => s.name === currentState);
+            const cities = selectedStateObj
+              ? City.getCitiesOfState('US', selectedStateObj.isoCode)
+              : [];
+            const currentCity = activeCustForm?.city || '';
+            const currentZip = activeCustForm?.zip || '';
+
+            return (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                      State
+                    </label>
+                    <CustomSelect
+                      searchable
+                      searchPlaceholder="Search state..."
+                      placeholder="Select State"
+                      value={currentState}
+                      onChange={(e) => {
+                        setCustManualZip(false);
+                        updateCustForm({ state: e.target.value, city: '', zip: '' });
+                      }}
+                      className="w-full"
+                      size="md"
+                      options={[
+                        { label: 'Select State', value: '' },
+                        ...US_STATES.map((s) => ({ label: s.name, value: s.name })),
+                        ...(currentState && !US_STATES.some((s) => s.name === currentState)
+                          ? [{ label: currentState, value: currentState }]
+                          : []),
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                      City
+                    </label>
+                    <CustomSelect
+                      searchable
+                      searchPlaceholder="Search city..."
+                      placeholder={currentState ? 'Select City' : 'Select State first'}
+                      disabled={!currentState}
+                      value={currentCity}
+                      onChange={(e) => {
+                        setCustManualZip(false);
+                        updateCustForm({ city: e.target.value, zip: '' });
+                      }}
+                      className="w-full"
+                      size="md"
+                      options={[
+                        { label: currentState ? 'Select City' : 'Select State first', value: '' },
+                        ...cities.map((c) => ({ label: c.name, value: c.name })),
+                        ...(currentCity && !cities.some((c) => c.name === currentCity)
+                          ? [{ label: currentCity, value: currentCity }]
+                          : []),
+                      ]}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      ZIP Code
+                    </label>
+                    {custSuggestedZips.length > 0 && custManualZip && (
+                      <button
+                        type="button"
+                        onClick={() => setCustManualZip(false)}
+                        className="text-[10.5px] font-semibold text-[#5A633C] dark:text-[#A4A77E] hover:underline cursor-pointer"
+                      >
+                        Pick from list
+                      </button>
+                    )}
+                  </div>
+                  {custSuggestedZips.length > 0 && !custManualZip ? (
+                    <CustomSelect
+                      searchable
+                      searchPlaceholder="Search ZIP..."
+                      placeholder="Select ZIP Code"
+                      value={currentZip}
+                      onChange={(e) => {
+                        if (e.target.value === '__manual__') {
+                          setCustManualZip(true);
+                          updateCustForm({ zip: '' });
+                        } else {
+                          updateCustForm({ zip: e.target.value });
+                        }
+                      }}
+                      className="w-full"
+                      size="md"
+                      options={[
+                        { label: 'Select ZIP Code', value: '' },
+                        ...custSuggestedZips.map((z) => ({ label: z, value: z })),
+                        ...(currentZip && !custSuggestedZips.includes(currentZip)
+                          ? [{ label: currentZip, value: currentZip }]
+                          : []),
+                        { label: 'Enter ZIP manually...', value: '__manual__' },
+                      ]}
+                    />
+                  ) : (
+                    <InputField
+                      type="text"
+                      placeholder="95814"
+                      value={currentZip}
+                      onChange={(e) => updateCustForm({ zip: e.target.value })}
+                      className="font-mono"
+                    />
+                  )}
+                </div>
+              </>
+            );
+          })()}
         </div>
 
         <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-4">

@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { Country, State, City } from 'country-state-city';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   HardHat,
@@ -35,35 +36,111 @@ import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useApp } from '../../context/AppContext';
 
+const ALL_COUNTRIES = Country.getAllCountries();
+const CITY_ZIP_CACHE = new Map();
+
+const fetchCityZips = async (cityName, countryIso, stateIso) => {
+  if (!cityName || !countryIso || !stateIso) return [];
+  const cacheKey = `${countryIso}:${stateIso}:${cityName.toLowerCase()}`;
+  if (CITY_ZIP_CACHE.has(cacheKey)) return CITY_ZIP_CACHE.get(cacheKey);
+
+  let zips = [];
+  try {
+    const res = await fetch(
+      `https://api.zippopotam.us/${countryIso.toLowerCase()}/${stateIso.toLowerCase()}/${encodeURIComponent(cityName.toLowerCase())}`
+    );
+    if (res.ok) {
+      const data = await res.json();
+      zips = [
+        ...new Set(
+          (data?.places || []).map((p) => p?.['post code']?.trim()).filter(Boolean)
+        ),
+      ];
+    }
+  } catch {
+    // ignore network errors
+  }
+
+  if (zips.length === 0 && countryIso.toUpperCase() === 'IN') {
+    try {
+      const res = await fetch(
+        `https://api.postalpincode.in/postoffice/${encodeURIComponent(cityName)}`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const postOffices = Array.isArray(data) ? data[0]?.PostOffice : null;
+        if (Array.isArray(postOffices)) {
+          zips = [
+            ...new Set(postOffices.map((po) => po?.Pincode?.trim()).filter(Boolean)),
+          ];
+        }
+      }
+    } catch {
+      // ignore fallback errors
+    }
+  }
+
+  CITY_ZIP_CACHE.set(cacheKey, zips);
+  return zips;
+};
+
 const parseStructuredAddress = (raw) => {
   const val = String(raw || '').trim();
-  if (!val || val === '—') return { street: '', city: '', state: '', zip: '' };
+  if (!val || val === '—') {
+    return { street: '', city: '', state: '', zip: '', country: 'United States' };
+  }
   const parts = val.split(',').map((p) => p.trim()).filter(Boolean);
+  let country = 'United States';
+  if (parts.length >= 4) {
+    const maybeCountry = parts[parts.length - 1];
+    const matchedCountry = ALL_COUNTRIES.find(
+      (c) =>
+        c.name.toLowerCase() === maybeCountry.toLowerCase() ||
+        c.isoCode.toLowerCase() === maybeCountry.toLowerCase()
+    );
+    if (matchedCountry) {
+      country = matchedCountry.name;
+      parts.pop();
+    }
+  }
+
+  const countryObj = ALL_COUNTRIES.find((c) => c.name === country) || ALL_COUNTRIES.find((c) => c.isoCode === 'US');
+  const statesList = countryObj ? State.getStatesOfCountry(countryObj.isoCode) : [];
+
   if (parts.length >= 3) {
     const stateZip = parts[parts.length - 1];
     const city = parts[parts.length - 2];
     const street = parts.slice(0, parts.length - 2).join(', ');
     const match = stateZip.match(/^(.+?)\s+(\d{4,10}(?:-\d{4})?)$/);
+    const rawState = match ? match[1].trim() : stateZip;
+    const matchedState = statesList.find(
+      (s) =>
+        s.name.toLowerCase() === rawState.toLowerCase() ||
+        s.isoCode.toLowerCase() === rawState.toLowerCase()
+    );
     return {
       street,
       city,
-      state: match ? match[1].trim() : stateZip,
+      state: matchedState ? matchedState.name : rawState,
       zip: match ? match[2].trim() : '',
+      country,
     };
   }
   if (parts.length === 2) {
-    return { street: parts[0], city: parts[1], state: '', zip: '' };
+    return { street: parts[0], city: parts[1], state: '', zip: '', country };
   }
-  return { street: val, city: '', state: '', zip: '' };
+  return { street: val, city: '', state: '', zip: '', country };
 };
 
-const formatStructuredAddress = ({ street, city, state, zip }) => {
+const formatStructuredAddress = ({ street, city, state, zip, country }) => {
   const s = String(street || '').trim();
   const c = String(city || '').trim();
   const st = String(state || '').trim();
   const z = String(zip || '').trim();
+  const co = String(country || '').trim();
   const stateZip = [st, z].filter(Boolean).join(' ');
-  const combined = [s, c, stateZip].filter(Boolean).join(', ');
+  const includeCountry = co && co !== 'United States' ? co : '';
+  const combined = [s, c, stateZip, includeCountry].filter(Boolean).join(', ');
   return combined || null;
 };
 
@@ -79,18 +156,20 @@ const EMPTY_CONTRACTOR_FORM = {
   businessCity: '',
   businessState: '',
   businessZip: '',
+  businessCountry: 'United States',
   sameAsBusiness: false,
   shippingAddress: '',
   shippingStreet: '',
   shippingCity: '',
   shippingState: '',
   shippingZip: '',
+  shippingCountry: 'United States',
   epaLicense: '',
   stateLicense: '',
   experienceYears: '0',
   distanceMiles: '0',
   insuranceCarrier: '',
-  specialties: 'Modular Compartment Swaps, Airflow Diagnostics',
+  specialties: '',
   approvalStatus: 'Pending',
   status: 'Active',
   password: '',
@@ -128,6 +207,10 @@ export const ContractorsDirectoryPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [formErrors, setFormErrors] = useState({});
+  const [bizSuggestedZips, setBizSuggestedZips] = useState([]);
+  const [shipSuggestedZips, setShipSuggestedZips] = useState([]);
+  const [bizManualZip, setBizManualZip] = useState(false);
+  const [shipManualZip, setShipManualZip] = useState(false);
 
   const [activeFilters, setActiveFilters] = useState({
     status: 'all',
@@ -313,12 +396,14 @@ export const ContractorsDirectoryPage = () => {
       businessCity: bizParsed.city,
       businessState: bizParsed.state,
       businessZip: bizParsed.zip,
+      businessCountry: bizParsed.country || 'United States',
       sameAsBusiness: isSame,
       shippingAddress: rawShip,
       shippingStreet: shipParsed.street,
       shippingCity: shipParsed.city,
       shippingState: shipParsed.state,
       shippingZip: shipParsed.zip,
+      shippingCountry: shipParsed.country || 'United States',
       epaLicense: contractor.epaLicense === '—' ? '' : contractor.epaLicense || '',
       stateLicense: contractor.stateLicense === '—' ? '' : contractor.stateLicense || '',
       experienceYears: String(contractor.experienceYears ?? 0),
@@ -343,6 +428,29 @@ export const ContractorsDirectoryPage = () => {
       return next;
     });
   };
+
+  const loadZipsForAddress = useCallback(async (prefix, cityName, countryName, stateName) => {
+    const cObj = ALL_COUNTRIES.find((c) => c.name === countryName);
+    const sObj = cObj ? State.getStatesOfCountry(cObj.isoCode).find((s) => s.name === stateName) : null;
+    if (!cObj || !sObj || !cityName) {
+      if (prefix === 'business') setBizSuggestedZips([]);
+      else setShipSuggestedZips([]);
+      return;
+    }
+    const zips = await fetchCityZips(cityName, cObj.isoCode, sObj.isoCode);
+    if (prefix === 'business') setBizSuggestedZips(zips);
+    else setShipSuggestedZips(zips);
+  }, []);
+
+  useEffect(() => {
+    if (!isAddModalOpen && !editingContractor) return;
+    loadZipsForAddress('business', formData.businessCity, formData.businessCountry, formData.businessState);
+  }, [isAddModalOpen, editingContractor, formData.businessCity, formData.businessCountry, formData.businessState, loadZipsForAddress]);
+
+  useEffect(() => {
+    if ((!isAddModalOpen && !editingContractor) || formData.sameAsBusiness) return;
+    loadZipsForAddress('shipping', formData.shippingCity, formData.shippingCountry, formData.shippingState);
+  }, [isAddModalOpen, editingContractor, formData.sameAsBusiness, formData.shippingCity, formData.shippingCountry, formData.shippingState, loadZipsForAddress]);
 
   const validateForm = () => {
     const errors = {};
@@ -408,6 +516,7 @@ export const ContractorsDirectoryPage = () => {
       city: formData.businessCity,
       state: formData.businessState,
       zip: formData.businessZip,
+      country: formData.businessCountry,
     });
     const formattedShippingAddress = formData.sameAsBusiness
       ? formattedBusinessAddress
@@ -416,6 +525,7 @@ export const ContractorsDirectoryPage = () => {
           city: formData.shippingCity,
           state: formData.shippingState,
           zip: formData.shippingZip,
+          country: formData.shippingCountry,
         });
 
     setIsSubmitting(true);
@@ -847,7 +957,7 @@ export const ContractorsDirectoryPage = () => {
 
         <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-4">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Licensing, Insurance &amp; Addresses
+            Licensing &amp; Qualifications
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -867,6 +977,14 @@ export const ContractorsDirectoryPage = () => {
               onChange={(e) => updateForm({ stateLicense: e.target.value })}
             />
           </div>
+
+          <InputField
+            label="Insurance Carrier (COI)"
+            type="text"
+            placeholder="e.g. Travelers Commercial (No-Tech HVAC Systems Listed)"
+            value={formData.insuranceCarrier}
+            onChange={(e) => updateForm({ insuranceCarrier: e.target.value })}
+          />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <InputField
@@ -888,119 +1006,211 @@ export const ContractorsDirectoryPage = () => {
           </div>
 
           <InputField
-            label="Insurance Carrier (COI)"
-            type="text"
-            placeholder="e.g. Travelers Commercial (No-Tech HVAC Systems Listed)"
-            value={formData.insuranceCarrier}
-            onChange={(e) => updateForm({ insuranceCarrier: e.target.value })}
-          />
-
-          <InputField
             label="Specialties"
             type="text"
             placeholder="e.g. Modular Compartment Swaps, Airflow Diagnostics"
             value={formData.specialties}
             onChange={(e) => updateForm({ specialties: e.target.value })}
           />
+        </div>
 
-          <div className="space-y-3 pt-1">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Business Address
-            </p>
-            <InputField
-              label="Street Address"
-              type="text"
-              placeholder="e.g. 742 Evergreen Terrace"
-              value={formData.businessStreet}
-              onChange={(e) => updateForm({ businessStreet: e.target.value })}
-            />
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <InputField
-                label="City"
-                type="text"
-                placeholder="e.g. Sacramento"
-                value={formData.businessCity}
-                onChange={(e) => updateForm({ businessCity: e.target.value })}
-              />
-              <InputField
-                label="State"
-                type="text"
-                placeholder="e.g. CA"
-                value={formData.businessState}
-                onChange={(e) => updateForm({ businessState: e.target.value })}
-              />
-              <InputField
-                label="ZIP Code"
-                type="text"
-                placeholder="e.g. 95814"
-                value={formData.businessZip}
-                onChange={(e) => updateForm({ businessZip: e.target.value })}
-                className="font-mono"
-              />
-            </div>
-          </div>
+        <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-4">
+          {(() => {
+            const renderCascadingAddress = (prefix, streetPlaceholder) => {
+              const isBiz = prefix === 'business';
+              const countryKey = isBiz ? 'businessCountry' : 'shippingCountry';
+              const stateKey = isBiz ? 'businessState' : 'shippingState';
+              const cityKey = isBiz ? 'businessCity' : 'shippingCity';
+              const zipKey = isBiz ? 'businessZip' : 'shippingZip';
+              const streetKey = isBiz ? 'businessStreet' : 'shippingStreet';
 
-          <div className="space-y-3 pt-2 border-t border-slate-200/80 dark:border-[#383E47]">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Shipping Address (Parts / Depot)
-              </p>
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={!!formData.sameAsBusiness}
-                  onChange={(e) => updateForm({ sameAsBusiness: e.target.checked })}
-                  className="rounded border-slate-300 text-[#5A633C] focus:ring-[#5A633C]"
-                />
-                <span>Same as Business Address</span>
-              </label>
-            </div>
+              const selectedCountry = formData[countryKey] || 'United States';
+              const countryObj =
+                ALL_COUNTRIES.find((c) => c.name === selectedCountry) ||
+                ALL_COUNTRIES.find((c) => c.isoCode === 'US');
+              const states = countryObj ? State.getStatesOfCountry(countryObj.isoCode) : [];
+              const selectedStateObj = states.find((s) => s.name === formData[stateKey]);
+              const cities =
+                countryObj && selectedStateObj
+                  ? City.getCitiesOfState(countryObj.isoCode, selectedStateObj.isoCode)
+                  : [];
+              const suggestedZips = isBiz ? bizSuggestedZips : shipSuggestedZips;
+              const isManualZip = isBiz ? bizManualZip : shipManualZip;
+              const setManualZip = isBiz ? setBizManualZip : setShipManualZip;
 
-            {formData.sameAsBusiness ? (
-              <div className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1A1D21] border border-slate-200/80 dark:border-[#383E47] text-xs text-slate-600 dark:text-slate-300">
-                {formatStructuredAddress({
-                  street: formData.businessStreet,
-                  city: formData.businessCity,
-                  state: formData.businessState,
-                  zip: formData.businessZip,
-                }) || 'Will mirror Business Address once entered above.'}
-              </div>
-            ) : (
+              return (
+                <>
+                  <InputField
+                    label="Street Address"
+                    type="text"
+                    placeholder={streetPlaceholder}
+                    value={formData[streetKey]}
+                    onChange={(e) => updateForm({ [streetKey]: e.target.value })}
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                        State
+                      </label>
+                      <CustomSelect
+                        searchable
+                        searchPlaceholder="Search state..."
+                        placeholder="Select State"
+                        value={formData[stateKey]}
+                        onChange={(e) => {
+                          setManualZip(false);
+                          updateForm({
+                            [countryKey]: 'United States',
+                            [stateKey]: e.target.value,
+                            [cityKey]: '',
+                            [zipKey]: '',
+                          });
+                        }}
+                        className="w-full"
+                        size="md"
+                        options={[
+                          { label: 'Select State', value: '' },
+                          ...states.map((s) => ({ label: s.name, value: s.name })),
+                          ...(formData[stateKey] &&
+                          !states.some((s) => s.name === formData[stateKey])
+                            ? [{ label: formData[stateKey], value: formData[stateKey] }]
+                            : []),
+                        ]}
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                        City
+                      </label>
+                      <CustomSelect
+                        searchable
+                        searchPlaceholder="Search city..."
+                        placeholder={formData[stateKey] ? 'Select City' : 'Select State first'}
+                        disabled={!formData[stateKey]}
+                        value={formData[cityKey]}
+                        onChange={(e) => {
+                          setManualZip(false);
+                          updateForm({
+                            [cityKey]: e.target.value,
+                            [zipKey]: '',
+                          });
+                        }}
+                        className="w-full"
+                        size="md"
+                        options={[
+                          { label: formData[stateKey] ? 'Select City' : 'Select State first', value: '' },
+                          ...cities.map((c) => ({ label: c.name, value: c.name })),
+                          ...(formData[cityKey] &&
+                          !cities.some((c) => c.name === formData[cityKey])
+                            ? [{ label: formData[cityKey], value: formData[cityKey] }]
+                            : []),
+                        ]}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        ZIP Code
+                      </label>
+                      {suggestedZips.length > 0 && isManualZip && (
+                        <button
+                          type="button"
+                          onClick={() => setManualZip(false)}
+                          className="text-[10.5px] font-semibold text-[#5A633C] dark:text-[#A4A77E] hover:underline cursor-pointer"
+                        >
+                          Pick from list
+                        </button>
+                      )}
+                    </div>
+                    {suggestedZips.length > 0 && !isManualZip ? (
+                      <CustomSelect
+                        searchable
+                        searchPlaceholder="Search ZIP..."
+                        placeholder="Select ZIP Code"
+                        value={formData[zipKey]}
+                        onChange={(e) => {
+                          if (e.target.value === '__manual__') {
+                            setManualZip(true);
+                            updateForm({ [zipKey]: '' });
+                          } else {
+                            updateForm({ [zipKey]: e.target.value });
+                          }
+                        }}
+                        className="w-full"
+                        size="md"
+                        options={[
+                          { label: 'Select ZIP Code', value: '' },
+                          ...suggestedZips.map((z) => ({ label: z, value: z })),
+                          ...(formData[zipKey] && !suggestedZips.includes(formData[zipKey])
+                            ? [{ label: formData[zipKey], value: formData[zipKey] }]
+                            : []),
+                          { label: 'Enter ZIP manually...', value: '__manual__' },
+                        ]}
+                      />
+                    ) : (
+                      <InputField
+                        type="text"
+                        placeholder="e.g. 95814"
+                        value={formData[zipKey]}
+                        onChange={(e) => updateForm({ [zipKey]: e.target.value })}
+                        className="font-mono"
+                      />
+                    )}
+                  </div>
+                </>
+              );
+            };
+
+            return (
               <>
-                <InputField
-                  label="Street Address"
-                  type="text"
-                  placeholder="e.g. 1200 Depot Way"
-                  value={formData.shippingStreet}
-                  onChange={(e) => updateForm({ shippingStreet: e.target.value })}
-                />
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <InputField
-                    label="City"
-                    type="text"
-                    placeholder="e.g. Sacramento"
-                    value={formData.shippingCity}
-                    onChange={(e) => updateForm({ shippingCity: e.target.value })}
-                  />
-                  <InputField
-                    label="State"
-                    type="text"
-                    placeholder="e.g. CA"
-                    value={formData.shippingState}
-                    onChange={(e) => updateForm({ shippingState: e.target.value })}
-                  />
-                  <InputField
-                    label="ZIP Code"
-                    type="text"
-                    placeholder="e.g. 95814"
-                    value={formData.shippingZip}
-                    onChange={(e) => updateForm({ shippingZip: e.target.value })}
-                    className="font-mono"
-                  />
+                <div className="space-y-3 pt-1">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Business Address
+                  </p>
+                  {renderCascadingAddress('business', 'e.g. 742 Evergreen Terrace')}
+                </div>
+
+                <div className="space-y-3 pt-2 border-t border-slate-200/80 dark:border-[#383E47]">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Shipping Address (Parts / Depot)
+                    </p>
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={!!formData.sameAsBusiness}
+                        onChange={(e) => updateForm({ sameAsBusiness: e.target.checked })}
+                        className="rounded border-slate-300 text-[#5A633C] focus:ring-[#5A633C]"
+                      />
+                      <span>Same as Business Address</span>
+                    </label>
+                  </div>
+
+                  {formData.sameAsBusiness ? (
+                    <div className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1A1D21] border border-slate-200/80 dark:border-[#383E47] text-xs text-slate-600 dark:text-slate-300">
+                      {formatStructuredAddress({
+                        street: formData.businessStreet,
+                        city: formData.businessCity,
+                        state: formData.businessState,
+                        zip: formData.businessZip,
+                        country: formData.businessCountry,
+                      }) || 'Will mirror Business Address once entered above.'}
+                    </div>
+                  ) : (
+                    renderCascadingAddress('shipping', 'e.g. 1200 Depot Way')
+                  )}
                 </div>
               </>
-            )}
-          </div>
+            );
+          })()}
+
+        </div>
+
+        <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-4">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Authorization &amp; Account Status
+          </p>
 
           <div className={`grid grid-cols-1 ${isEditMode ? 'sm:grid-cols-2' : ''} gap-3`}>
             <div>
@@ -1011,7 +1221,7 @@ export const ContractorsDirectoryPage = () => {
                 value={formData.approvalStatus}
                 onChange={(e) => updateForm({ approvalStatus: e.target.value })}
                 className="w-full"
-                size="lg"
+                size="md"
               >
                 <option value="Approved">Approved</option>
                 <option value="Pending">Pending</option>
@@ -1029,7 +1239,7 @@ export const ContractorsDirectoryPage = () => {
                   value={formData.status}
                   onChange={(e) => updateForm({ status: e.target.value })}
                   className="w-full"
-                  size="lg"
+                  size="md"
                 >
                   <option value="Active">Active</option>
                   <option value="Inactive">Inactive</option>
