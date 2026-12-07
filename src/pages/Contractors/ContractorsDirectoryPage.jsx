@@ -26,6 +26,8 @@ import { Button } from '../../components/common/Button';
 import { IconButton } from '../../components/common/IconButton';
 import { Avatar } from '../../components/common/Avatar';
 import { AvatarUploadField } from '../../components/common/AvatarUploadField';
+import { DocumentUploadField } from '../../components/common/DocumentUploadField';
+import { DocumentPreviewModal } from '../../components/common/DocumentPreviewModal';
 import { DataTable } from '../../components/common/DataTable';
 import { KpiCard } from '../../components/common/KpiCard';
 import { CustomSelect } from '../../components/common/CustomSelect';
@@ -170,6 +172,7 @@ const EMPTY_CONTRACTOR_FORM = {
   distanceMiles: '0',
   insuranceCarrier: '',
   specialties: '',
+  documents: [],
   approvalStatus: 'Pending',
   status: 'Active',
   password: '',
@@ -199,6 +202,7 @@ export const ContractorsDirectoryPage = () => {
   // View & Modal states
   const [viewMode, setViewMode] = useState('list');
   const [profileTab, setProfileTab] = useState('overview');
+  const [previewDoc, setPreviewDoc] = useState(null);
   const [selectedContractor, setSelectedContractor] = useState(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingContractor, setEditingContractor] = useState(null);
@@ -262,6 +266,7 @@ export const ContractorsDirectoryPage = () => {
         distanceMiles: Number(row.distance_miles) || 0,
         insuranceCarrier: row.insurance_carrier || '—',
         specialties: row.specialties || 'Modular Compartment Swaps',
+        documents: Array.isArray(row.documents) ? row.documents : [],
         approvalStatus: row.approval_status || 'Pending',
         status:
           row.user?.status ||
@@ -415,10 +420,22 @@ export const ContractorsDirectoryPage = () => {
       insuranceCarrier:
         contractor.insuranceCarrier === '—' ? '' : contractor.insuranceCarrier || '',
       specialties: contractor.specialties || '',
+      documents: Array.isArray(contractor.documents) ? contractor.documents : [],
       approvalStatus: contractor.approvalStatus || 'Pending',
       status: contractor.status === 'Inactive' ? 'Inactive' : 'Active',
       password: '',
       confirmPassword: '',
+    });
+  };
+
+  const handleDocumentChange = (docId, nextDoc) => {
+    setFormData((prev) => {
+      const existing = Array.isArray(prev.documents) ? prev.documents : [];
+      const filtered = existing.filter((d) => d.id !== docId);
+      return {
+        ...prev,
+        documents: nextDoc ? [...filtered, nextDoc] : filtered,
+      };
     });
   };
 
@@ -525,12 +542,12 @@ export const ContractorsDirectoryPage = () => {
     const formattedShippingAddress = formData.sameAsBusiness
       ? formattedBusinessAddress
       : formatStructuredAddress({
-          street: formData.shippingStreet,
-          city: formData.shippingCity,
-          state: formData.shippingState,
-          zip: formData.shippingZip,
-          country: formData.shippingCountry,
-        });
+        street: formData.shippingStreet,
+        city: formData.shippingCity,
+        state: formData.shippingState,
+        zip: formData.shippingZip,
+        country: formData.shippingCountry,
+      });
 
     setIsSubmitting(true);
     try {
@@ -585,7 +602,7 @@ export const ContractorsDirectoryPage = () => {
             distance_miles: Number(formData.distanceMiles) || 0,
             insurance_carrier: formData.insuranceCarrier.trim() || null,
             specialties: formData.specialties.trim() || null,
-            approval_status: formData.approvalStatus || 'Pending',
+            documents: Array.isArray(formData.documents) ? formData.documents : [],
             availability_status: formData.status === 'Inactive' ? 'Inactive' : 'Active',
           })
           .eq('id', editingContractor.id);
@@ -666,7 +683,8 @@ export const ContractorsDirectoryPage = () => {
             distance_miles: Number(formData.distanceMiles) || 0,
             insurance_carrier: formData.insuranceCarrier.trim() || null,
             specialties: formData.specialties.trim() || null,
-            approval_status: formData.approvalStatus || 'Pending',
+            documents: Array.isArray(formData.documents) ? formData.documents : [],
+            approval_status: 'Pending',
             availability_status: 'Active',
           },
           { onConflict: 'user_id' }
@@ -1027,6 +1045,48 @@ export const ContractorsDirectoryPage = () => {
             value={formData.specialties}
             onChange={(e) => updateForm({ specialties: e.target.value })}
           />
+
+          <div className="pt-2 border-t border-slate-200/80 dark:border-[#383E47] space-y-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Compliance Documents
+            </p>
+            {[
+              {
+                id: 'epa',
+                label: 'EPA 608 Certification',
+                docType: 'Regulatory License',
+                docFolder: 'epa-certification',
+              },
+              {
+                id: 'state_license',
+                label: 'State Contractor License',
+                docType: 'State Licensing',
+                docFolder: 'state-license',
+              },
+              {
+                id: 'coi',
+                label: 'Certificate of Insurance (COI)',
+                docType: 'Liability & Coverage',
+                docFolder: 'coi-insurance',
+              },
+            ].map((docDef) => {
+              const currentDoc = (formData.documents || []).find((d) => d.id === docDef.id) || null;
+              const folderId = editingContractor?.id || formData.email || formData.company || 'draft';
+              return (
+                <DocumentUploadField
+                  key={docDef.id}
+                  label={docDef.label}
+                  docId={docDef.id}
+                  docType={docDef.docType}
+                  docFolder={docDef.docFolder}
+                  contractorFolder={folderId}
+                  value={currentDoc}
+                  onChange={(nextDoc) => handleDocumentChange(docDef.id, nextDoc)}
+                  onError={(msg) => addToast(msg, 'error')}
+                />
+              );
+            })}
+          </div>
         </div>
 
         <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-4">
@@ -1087,7 +1147,7 @@ export const ContractorsDirectoryPage = () => {
                           { label: 'Select State', value: '' },
                           ...states.map((s) => ({ label: s.name, value: s.name })),
                           ...(formData[stateKey] &&
-                          !states.some((s) => s.name === formData[stateKey])
+                            !states.some((s) => s.name === formData[stateKey])
                             ? [{ label: formData[stateKey], value: formData[stateKey] }]
                             : []),
                         ]}
@@ -1116,7 +1176,7 @@ export const ContractorsDirectoryPage = () => {
                           { label: formData[stateKey] ? 'Select City' : 'Select State first', value: '' },
                           ...cities.map((c) => ({ label: c.name, value: c.name })),
                           ...(formData[cityKey] &&
-                          !cities.some((c) => c.name === formData[cityKey])
+                            !cities.some((c) => c.name === formData[cityKey])
                             ? [{ label: formData[cityKey], value: formData[cityKey] }]
                             : []),
                         ]}
@@ -1169,7 +1229,7 @@ export const ContractorsDirectoryPage = () => {
                         placeholder="e.g. 95814"
                         value={formData[zipKey]}
                         onChange={(e) => updateForm({ [zipKey]: e.target.value })}
-                        className="font-mono"
+                        className="font-sans tabular-nums"
                       />
                     )}
                   </div>
@@ -1222,47 +1282,28 @@ export const ContractorsDirectoryPage = () => {
 
         </div>
 
-        <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-4">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Authorization &amp; Account Status
-          </p>
+        {isEditMode && (
+          <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Account Status
+            </p>
 
-          <div className={`grid grid-cols-1 ${isEditMode ? 'sm:grid-cols-2' : ''} gap-3`}>
             <div>
               <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                Authorization Status
+                Status
               </label>
               <CustomSelect
-                value={formData.approvalStatus}
-                onChange={(e) => updateForm({ approvalStatus: e.target.value })}
+                value={formData.status}
+                onChange={(e) => updateForm({ status: e.target.value })}
                 className="w-full"
                 size="md"
               >
-                <option value="Approved">Approved</option>
-                <option value="Pending">Pending</option>
-                <option value="Rejected">Rejected</option>
-                <option value="Suspended">Suspended</option>
+                <option value="Active">Active</option>
+                <option value="Inactive">Inactive</option>
               </CustomSelect>
             </div>
-
-            {isEditMode && (
-              <div>
-                <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Status
-                </label>
-                <CustomSelect
-                  value={formData.status}
-                  onChange={(e) => updateForm({ status: e.target.value })}
-                  className="w-full"
-                  size="md"
-                >
-                  <option value="Active">Active</option>
-                  <option value="Inactive">Inactive</option>
-                </CustomSelect>
-              </div>
-            )}
           </div>
-        </div>
+        )}
 
         {!isEditMode && (
           <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-4">
@@ -1275,15 +1316,18 @@ export const ContractorsDirectoryPage = () => {
                 label="Password"
                 type={showPassword ? 'text' : 'password'}
                 required
+                minLength={6}
                 placeholder="Min 6 characters"
                 value={formData.password}
                 error={formErrors.password}
+                className="pr-10"
                 onChange={(e) => updateForm({ password: e.target.value })}
                 rightElement={
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
-                    className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    title={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -1294,15 +1338,18 @@ export const ContractorsDirectoryPage = () => {
                 label="Confirm Password"
                 type={showConfirmPassword ? 'text' : 'password'}
                 required
+                minLength={6}
                 placeholder="Re-enter password"
                 value={formData.confirmPassword}
                 error={formErrors.confirmPassword}
+                className="pr-10"
                 onChange={(e) => updateForm({ confirmPassword: e.target.value })}
                 rightElement={
                   <button
                     type="button"
                     onClick={() => setShowConfirmPassword((prev) => !prev)}
-                    className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    title={showConfirmPassword ? 'Hide password' : 'Show password'}
                   >
                     {showConfirmPassword ? (
                       <EyeOff className="w-4 h-4" />
@@ -1409,27 +1456,24 @@ export const ContractorsDirectoryPage = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => setProfileTab(tab.id)}
-                className={`group relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold tracking-tight whitespace-nowrap border transition-colors duration-150 cursor-pointer ${
-                  isActive
-                    ? 'bg-[#5A633C] dark:bg-[#A4A77E] text-white dark:text-[#121417] border-[#5A633C] dark:border-[#A4A77E] shadow-xs'
-                    : 'bg-transparent text-slate-600 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-white hover:bg-[#F3F5F0] dark:hover:bg-[#232721]'
-                }`}
+                className={`group relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold tracking-tight whitespace-nowrap border transition-colors duration-150 cursor-pointer ${isActive
+                  ? 'bg-[#5A633C] dark:bg-[#A4A77E] text-white dark:text-[#121417] border-[#5A633C] dark:border-[#A4A77E] shadow-xs'
+                  : 'bg-transparent text-slate-600 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-white hover:bg-[#F3F5F0] dark:hover:bg-[#232721]'
+                  }`}
               >
                 <Icon
-                  className={`w-3.5 h-3.5 flex-shrink-0 transition-colors ${
-                    isActive
-                      ? 'text-white dark:text-[#121417]'
-                      : 'text-slate-400 dark:text-slate-500 group-hover:text-[#5A633C] dark:group-hover:text-[#A4A77E]'
-                  }`}
+                  className={`w-3.5 h-3.5 flex-shrink-0 transition-colors ${isActive
+                    ? 'text-white dark:text-[#121417]'
+                    : 'text-slate-400 dark:text-slate-500 group-hover:text-[#5A633C] dark:group-hover:text-[#A4A77E]'
+                    }`}
                 />
                 <span className="font-sans">{tab.title}</span>
                 {tab.badge && (
                   <span
-                    className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border border-transparent leading-none transition-colors ${
-                      isActive
-                        ? 'bg-white/20 text-white dark:bg-black/15 dark:text-[#121417]'
-                        : 'bg-slate-200/70 text-slate-600 dark:bg-white/10 dark:text-slate-300'
-                    }`}
+                    className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border border-transparent leading-none transition-colors ${isActive
+                      ? 'bg-white/20 text-white dark:bg-black/15 dark:text-[#121417]'
+                      : 'bg-slate-200/70 text-slate-600 dark:bg-white/10 dark:text-slate-300'
+                      }`}
                   >
                     {tab.badge}
                   </span>
@@ -1596,82 +1640,126 @@ export const ContractorsDirectoryPage = () => {
                 </span>
               </div>
             </div>
+
+            <div className="pt-4 border-t border-slate-100 dark:border-[#2B3037] space-y-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Compliance Documents
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                {[
+                  { id: 'epa', label: 'EPA 608 Certification' },
+                  { id: 'state_license', label: 'State Contractor License' },
+                  { id: 'coi', label: 'Certificate of Insurance (COI)' },
+                ].map((docDef) => {
+                  const uploaded = (selectedContractor.documents || []).find(
+                    (d) => d && d.id === docDef.id
+                  );
+                  const hasFile = Boolean(uploaded?.storagePath || uploaded?.fileUrl);
+                  return (
+                    <div
+                      key={docDef.id}
+                      className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D] flex items-center justify-between gap-2.5"
+                    >
+                      <div className="min-w-0">
+                        <span className="text-slate-500 dark:text-slate-400 block text-[11px] font-medium">
+                          {docDef.label}
+                        </span>
+                        <span className="font-semibold text-slate-900 dark:text-white truncate block mt-0.5">
+                          {hasFile ? uploaded.file : 'Not uploaded'}
+                        </span>
+                      </div>
+                      {hasFile && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={Eye}
+                          onClick={() => setPreviewDoc(uploaded)}
+                        >
+                          View
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         )}
 
         {/* TAB 3: ASSIGNED JOBS & INSTALLATIONS */}
         {profileTab === 'jobs' && (
-        <div className="water-card p-6 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#1A1D21] space-y-4">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#2B3037]">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Assigned Jobs &amp; Installations ({assignedJobs.length})
-            </h3>
-            <span className="text-[11px] text-slate-400 dark:text-slate-500">
-              Live from Reservations
-            </span>
-          </div>
+          <div className="water-card p-6 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#1A1D21] space-y-4">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#2B3037]">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Assigned Jobs &amp; Installations ({assignedJobs.length})
+              </h3>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                Live from Reservations
+              </span>
+            </div>
 
-          {loadingAssignedJobs ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400 py-4">
-              Loading assigned jobs...
-            </p>
-          ) : assignedJobs.length === 0 ? (
-            <div className="p-5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D] text-center text-xs text-slate-500 dark:text-slate-400">
-              No reservations assigned to this contractor yet.
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {assignedJobs.map((job) => (
-                <div
-                  key={job.id}
-                  className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
-                >
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-slate-900 dark:text-white">
-                        {job.customer_name || 'Customer'}
-                      </span>
-                      {job.batch_code && (
-                        <span className="px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-white/10 font-mono text-[10.5px] text-slate-700 dark:text-slate-300">
-                          {job.batch_code}
-                        </span>
-                      )}
-                      <StatusPill status={job.status || 'Scheduled'} />
-                      {job.production_stage && (
-                        <span className="text-[11px] font-medium text-[#5A633C] dark:text-[#A4A77E]">
-                          Stage: {job.production_stage}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="w-3 h-3" />
-                        {[job.address, job.region].filter(Boolean).join(', ') || 'Address pending'}
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-mono">
-                        <Clock className="w-3 h-3" />
-                        {job.scheduled_date || 'Date TBD'}
-                        {job.installation_time_slot ? ` (${job.installation_time_slot})` : ''}
-                      </span>
-                    </div>
-                  </div>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    icon={ExternalLink}
-                    onClick={() => navigate(`/reservations/${job.id}`)}
+            {loadingAssignedJobs ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400 py-4">
+                Loading assigned jobs...
+              </p>
+            ) : assignedJobs.length === 0 ? (
+              <div className="p-5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D] text-center text-xs text-slate-500 dark:text-slate-400">
+                No reservations assigned to this contractor yet.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {assignedJobs.map((job) => (
+                  <div
+                    key={job.id}
+                    className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-[#1E2228] border border-slate-200/60 dark:border-[#2E343D] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                   >
-                    View Reservation
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-slate-900 dark:text-white">
+                          {job.customer_name || 'Customer'}
+                        </span>
+                        {job.batch_code && (
+                          <span className="px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-white/10 font-sans tabular-nums text-[10.5px] text-slate-700 dark:text-slate-300">
+                            {job.batch_code}
+                          </span>
+                        )}
+                        <StatusPill status={job.status || 'Scheduled'} />
+                        {job.production_stage && (
+                          <span className="text-[11px] font-medium text-[#5A633C] dark:text-[#A4A77E]">
+                            Stage: {job.production_stage}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="w-3 h-3" />
+                          {[job.address, job.region].filter(Boolean).join(', ') || 'Address pending'}
+                        </span>
+                        <span className="inline-flex items-center gap-1 font-sans tabular-nums">
+                          <Clock className="w-3 h-3" />
+                          {job.scheduled_date || 'Date TBD'}
+                          {job.installation_time_slot ? ` (${job.installation_time_slot})` : ''}
+                        </span>
+                      </div>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={ExternalLink}
+                      onClick={() => navigate(`/reservations/${job.id}`)}
+                    >
+                      View Reservation
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         )}
 
         {contractorFormSheet}
         {deleteConfirmModal}
+        <DocumentPreviewModal doc={previewDoc} onClose={() => setPreviewDoc(null)} />
       </div>
     );
   }

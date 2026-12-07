@@ -3,19 +3,50 @@ import {
   UserCheck,
   FileText,
   CheckCircle,
-  RefreshCw,
   Eye,
   Check,
   X,
   ShieldCheck,
+  Clock,
+  Phone,
+  Mail,
+  MapPin,
+  AlertTriangle,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { DataTable } from '../../components/common/DataTable';
 import { StatusPill } from '../../components/common/StatusPill';
 import { SlideOverPanel } from '../../components/common/SlideOverPanel';
 import { DocumentVerifyRow } from '../../components/common/DocumentVerifyRow';
+import { DocumentPreviewModal } from '../../components/common/DocumentPreviewModal';
+import { Button } from '../../components/common/Button';
+import { Avatar } from '../../components/common/Avatar';
+import { BadgePill } from '../../components/common/BadgePill';
+import { SectionCard } from '../../components/common/SectionCard';
+import { InputField } from '../../components/common/InputField';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useApp } from '../../context/AppContext';
+
+const getApprovalBlockers = (app) => {
+  if (!app) return [];
+  const blockers = [];
+  const docs = Array.isArray(app.documents) ? app.documents : [];
+  const unverifiedCount = docs.filter((d) => !d.verified).length;
+  if (unverifiedCount > 0) {
+    blockers.push(`Verify all ${docs.length || 5} mandatory documents (${unverifiedCount} remaining)`);
+  }
+  const score = Number(app.questionnaireScore) || 0;
+  if (score > 0 && score < 8) {
+    blockers.push(`Installation Assessment score (${score}/10) must be at least 8/10`);
+  }
+  if (!app.region || app.region === 'Unassigned Territory') {
+    blockers.push('Assign a Service Region / Hub before approving');
+  }
+  if (!app.email || app.email === '—' || !app.phone || app.phone === '—') {
+    blockers.push('Complete contractor email and phone number');
+  }
+  return blockers;
+};
 
 const buildDefaultDocuments = (row) => [
   {
@@ -30,21 +61,7 @@ const buildDefaultDocuments = (row) => [
     name: 'State Contractor License',
     type: 'State Licensing',
     file: row.state_license || 'Pending upload',
-    verified: Boolean(row.state_license),
-  },
-  {
-    id: 'business_address',
-    name: 'Business Address Verification',
-    type: 'Business Location',
-    file: row.business_address || 'Pending verification',
-    verified: Boolean(row.business_address),
-  },
-  {
-    id: 'shipping_address',
-    name: 'Shipping Depot Address',
-    type: 'Equipment Delivery',
-    file: row.shipping_address || 'Pending verification',
-    verified: Boolean(row.shipping_address),
+    verified: false,
   },
   {
     id: 'coi',
@@ -53,13 +70,29 @@ const buildDefaultDocuments = (row) => [
     file: row.insurance_carrier || 'Pending upload',
     verified: Boolean(row.coi_verified),
   },
+  {
+    id: 'business_address',
+    name: 'Business Address Verification',
+    type: 'Business Location',
+    file: row.business_address || 'Pending verification',
+    verified: false,
+  },
+  {
+    id: 'shipping_address',
+    name: 'Shipping Depot Address',
+    type: 'Equipment Delivery',
+    file: row.shipping_address || 'Pending verification',
+    verified: false,
+  },
 ];
 
 const mapContractorToApproval = (row) => {
-  const docs =
-    Array.isArray(row.documents) && row.documents.length > 0
-      ? row.documents
-      : buildDefaultDocuments(row);
+  const defaults = buildDefaultDocuments(row);
+  const uploaded = Array.isArray(row.documents) ? row.documents : [];
+  const docs = defaults.map((def) => {
+    const match = uploaded.find((u) => u && u.id === def.id);
+    return match ? { ...def, ...match } : def;
+  });
   return {
     id: row.id,
     displayId: row.external_ref || `CNT-${String(row.id).slice(0, 6).toUpperCase()}`,
@@ -124,56 +157,70 @@ export const ContractorApprovalsPage = () => {
       key: 'displayId',
       label: 'App ID',
       sortable: true,
-      isMono: true,
-      width: '12%',
+      width: '13%',
+      render: (val) => (
+        <BadgePill variant="slate" className="font-sans tabular-nums">
+          {val}
+        </BadgePill>
+      ),
     },
     {
       key: 'contractorName',
       label: 'Applicant & Company',
       sortable: true,
-      width: '25%',
+      width: '26%',
       render: (val, row) => (
-        <div className="truncate">
-          <div className="font-semibold text-slate-900 dark:text-white text-xs truncate">
-            {val}
-          </div>
-          <div className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] truncate">
-            {row.company}
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Avatar name={val} size="sm" />
+          <div className="min-w-0">
+            <div className="font-semibold text-slate-900 dark:text-white text-xs truncate">
+              {val}
+            </div>
+            <div className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] truncate">
+              {row.company}
+            </div>
           </div>
         </div>
-      )
+      ),
     },
     {
       key: 'region',
       label: 'Territory',
       sortable: true,
-      width: '18%',
+      width: '19%',
       render: (val) => (
         <span className="text-xs text-slate-700 dark:text-slate-300 truncate block font-medium">
           {val}
         </span>
-      )
+      ),
     },
     {
       key: 'submittedDate',
       label: 'Submitted',
       sortable: true,
-      isMono: true,
       width: '12%',
       hideBelowXl: true,
+      render: (val) => (
+        <span className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+          {val}
+        </span>
+      ),
     },
     {
       key: 'questionnaireScore',
       label: 'Assessment',
       sortable: true,
       width: '14%',
-      render: (val) => (
-        <span className={`font-mono text-xs font-bold ${
-          val >= 8 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600'
-        }`}>
-          {val}/10 {val >= 8 ? '(Passed)' : '(Failed)'}
-        </span>
-      )
+      render: (val) => {
+        if (!val) {
+          return <BadgePill variant="slate">Not Taken</BadgePill>;
+        }
+        return (
+          <BadgePill variant={val >= 8 ? 'emerald' : 'amber'}>
+            {val}/10 {val >= 8 ? 'Passed' : 'Failed'}
+          </BadgePill>
+        );
+      },
     },
     {
       key: 'status',
@@ -181,7 +228,7 @@ export const ContractorApprovalsPage = () => {
       sortable: true,
       width: '11%',
       isStatus: true,
-    }
+    },
   ];
 
   const filterOptions = [
@@ -240,6 +287,16 @@ export const ContractorApprovalsPage = () => {
 
   const handleApprove = async (target = selectedApp) => {
     if (!target || !supabase) return;
+    if (target.status === 'Approved') {
+      addToast(`${target.contractorName} is already approved`, 'info');
+      return;
+    }
+    const blockers = getApprovalBlockers(target);
+    if (blockers.length > 0) {
+      addToast(`Cannot approve: ${blockers[0]}`, 'error');
+      setSelectedApp(target);
+      return;
+    }
     try {
       const { data, error } = await supabase
         .from('contractors')
@@ -293,47 +350,41 @@ export const ContractorApprovalsPage = () => {
   return (
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        compact
         icon={UserCheck}
         title="Contractor Approvals"
         subtitle="Review licensing credentials and verify installer compliance documentation."
-        actions={
-          <div className="flex items-center gap-2">
-            <button
-              onClick={fetchApprovals}
-              className="p-2.5 rounded-xl water-pill text-slate-600 dark:text-slate-300"
-              title="Refresh Queue"
-            >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            </button>
-          </div>
-        }
       />
 
       {/* Approvals Data Table (Full Width) */}
       <DataTable
+        compact
         columns={columns}
         data={approvals}
         loading={loading}
         onRowClick={(row) => setSelectedApp(row)}
-        searchPlaceholder="Search contractor name, company, license #..."
+        searchPlaceholder="Search applications..."
+        searchMaxWidthClass="md:max-w-xs"
+        alignFiltersLeft
         filters={filterOptions}
         activeFilters={activeFilters}
         onFilterChange={(k, v) => setActiveFilters(prev => ({ ...prev, [k]: v }))}
         pageSize={8}
         rowActions={(row) => [
           {
-            label: 'Review Documents',
+            label: 'View Details',
             icon: Eye,
             onClick: () => setSelectedApp(row),
           },
           {
-            label: 'Approve Contractor',
+            label: 'Approve',
             icon: Check,
+            disabled: row.status === 'Approved',
             onClick: () => handleApprove(row),
           },
           { divider: true },
           {
-            label: 'Reject Application',
+            label: 'Reject',
             icon: X,
             variant: 'danger',
             onClick: () => {
@@ -348,91 +399,138 @@ export const ContractorApprovalsPage = () => {
       <SlideOverPanel
         isOpen={!!selectedApp}
         onClose={() => setSelectedApp(null)}
-        title={selectedApp ? selectedApp.contractorName : ''}
-        subtitle={selectedApp ? `${selectedApp.company} · ${selectedApp.region}` : ''}
-        idChip={selectedApp?.displayId}
+        title="Contractor Application Details"
+        subtitle={selectedApp ? `Submitted: ${selectedApp.submittedDate}` : ''}
         icon={UserCheck}
         footer={
-          <div className="flex items-center justify-between w-full">
-            <span className="text-xs font-mono text-[#6D6E71] dark:text-[#8D8E92]">
-              Submitted: {selectedApp?.submittedDate}
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setRejectModalOpen(true)}
-                className="px-3.5 py-2 rounded-xl border border-red-200 dark:border-red-900/50 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
-              >
-                Reject with Reason
-              </button>
-              <button
-                type="button"
-                onClick={() => handleApprove(selectedApp)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold clean-pill-active shadow-sm transition-all"
-              >
-                <Check className="w-3.5 h-3.5" />
-                <span>Approve by Contractor Authorization Team</span>
-              </button>
-            </div>
-          </div>
+          selectedApp && (() => {
+            const blockers = getApprovalBlockers(selectedApp);
+            const isApproved = selectedApp.status === 'Approved';
+            return (
+              <div className="flex items-center justify-end w-full gap-2">
+                <Button
+                  variant="danger"
+                  icon={X}
+                  onClick={() => setRejectModalOpen(true)}
+                >
+                  Reject
+                </Button>
+                <Button
+                  variant="primary"
+                  icon={Check}
+                  disabled={isApproved || blockers.length > 0}
+                  onClick={() => handleApprove(selectedApp)}
+                  title={
+                    isApproved
+                      ? 'Already approved'
+                      : blockers.length > 0
+                        ? blockers[0]
+                        : 'Approve'
+                  }
+                >
+                  {isApproved ? 'Approved' : 'Approve'}
+                </Button>
+              </div>
+            );
+          })()
         }
       >
         {selectedApp && (
-          <div className="space-y-6">
-            <div className="p-4 rounded-xl water-card flex items-center justify-between">
-              <div>
-                <span className="text-[10px] font-mono uppercase text-[#465B43] dark:text-[#BFC399] font-bold">
-                  Contractor Authorization Team Review State
+          <div className="space-y-4 text-sm font-sans">
+            {/* Hero Summary Card */}
+            <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-[#F8FAF6]/70 dark:bg-[#1E2228] shadow-2xs">
+              <div className="flex items-center gap-3.5">
+                <Avatar name={selectedApp.contractorName} size="lg" rounded="full" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h3 className="font-bold text-base text-slate-900 dark:text-white leading-tight truncate">
+                      {selectedApp.contractorName}
+                    </h3>
+                    <StatusPill status={selectedApp.status} size="xs" />
+                  </div>
+                  <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] truncate mt-0.5">
+                    {selectedApp.company} · {selectedApp.statusNotes}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-3 pt-2.5 border-t border-slate-200/70 dark:border-[#30363F] text-xs text-slate-700 dark:text-slate-300">
+                <span className="inline-flex items-center gap-1.5 tabular-nums">
+                  <Phone className="w-3.5 h-3.5 text-[#5A633C] dark:text-[#A4A77E] flex-shrink-0" />
+                  <span>{selectedApp.phone}</span>
                 </span>
-                <div className="mt-1 flex items-center gap-2">
-                  <StatusPill status={selectedApp.status} size="md" />
-                  {selectedApp.certificateId && (
-                    <span className="font-mono text-xs font-extrabold text-[#555D50] dark:text-[#BFC399]">
-                      Cert #{selectedApp.certificateId}
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <Mail className="w-3.5 h-3.5 text-[#5A633C] dark:text-[#A4A77E] flex-shrink-0" />
+                  <span className="truncate">{selectedApp.email}</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <MapPin className="w-3.5 h-3.5 text-[#5A633C] dark:text-[#A4A77E] flex-shrink-0" />
+                  <span className="truncate">{selectedApp.region}</span>
+                </span>
+              </div>
+            </div>
+
+            {/* Assessment & Onboarding */}
+            <SectionCard title="Assessment & Onboarding">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-3.5 rounded-xl bg-white dark:bg-[#22262C] border border-slate-200 dark:border-white/10 flex items-center gap-3 shadow-2xs">
+                  <div
+                    className={`w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 ${selectedApp.questionnaireScore > 0
+                      ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400'
+                      : 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400'
+                      }`}
+                  >
+                    {selectedApp.questionnaireScore > 0 ? (
+                      <CheckCircle className="w-4 h-4" />
+                    ) : (
+                      <Clock className="w-4 h-4" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                      Training Video
                     </span>
-                  )}
+                    <span className="text-xs font-bold text-slate-900 dark:text-white block mt-0.5">
+                      {selectedApp.questionnaireScore > 0 ? 'Completed' : 'Pending'}
+                    </span>
+                  </div>
                 </div>
-                <p className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] mt-1">
-                  {selectedApp.statusNotes}
-                </p>
-              </div>
-            </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="p-3.5 rounded-xl water-card">
-                <span className="text-[10px] font-mono uppercase text-[#6D6E71] font-bold">
-                  Training Video Status
-                </span>
-                <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-                  <CheckCircle className="w-4 h-4" />
-                  <span>100% Completed</span>
+                <div className="p-3.5 rounded-xl bg-white dark:bg-[#22262C] border border-slate-200 dark:border-white/10 flex items-center gap-3 shadow-2xs">
+                  <div className="w-9 h-9 rounded-lg bg-[#A4A77E]/15 text-[#5E633C] dark:text-[#C5CAB0] flex items-center justify-center flex-shrink-0">
+                    <ShieldCheck className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
+                      Installation Assessment
+                    </span>
+                    <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                      <span className="text-xs font-bold text-slate-900 dark:text-white tabular-nums">
+                        {selectedApp.questionnaireScore
+                          ? `${selectedApp.questionnaireScore} / 10`
+                          : 'Not Taken'}
+                      </span>
+                      {selectedApp.questionnaireScore > 0 && (
+                        <BadgePill variant={selectedApp.questionnaireScore >= 8 ? 'emerald' : 'amber'}>
+                          {selectedApp.questionnaireScore >= 8 ? 'Passed' : 'Failed'}
+                        </BadgePill>
+                      )}
+                    </div>
+                  </div>
                 </div>
-                <p className="text-[10.5px] text-[#6D6E71] mt-0.5">Modular installation & servicing</p>
               </div>
+            </SectionCard>
 
-              <div className="p-3.5 rounded-xl water-card">
-                <span className="text-[10px] font-mono uppercase text-[#6D6E71] font-bold">
-                  Installation Assessment
-                </span>
-                <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-slate-900 dark:text-white mt-1">
-                  <span>Score: {selectedApp.questionnaireScore} / 10</span>
-                  <span className="text-emerald-600 dark:text-emerald-400 text-[11px] font-sans">
-                    (Passed &gt;= 80%)
-                  </span>
-                </div>
-                <p className="text-[10.5px] text-[#6D6E71] mt-0.5">10 questions covering 2'x6', RFID, CFM</p>
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-2.5">
-                <h4 className="text-xs font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
-                  5 Mandatory Regulatory Documents
-                </h4>
-                <span className="text-[10.5px] font-mono text-[#A4A77E]">Authorization Team Endorsement Required</span>
-              </div>
-
-              <div className="space-y-2.5">
+            {/* 5 Mandatory Regulatory Documents */}
+            <SectionCard
+              title="Mandatory Regulatory Documents"
+              action={
+                <BadgePill variant={selectedApp.allVerified ? 'emerald' : 'amber'}>
+                  {(selectedApp.documents || []).filter((d) => d.verified).length} / {(selectedApp.documents || []).length} Verified
+                </BadgePill>
+              }
+            >
+              <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] divide-y divide-slate-100 dark:divide-[#2B3037] overflow-hidden shadow-2xs">
                 {(selectedApp.documents || []).map((doc) => (
                   <DocumentVerifyRow
                     key={doc.id}
@@ -442,77 +540,22 @@ export const ContractorApprovalsPage = () => {
                   />
                 ))}
               </div>
-            </div>
-
-            <div className="p-4 rounded-xl water-card space-y-1.5 text-xs">
-              <span className="font-mono text-[10px] uppercase font-bold text-[#6D6E71] block">
-                Applicant Contact & Depot
-              </span>
-              <p className="font-bold text-slate-900 dark:text-white">
-                Phone: {selectedApp.phone} • Email: {selectedApp.email}
-              </p>
-              <p className="text-[#6D6E71] dark:text-[#8D8E92]">
-                Regional Hub: {selectedApp.region}
-              </p>
-            </div>
+            </SectionCard>
           </div>
         )}
       </SlideOverPanel>
 
-      {/* Document Preview Lightbox Modal */}
-      {previewDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 drawer-backdrop">
-          <div className="water-card rounded-2xl w-full max-w-lg p-6 bg-white dark:bg-[#1A1D21] border border-white/20 shadow-2xl animate-scale-up">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <FileText className="w-5 h-5 text-[#73784F] dark:text-[#A4A77E]" />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white font-mono">
-                  {previewDoc.name}
-                </h3>
-              </div>
-              <button onClick={() => setPreviewDoc(null)} className="text-slate-400 hover:text-white">
-                ✕
-              </button>
-            </div>
-
-            <div className="p-4 rounded-xl bg-slate-100/80 dark:bg-[#22262C] text-xs font-mono space-y-2 mb-4 border">
-              <div><strong>File Name:</strong> {previewDoc.file}</div>
-              <div><strong>Specification Type:</strong> {previewDoc.type}</div>
-              <div><strong>Verification Status:</strong> {previewDoc.verified ? 'Verified ✓' : 'Pending'}</div>
-              {previewDoc.notes && (
-                <div className="text-amber-600 dark:text-amber-400">
-                  <strong>Auditor Note:</strong> {previewDoc.notes}
-                </div>
-              )}
-            </div>
-
-            <div className="h-40 rounded-xl water-card flex flex-col items-center justify-center text-center p-4">
-              <ShieldCheck className="w-8 h-8 text-[#A4A77E] mb-2" />
-              <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                Official Document Preview Verified
-              </p>
-              <p className="text-[11px] text-slate-500">
-                Contractor Authorization Team listed on certificate & aggregate coverage checked.
-              </p>
-            </div>
-
-            <div className="mt-4 flex justify-end">
-              <button
-                onClick={() => setPreviewDoc(null)}
-                className="px-5 py-2 rounded-xl clean-pill-active text-xs font-semibold"
-              >
-                Done
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Reusable Document Preview Modal */}
+      <DocumentPreviewModal
+        doc={previewDoc}
+        onClose={() => setPreviewDoc(null)}
+      />
 
       {/* Reject with Reason Modal */}
       {rejectModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 drawer-backdrop">
           <div className="water-card rounded-2xl w-full max-w-sm p-6 bg-white dark:bg-[#1A1D21] border border-white/20 shadow-2xl animate-scale-up">
-            <h3 className="text-sm font-bold text-red-600 dark:text-red-400 uppercase font-mono mb-2">
+            <h3 className="text-sm font-bold text-red-600 dark:text-red-400 uppercase font-sans tracking-wide mb-2">
               Reject Contractor Application
             </h3>
             <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] mb-3">
@@ -520,29 +563,22 @@ export const ContractorApprovalsPage = () => {
             </p>
 
             <form onSubmit={handleRejectSubmit} className="space-y-3 text-xs">
-              <textarea
+              <InputField
+                multiline
                 required
                 rows={3}
                 placeholder="Enter formal rejection rationale..."
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
-                className="w-full p-3 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
               />
 
               <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setRejectModalOpen(false)}
-                  className="px-4 py-2 rounded-xl water-pill font-semibold"
-                >
+                <Button variant="secondary" onClick={() => setRejectModalOpen(false)}>
                   Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl bg-red-600 text-white font-semibold hover:bg-red-700 shadow-sm"
-                >
+                </Button>
+                <Button type="submit" variant="danger">
                   Confirm Rejection
-                </button>
+                </Button>
               </div>
             </form>
           </div>
