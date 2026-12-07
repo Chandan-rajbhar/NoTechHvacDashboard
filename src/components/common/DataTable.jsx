@@ -50,6 +50,8 @@ export const DataTable = ({
   onFilterChange,
   actions,
   showViewToggle = true,
+  showToolbar = true,
+  showPagination = true,
   pageSize: initialPageSize = 10,
   emptyTitle = 'No records found',
   emptyMessage = 'No matching data found for the current search and filter criteria.',
@@ -208,6 +210,7 @@ export const DataTable = ({
   return (
     <div className="w-full space-y-3">
       {/* Toolbar */}
+      {showToolbar && (
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 sm:gap-3.5">
         <div
           className={
@@ -292,6 +295,7 @@ export const DataTable = ({
           </div>
         )}
       </div>
+      )}
 
       {/* Table Card or Grid View */}
       {viewMode === 'grid' ? (
@@ -477,6 +481,7 @@ export const DataTable = ({
       )}
 
       {/* Pagination Footer */}
+      {showPagination && (
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-1 pt-1 text-xs text-[#6D6E71] dark:text-[#8D8E92]">
         <div className="flex items-center flex-wrap sm:flex-nowrap gap-2.5 sm:gap-3 w-full sm:w-auto">
           {/* Entries Counter */}
@@ -532,6 +537,7 @@ export const DataTable = ({
           </Pagination>
         </div>
       </div>
+      )}
     </div>
   );
 };
