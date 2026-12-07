@@ -78,7 +78,7 @@ export const Sidebar = () => {
       items: [
         { path: '/contractors', label: 'Contractor Management', icon: HardHat },
         { path: '/contractor-approvals', label: 'Contractor Approvals', icon: UserCheck },
-        { path: '/training-questionnaire', label: 'Training & Quiz', icon: GraduationCap },
+        { path: '/training-questionnaire', label: 'Training & Assessments', icon: GraduationCap },
       ],
     },
     {

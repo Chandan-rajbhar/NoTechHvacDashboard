@@ -1,970 +1,898 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   GraduationCap,
   Plus,
-  Video,
-  CheckCircle,
-  XCircle,
   HelpCircle,
-  ChevronDown,
-  ChevronUp,
-  ArrowUp,
-  ArrowDown,
   Copy,
   Edit,
   Trash2,
-  X,
   Check,
-  CheckCircle2,
-  RefreshCw,
   Eye,
-  RotateCcw,
+  Award,
+  Layers,
+  Upload,
+  Video,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { DataTable } from '../../components/common/DataTable';
 import { CustomSelect } from '../../components/common/CustomSelect';
 import { StatusPill } from '../../components/common/StatusPill';
-import { RowActionsMenu } from '../../components/common/RowActionsMenu';
 import { SlideOverPanel } from '../../components/common/SlideOverPanel';
-import { MockService } from '../../data/mockService';
+import { Button } from '../../components/common/Button';
+import { SectionCard } from '../../components/common/SectionCard';
+import { BadgePill } from '../../components/common/BadgePill';
+import { InputField } from '../../components/common/InputField';
+import { ConfirmModal } from '../../components/common/ConfirmModal';
+import { KpiCard } from '../../components/common/KpiCard';
+import {
+  fetchTrainingAssessments,
+  upsertTrainingAssessment,
+  deleteTrainingAssessment,
+  uploadTrainingVideoFile,
+} from '../../lib/trainingSupabase';
 import { useApp } from '../../context/AppContext';
+import { AssessmentDetailView } from './AssessmentDetailView';
 
 export const TrainingQuestionnairePage = () => {
   const { addToast } = useApp();
-  const [activeTab, setActiveTab] = useState('questions'); // 'questions' | 'results'
 
-  // Questions State
-  const [questions, setQuestions] = useState(() => MockService.getQuestionnaire());
-  const [expandedQId, setExpandedQId] = useState(null);
+  // Assessments Collection State (from Supabase — no mock data)
+  const [assessments, setAssessments] = useState([]);
+  const [selectedAssessmentId, setSelectedAssessmentId] = useState(null);
+  const [directoryFilters, setDirectoryFilters] = useState({ status: 'all' });
 
-  // Stats State
-  const [passMark, setPassMark] = useState(8);
-  const [isEditingPassMark, setIsEditingPassMark] = useState(false);
-  const [tempPassMark, setTempPassMark] = useState(8);
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const remote = await fetchTrainingAssessments();
+      if (active && Array.isArray(remote)) {
+        setAssessments(remote);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const [videoTitle, setVideoTitle] = useState('Standard 28-min Technical Onboarding');
-  const [videoStatus, setVideoStatus] = useState('Active');
-  const [isReplaceVideoOpen, setIsReplaceVideoOpen] = useState(false);
-  const [newVideoUrl, setNewVideoUrl] = useState('');
+  const selectedAssessment = useMemo(
+    () => assessments.find((a) => a.id === selectedAssessmentId) || null,
+    [assessments, selectedAssessmentId]
+  );
 
-  // Contractor Assessment Results State
-  const [contractorResults, setContractorResults] = useState(() => MockService.getAssessments());
-  const [selectedResult, setSelectedResult] = useState(null);
-
-  // Add / Edit Question Modal State
-  const [isQuestionModalOpen, setIsQuestionModalOpen] = useState(false);
-  const [editingQuestion, setEditingQuestion] = useState(null);
-  const [questionFormData, setQuestionFormData] = useState({
+  // Add / Edit Assessment SlideOver State
+  const videoFileInputRef = useRef(null);
+  const [videoSourceMode, setVideoSourceMode] = useState('upload'); // 'upload' | 'url'
+  const [isAssessmentModalOpen, setIsAssessmentModalOpen] = useState(false);
+  const [editingAssessment, setEditingAssessment] = useState(null);
+  const [assessmentErrors, setAssessmentErrors] = useState({});
+  const [isSavingAssessment, setIsSavingAssessment] = useState(false);
+  const [assessmentForm, setAssessmentForm] = useState({
     title: '',
-    question: '',
-    type: 'Single Choice',
-    options: [
-      { id: 'opt-1', text: '', isCorrect: true },
-      { id: 'opt-2', text: '', isCorrect: false },
-      { id: 'opt-3', text: '', isCorrect: false },
-      { id: 'opt-4', text: '', isCorrect: false },
-    ],
-    explanation: '',
+    category: 'Onboarding',
+    description: '',
+    status: 'Active',
+    questionLayout: 'flat',
+    totalQuestions: 10,
+    totalMarks: 10,
+    passMark: 8,
+    videoTitle: '',
+    videoUrl: '',
+    videoFileName: '',
   });
 
-  const toggleAccordion = (qId) => {
-    setExpandedQId((prev) => (prev === qId ? null : qId));
-  };
+  // Delete Assessment Confirm State
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
-  // Reorder Question up/down
-  const moveQuestion = (index, direction) => {
-    const targetIndex = direction === 'up' ? index - 1 : index + 1;
-    if (targetIndex < 0 || targetIndex >= questions.length) return;
+  // Aggregate Directory Metrics
+  const directoryMetrics = useMemo(() => {
+    const activeCount = assessments.filter((a) => a.status === 'Active').length;
+    const draftCount = assessments.length - activeCount;
+    const totalQuestions = assessments.reduce((sum, a) => sum + (a.questions?.length || 0), 0);
+    const allResults = assessments.flatMap((a) => a.results || []);
+    const passedCount = allResults.filter((r) => r.passed).length;
+    const passRate = allResults.length > 0 ? Math.round((passedCount / allResults.length) * 100) : 0;
 
-    const copy = [...questions];
-    const [moved] = copy.splice(index, 1);
-    copy.splice(targetIndex, 0, moved);
-    setQuestions(copy);
-    addToast('Question order updated', 'info');
-  };
-
-  // Open modal for Add
-  const handleOpenAddModal = () => {
-    setEditingQuestion(null);
-    setQuestionFormData({
-      title: '',
-      question: '',
-      type: 'Single Choice',
-      options: [
-        { id: `opt-${Date.now()}-1`, text: '', isCorrect: true },
-        { id: `opt-${Date.now()}-2`, text: '', isCorrect: false },
-        { id: `opt-${Date.now()}-3`, text: '', isCorrect: false },
-        { id: `opt-${Date.now()}-4`, text: '', isCorrect: false },
-      ],
-      explanation: '',
-    });
-    setIsQuestionModalOpen(true);
-  };
-
-  // Open modal for Edit
-  const handleOpenEditModal = (q) => {
-    setEditingQuestion(q);
-    setQuestionFormData({
-      title: q.title || '',
-      question: q.question || '',
-      type: q.type || 'Single Choice',
-      options: (q.options || []).map((o, idx) => ({
-        id: o.id || `opt-${idx}`,
-        text: o.text || '',
-        isCorrect: !!o.isCorrect,
-      })),
-      explanation: q.explanation || '',
-    });
-    setIsQuestionModalOpen(true);
-  };
-
-  // Duplicate Question
-  const handleDuplicateQuestion = (q) => {
-    const duplicated = {
-      ...q,
-      id: questions.length + 1,
-      title: `${q.title} (Copy)`,
-      options: (q.options || []).map((o, idx) => ({ ...o, id: `opt-${Date.now()}-${idx}` })),
+    return {
+      activeCount,
+      draftCount,
+      totalQuestions,
+      totalSubmissions: allResults.length,
+      passedCount,
+      passRate,
     };
-    setQuestions((prev) => [...prev, duplicated]);
-    addToast(`Duplicated question as #${duplicated.id}`, 'success');
+  }, [assessments]);
+
+  // Assessment CRUD Handlers
+  const handleOpenNewAssessment = () => {
+    setEditingAssessment(null);
+    setAssessmentErrors({});
+    setAssessmentForm({
+      title: '',
+      category: 'Onboarding',
+      description: '',
+      status: 'Active',
+      questionLayout: 'flat',
+      totalQuestions: 10,
+      totalMarks: 10,
+      passMark: 8,
+      videoTitle: '',
+      videoUrl: '',
+      videoFileName: '',
+    });
+    setVideoSourceMode('upload');
+    setIsAssessmentModalOpen(true);
   };
 
-  // Delete Question
-  const handleDeleteQuestion = (qId) => {
-    if (window.confirm('Are you sure you want to delete this question?')) {
-      setQuestions((prev) => prev.filter((q) => q.id !== qId));
-      if (expandedQId === qId) setExpandedQId(null);
-      addToast('Question removed from question bank', 'info');
+  const handleOpenEditAssessment = (asm) => {
+    setEditingAssessment(asm);
+    setAssessmentErrors({});
+    const defaultCount = asm.questions?.length || 10;
+    setAssessmentForm({
+      title: asm.title,
+      category: asm.category || 'Onboarding',
+      description: asm.description || '',
+      status: asm.status || 'Active',
+      questionLayout: asm.questionLayout || 'flat',
+      totalQuestions: asm.totalQuestions ?? defaultCount,
+      totalMarks: asm.totalMarks ?? defaultCount,
+      passMark: asm.passMark || 1,
+      videoTitle: asm.videoTitle || '',
+      videoUrl: asm.videoUrl || '',
+      videoFileName: asm.videoFileName || '',
+    });
+    setVideoSourceMode(asm.videoUrl && !asm.videoFileName ? 'url' : 'upload');
+    setIsAssessmentModalOpen(true);
+  };
+
+  const handleVideoFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('video/')) {
+      addToast('Please select a valid video file (MP4, WebM, MOV)', 'error');
+      e.target.value = '';
+      return;
+    }
+    const maxBytes = 200 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      addToast('Video file size must be under 200 MB', 'error');
+      e.target.value = '';
+      return;
+    }
+    const uploaded = await uploadTrainingVideoFile(file, editingAssessment?.id || 'draft');
+    setAssessmentForm((prev) => ({
+      ...prev,
+      videoFileName: file.name,
+      videoUrl: uploaded.url,
+    }));
+    setAssessmentErrors((prev) => ({ ...prev, videoUrl: undefined }));
+    addToast(`Selected video "${file.name}"`, 'success');
+    e.target.value = '';
+  };
+
+  const isValidHttpUrl = (value) => {
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
     }
   };
 
-  // Save Add/Edit Question
-  const handleSaveQuestion = (e) => {
+  const validateAssessmentForm = () => {
+    const errors = {};
+    const trimmedTitle = assessmentForm.title.trim();
+    if (!trimmedTitle) {
+      errors.title = 'Assessment title is required';
+    } else if (trimmedTitle.length < 3) {
+      errors.title = 'Title must be at least 3 characters';
+    } else if (
+      assessments.some(
+        (a) =>
+          a.title.trim().toLowerCase() === trimmedTitle.toLowerCase() &&
+          a.id !== editingAssessment?.id
+      )
+    ) {
+      errors.title = 'An assessment with this title already exists';
+    }
+
+    if (assessmentForm.description.trim().length > 300) {
+      errors.description = 'Description must be 300 characters or fewer';
+    }
+
+    const totalQuestions = Number(assessmentForm.totalQuestions);
+    if (!Number.isInteger(totalQuestions) || totalQuestions < 1) {
+      errors.totalQuestions = 'Must be at least 1';
+    } else if (totalQuestions > 200) {
+      errors.totalQuestions = 'Cannot exceed 200';
+    }
+
+    const totalMarks = Number(assessmentForm.totalMarks);
+    if (!Number.isInteger(totalMarks) || totalMarks < 1) {
+      errors.totalMarks = 'Must be at least 1';
+    }
+
+    const passMark = Number(assessmentForm.passMark);
+    if (!Number.isInteger(passMark) || passMark < 1) {
+      errors.passMark = 'Must be at least 1';
+    } else if (Number.isInteger(totalMarks) && passMark > totalMarks) {
+      errors.passMark = `Cannot exceed ${totalMarks}`;
+    }
+
+    const trimmedVideoUrl = assessmentForm.videoUrl.trim();
+    if (videoSourceMode === 'url' && trimmedVideoUrl && !isValidHttpUrl(trimmedVideoUrl)) {
+      errors.videoUrl = 'Enter a valid http:// or https:// video URL';
+    } else if (assessmentForm.status === 'Active' && !trimmedVideoUrl && !assessmentForm.videoFileName) {
+      errors.videoUrl = 'Training video is required for Active assessments';
+    }
+
+    setAssessmentErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  const handleSaveAssessment = async (e) => {
     e.preventDefault();
-    if (!questionFormData.title.trim() || !questionFormData.question.trim()) {
-      addToast('Please enter both title and question text', 'error');
+    if (!validateAssessmentForm()) {
+      addToast('Please fix the highlighted fields', 'error');
       return;
     }
 
-    const hasCorrect = questionFormData.options.some((opt) => opt.isCorrect && opt.text.trim());
-    if (!hasCorrect) {
-      addToast('At least one option must have text and be marked as the correct answer', 'error');
-      return;
-    }
+    const totalQuestions = Number(assessmentForm.totalQuestions);
+    const totalMarks = Number(assessmentForm.totalMarks);
+    const passMark = Number(assessmentForm.passMark);
 
-    if (editingQuestion) {
-      setQuestions((prev) =>
-        prev.map((q) =>
-          q.id === editingQuestion.id
-            ? {
-              ...q,
-              ...questionFormData,
-              options: questionFormData.options.filter((o) => o.text.trim()),
-            }
-            : q
-        )
-      );
-      addToast('Question updated successfully', 'success');
-    } else {
-      const newId = questions.length > 0 ? Math.max(...questions.map((q) => q.id)) + 1 : 1;
-      const created = {
-        id: newId,
-        ...questionFormData,
-        options: questionFormData.options.filter((o) => o.text.trim()),
-      };
-      setQuestions((prev) => [...prev, created]);
-      addToast(`New question #${newId} added to question bank`, 'success');
-    }
-
-    setIsQuestionModalOpen(false);
-  };
-
-  // Option management inside modal
-  const handleOptionTextChange = (idx, text) => {
-    const updated = [...questionFormData.options];
-    updated[idx].text = text;
-    setQuestionFormData({ ...questionFormData, options: updated });
-  };
-
-  const handleOptionToggleCorrect = (idx) => {
-    const isSingle = questionFormData.type === 'Single Choice';
-    const updated = questionFormData.options.map((opt, i) => {
-      if (i === idx) {
-        return { ...opt, isCorrect: isSingle ? true : !opt.isCorrect };
+    setIsSavingAssessment(true);
+    try {
+      if (editingAssessment) {
+        const updated = {
+          ...editingAssessment,
+          title: assessmentForm.title.trim(),
+          category: assessmentForm.category,
+          description: assessmentForm.description.trim(),
+          status: assessmentForm.status,
+          questionLayout: assessmentForm.questionLayout || 'flat',
+          totalQuestions,
+          totalMarks,
+          passMark,
+          videoTitle: assessmentForm.title.trim(),
+          videoUrl: assessmentForm.videoUrl.trim(),
+          videoFileName: assessmentForm.videoFileName || '',
+        };
+        setAssessments((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+        await upsertTrainingAssessment(updated);
+        addToast('Assessment details updated', 'success');
+      } else {
+        const newAsm = {
+          id: `asm-${Date.now()}`,
+          title: assessmentForm.title.trim(),
+          category: assessmentForm.category,
+          description:
+            assessmentForm.description.trim() ||
+            'Technical contractor training and certification quiz.',
+          status: assessmentForm.status,
+          questionLayout: assessmentForm.questionLayout || 'flat',
+          totalQuestions,
+          totalMarks,
+          passMark,
+          videoTitle: assessmentForm.title.trim(),
+          videoUrl: assessmentForm.videoUrl.trim(),
+          videoFileName: assessmentForm.videoFileName || '',
+          videoStatus: 'Active',
+          sections: [],
+          questions: [],
+          results: [],
+        };
+        setAssessments((prev) => [newAsm, ...prev]);
+        await upsertTrainingAssessment(newAsm);
+        addToast(`Created assessment "${newAsm.title}"`, 'success');
       }
-      return isSingle ? { ...opt, isCorrect: false } : opt;
-    });
-    setQuestionFormData({ ...questionFormData, options: updated });
-  };
-
-  const handleAddOption = () => {
-    setQuestionFormData({
-      ...questionFormData,
-      options: [
-        ...questionFormData.options,
-        { id: `opt-${Date.now()}`, text: '', isCorrect: false },
-      ],
-    });
-  };
-
-  const handleRemoveOption = (idx) => {
-    if (questionFormData.options.length <= 2) {
-      addToast('Questions must have at least 2 options', 'warning');
-      return;
-    }
-    const updated = questionFormData.options.filter((_, i) => i !== idx);
-    setQuestionFormData({ ...questionFormData, options: updated });
-  };
-
-  // Reset Contractor Result
-  const handleResetAttempt = (contractorId, contractorName) => {
-    if (window.confirm(`Reset assessment attempt for ${contractorName}?`)) {
-      setContractorResults((prev) =>
-        prev.map((c) =>
-          c.contractorId === contractorId
-            ? {
-              ...c,
-              score: 0,
-              passed: false,
-              status: 'In Progress',
-              completedAt: 'In Progress',
-              videoProgress: 0,
-              videoCompleted: false,
-            }
-            : c
-        )
-      );
-      addToast(`Attempt reset for ${contractorName}`, 'info');
+      setIsAssessmentModalOpen(false);
+    } finally {
+      setIsSavingAssessment(false);
     }
   };
 
-  // Contractor Results Table Columns
-  const contractorColumns = [
+  const handleDuplicateAssessment = async (asm) => {
+    const duplicated = {
+      ...asm,
+      id: `asm-${Date.now()}`,
+      title: `${asm.title} (Copy)`,
+      status: 'Draft',
+      questions: (asm.questions || []).map((q, idx) => ({
+        ...q,
+        id: idx + 1,
+        options: (q.options || []).map((o, oIdx) => ({
+          ...o,
+          id: `opt-${Date.now()}-${idx}-${oIdx}`,
+        })),
+      })),
+      results: [],
+    };
+    setAssessments((prev) => [...prev, duplicated]);
+    await upsertTrainingAssessment(duplicated);
+    addToast(`Duplicated "${asm.title}" as Draft`, 'success');
+  };
+
+  const handleConfirmDeleteAssessment = async () => {
+    if (!deleteTarget) return;
+    const targetId = deleteTarget.id;
+    const targetTitle = deleteTarget.title;
+    setAssessments((prev) => prev.filter((a) => a.id !== targetId));
+    if (selectedAssessmentId === targetId) {
+      setSelectedAssessmentId(null);
+    }
+    setDeleteTarget(null);
+    await deleteTrainingAssessment(targetId);
+    addToast(`Deleted assessment "${targetTitle}"`, 'info');
+  };
+
+  // Directory Table Columns
+  const assessmentColumns = [
     {
-      key: 'contractorName',
-      label: 'Contractor',
+      key: 'title',
+      label: 'Assessment Module',
       sortable: true,
-      width: '30%',
+      width: '38%',
       render: (val, row) => (
-        <div className="flex items-center gap-3">
-          <img
-            src={
-              row.avatar ||
-              'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop&q=80'
-            }
-            alt={val}
-            className="w-10 h-10 rounded-full object-cover border border-slate-200 dark:border-white/10 flex-shrink-0"
-          />
-          <div className="min-w-0">
-            <div className="font-semibold text-slate-900 dark:text-white truncate text-xs">
-              {val}
-            </div>
-            <div className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] truncate">
-              {row.company || 'Certified HVAC Technician'}
-            </div>
-          </div>
+        <div className="min-w-0 py-0.5">
+          <button
+            type="button"
+            onClick={() => setSelectedAssessmentId(row.id)}
+            className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white hover:text-[#5A633C] dark:hover:text-[#A4A77E] transition-colors text-left cursor-pointer truncate block max-w-full"
+          >
+            {val}
+          </button>
+          <p className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] truncate mt-0.5">
+            {row.description}
+          </p>
         </div>
       ),
     },
     {
-      key: 'videoProgress',
-      label: 'Video Progress',
-      sortable: true,
-      width: '20%',
+      key: 'questions',
+      label: 'Questions',
+      sortable: false,
+      width: '14%',
       render: (val, row) => {
-        const pct = row.videoCompleted ? 100 : val || 75;
+        const added = (val || []).length;
+        const target = row.totalQuestions;
         return (
-          <div className="space-y-1.5 max-w-[160px]">
-            <div className="flex items-center justify-between text-xs font-mono">
-              <span className="text-slate-700 dark:text-slate-300">{pct}% Complete</span>
-            </div>
-            <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
-              <div
-                className={`h-1.5 rounded-full ${pct === 100 ? 'bg-[#A4A77E]' : 'bg-[#C2B59B]'}`}
-                style={{ width: `${pct}%` }}
-              />
-            </div>
+          <span className="font-sans text-xs font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
+            {target ? `${added} / ${target} Items` : `${added} Items`}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'passMark',
+      label: 'Pass Mark',
+      sortable: true,
+      width: '14%',
+      render: (val, row) => (
+        <span className="font-sans text-xs font-bold text-slate-900 dark:text-white tabular-nums">
+          {val} / {row.totalMarks || (row.questions || []).length || 1}
+        </span>
+      ),
+    },
+    {
+      key: 'results',
+      label: 'Submissions',
+      sortable: false,
+      width: '18%',
+      render: (val) => {
+        const list = val || [];
+        const passed = list.filter((r) => r.passed).length;
+        return (
+          <div className="text-xs font-sans tabular-nums">
+            <span className="font-semibold text-slate-800 dark:text-slate-200">
+              {list.length} {list.length === 1 ? 'Contractor' : 'Contractors'}
+            </span>
+            {list.length > 0 && (
+              <span className="block text-[11px] text-[#6D6E71] dark:text-[#8D8E92]">
+                {passed} passed
+              </span>
+            )}
           </div>
         );
       },
     },
     {
-      key: 'score',
-      label: 'Score',
-      sortable: true,
-      width: '15%',
-      render: (val, row) => (
-        <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">
-          {val} / {row.maxScore || 10}
-        </span>
-      ),
-    },
-    {
       key: 'status',
-      label: 'Result',
+      label: 'Status',
       sortable: true,
-      width: '15%',
-      render: (_, row) => {
-        const result = row.passed ? 'Passed' : row.score === 0 ? 'In Progress' : 'Failed';
-        return <StatusPill status={result} size="xs" />;
-      },
-    },
-    {
-      key: 'completedAt',
-      label: 'Last Attempt',
-      sortable: true,
-      width: '20%',
-      render: (val) => (
-        <span className="text-xs text-slate-600 dark:text-slate-400 font-sans">
-          {val || 'Not attempted'}
-        </span>
-      ),
+      width: '16%',
+      render: (val) => <StatusPill status={val || 'Active'} size="xs" />,
     },
   ];
 
   return (
-    <div className="space-y-6 animate-fade-in w-full">
-      <PageHeader
-        icon={GraduationCap}
-        title="Training & Quiz"
-        subtitle="Manage certified question bank, passing mark criteria, and contractor test results."
-        actions={
-          <button
-            onClick={handleOpenAddModal}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold clean-pill-active transition-all shadow-water"
-          >
-            <span>Add Question</span>
-          </button>
-        }
-      />
-
-      {/* Stats Strip: 3 Glass Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 w-full">
-        {/* Stat 1: Total Questions */}
-        <div className="water-card water-shine rounded-[20px] p-5 border border-white/80 dark:border-white/10 shadow-water flex items-center justify-between">
-          <div>
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-sans font-medium">
-              Total Questions
-            </span>
-            <div className="text-2xl font-extrabold text-slate-900 dark:text-white font-mono mt-1 tabular-nums">
-              {questions.length}
-            </div>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-[#A4A77E]/15 text-[#555D50] dark:text-[#A4A77E] flex items-center justify-center border border-[#A4A77E]/30">
-            <GraduationCap className="w-5 h-5" />
-          </div>
-        </div>
-
-        {/* Stat 2: Pass Mark (Editable Inline) */}
-        <div className="water-card water-shine rounded-[20px] p-5 border border-white/80 dark:border-white/10 shadow-water flex items-center justify-between">
-          <div>
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-sans font-medium">
-              Passing Mark Threshold
-            </span>
-            {isEditingPassMark ? (
-              <div className="flex items-center gap-2 mt-1">
-                <input
-                  type="number"
-                  min="1"
-                  max={questions.length || 10}
-                  value={tempPassMark}
-                  onChange={(e) => setTempPassMark(Number(e.target.value))}
-                  className="w-16 px-2 py-1 text-sm font-mono font-bold rounded-lg border border-[#A4A77E] bg-white dark:bg-[#1A1D21] text-slate-900 dark:text-white text-center"
-                />
-                <button
-                  onClick={() => {
-                    setPassMark(tempPassMark);
-                    setIsEditingPassMark(false);
-                    addToast(`Passing threshold updated to ${tempPassMark} / ${questions.length}`, 'success');
-                  }}
-                  className="p-1 rounded-lg bg-[#A4A77E] text-[#121417] hover:bg-[#868962]"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  onClick={() => setIsEditingPassMark(false)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2 mt-1">
-                <span className="text-2xl font-extrabold text-slate-900 dark:text-white font-mono tabular-nums">
-                  {passMark} / {questions.length || 10}
-                </span>
-                <button
-                  onClick={() => {
-                    setTempPassMark(passMark);
-                    setIsEditingPassMark(true);
-                  }}
-                  className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                  title="Edit passing mark"
-                >
-                  <Edit className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-[#C2B59B]/20 text-[#695D44] dark:text-[#C2B59B] flex items-center justify-center border border-[#C2B59B]/40">
-            <CheckCircle className="w-5 h-5" />
-          </div>
-        </div>
-
-        {/* Stat 3: Training Video */}
-        <div className="water-card water-shine rounded-[20px] p-5 border border-white/80 dark:border-white/10 shadow-water flex items-center justify-between">
-          <div className="min-w-0 pr-2">
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-sans font-medium">
-                Training Video
-              </span>
-              <span className="text-[10px] font-sans px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 font-medium">
-                {videoStatus}
-              </span>
-            </div>
-            <div className="text-xs font-semibold text-slate-900 dark:text-white truncate mt-1">
-              {videoTitle}
-            </div>
-          </div>
-          <button
-            onClick={() => setIsReplaceVideoOpen(true)}
-            className="px-3 py-1.5 rounded-xl text-xs font-semibold water-pill text-slate-700 dark:text-slate-200 hover:text-slate-900 transition-colors flex-shrink-0"
-          >
-            Replace
-          </button>
-        </div>
-      </div>
-
-      {/* Premium Segmented Tabs */}
-      <div className="p-1.5 bg-slate-200/70 dark:bg-[#181B1F] border border-slate-300/60 dark:border-white/10 rounded-2xl inline-flex items-center gap-1.5 overflow-x-auto scrollbar-none max-w-full shadow-inner backdrop-blur-md">
-        <button
-          onClick={() => setActiveTab('questions')}
-          className={`group relative flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs tracking-tight whitespace-nowrap transition-all duration-200 ${
-            activeTab === 'questions'
-              ? 'bg-white dark:bg-[#252A30] text-slate-900 dark:text-white font-semibold shadow-sm border border-slate-200/80 dark:border-white/10'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/5 font-medium'
-          }`}
-        >
-          <HelpCircle
-            className={`w-3.5 h-3.5 transition-colors ${
-              activeTab === 'questions'
-                ? 'text-slate-900 dark:text-[#A4A77E]'
-                : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-700 dark:group-hover:text-slate-300'
-            }`}
-          />
-          <span className="font-sans">Questions & Standards</span>
-          <span
-            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full transition-all ${
-              activeTab === 'questions'
-                ? 'bg-slate-100 text-slate-800 dark:bg-white/15 dark:text-slate-200 border border-slate-200/80 dark:border-white/10'
-                : 'bg-slate-300/50 text-slate-600 dark:bg-white/5 dark:text-slate-400 group-hover:bg-slate-300/70 dark:group-hover:bg-white/10'
-            }`}
-          >
-            {questions.length} Items
-          </span>
-        </button>
-        <button
-          onClick={() => setActiveTab('results')}
-          className={`group relative flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs tracking-tight whitespace-nowrap transition-all duration-200 ${
-            activeTab === 'results'
-              ? 'bg-white dark:bg-[#252A30] text-slate-900 dark:text-white font-semibold shadow-sm border border-slate-200/80 dark:border-white/10'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/5 font-medium'
-          }`}
-        >
-          <CheckCircle
-            className={`w-3.5 h-3.5 transition-colors ${
-              activeTab === 'results'
-                ? 'text-slate-900 dark:text-[#A4A77E]'
-                : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-700 dark:group-hover:text-slate-300'
-            }`}
-          />
-          <span className="font-sans">Contractor Results</span>
-          <span
-            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full transition-all ${
-              activeTab === 'results'
-                ? 'bg-slate-100 text-slate-800 dark:bg-white/15 dark:text-slate-200 border border-slate-200/80 dark:border-white/10'
-                : 'bg-slate-300/50 text-slate-600 dark:bg-white/5 dark:text-slate-400 group-hover:bg-slate-300/70 dark:group-hover:bg-white/10'
-            }`}
-          >
-            {contractorResults.length} Submissions
-          </span>
-        </button>
-      </div>
-
-      {/* TAB 1: Questions (Accordion Cards List) */}
-      {activeTab === 'questions' && (
-        <div className="space-y-3 w-full">
-          {questions.map((q, index) => {
-            const isExpanded = expandedQId === q.id;
-            const options = q.options || [];
-            const correctCount = options.filter((o) => o.isCorrect).length;
-            const qTitle = q.title.includes(': ') ? q.title.split(': ')[1] : q.title;
-
-            return (
-              <div
-                key={q.id}
-                className="water-card rounded-[20px] border border-white/80 dark:border-white/10 shadow-water overflow-hidden transition-all bg-white dark:bg-[#1A1D21]"
+    <div className="space-y-5 animate-fade-in w-full">
+      {!selectedAssessment ? (
+        <>
+          {/* VIEW 1: ASSESSMENTS DIRECTORY */}
+          <PageHeader
+            compact
+            icon={GraduationCap}
+            title="Training & Assessments"
+            subtitle="Manage training assessments, video modules, passing criteria, and contractor results."
+            actions={
+              <Button
+                variant="primary"
+                size="md"
+                icon={Plus}
+                onClick={handleOpenNewAssessment}
               >
-                {/* Collapsed Header Bar */}
-                <div
-                  onClick={() => toggleAccordion(q.id)}
-                  className="p-4 sm:p-5 flex items-center justify-between gap-3.5 cursor-pointer hover:bg-slate-50/70 dark:hover:bg-white/5 transition-colors"
-                >
-                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                    {/* Numbered circle */}
-                    <div className="w-8 h-8 rounded-full bg-[#121417] text-white dark:bg-[#A4A77E] dark:text-[#121417] flex items-center justify-center font-mono font-bold text-xs flex-shrink-0 shadow-sm">
-                      {index + 1}
-                    </div>
+                New Assessment
+              </Button>
+            }
+          />
 
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
-                          {qTitle}
-                        </h3>
-                        <span className="text-[11px] font-sans px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                          {q.type || 'Single Choice'}
-                        </span>
-                        <span className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] font-sans">
-                          {options.length} options · {correctCount} correct
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] truncate mt-0.5">
-                        {q.question}
-                      </p>
-                    </div>
-                  </div>
+          {/* Directory KPI Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 w-full">
+            <KpiCard
+              compact
+              accent="olive"
+              title="Total Assessments"
+              value={assessments.length}
+              subtext={`${directoryMetrics.activeCount} active · ${directoryMetrics.draftCount} draft`}
+              icon={Layers}
+            />
+            <KpiCard
+              compact
+              accent="blue"
+              title="Total Questions"
+              value={directoryMetrics.totalQuestions}
+              subtext="Across all training modules"
+              icon={HelpCircle}
+            />
+            <KpiCard
+              compact
+              accent="emerald"
+              title="Overall Pass Rate"
+              value={`${directoryMetrics.passRate}%`}
+              subtext={`${directoryMetrics.passedCount} of ${directoryMetrics.totalSubmissions} submissions`}
+              icon={Award}
+            />
+          </div>
 
-                  {/* Actions & Chevron */}
-                  <div
-                    className="flex items-center gap-1.5 flex-shrink-0"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {/* Up / Down Reorder */}
-                    <div className="flex items-center border border-slate-200 dark:border-[#383E47] rounded-lg overflow-hidden mr-1">
-                      <button
-                        onClick={() => moveQuestion(index, 'up')}
-                        disabled={index === 0}
-                        aria-label="Move question up"
-                        className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#2B3037] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                      >
-                        <ArrowUp className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => moveQuestion(index, 'down')}
-                        disabled={index === questions.length - 1}
-                        aria-label="Move question down"
-                        className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#2B3037] disabled:opacity-30 disabled:cursor-not-allowed transition-colors border-l border-slate-200 dark:border-[#383E47]"
-                      >
-                        <ArrowDown className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    {/* Three-dot row actions menu */}
-                    <RowActionsMenu
-                      items={[
-                        {
-                          label: 'Edit Question',
-                          icon: Edit,
-                          onClick: () => handleOpenEditModal(q),
-                        },
-                        {
-                          label: 'Duplicate',
-                          icon: Copy,
-                          onClick: () => handleDuplicateQuestion(q),
-                        },
-                        { divider: true },
-                        {
-                          label: 'Delete',
-                          icon: Trash2,
-                          variant: 'danger',
-                          onClick: () => handleDeleteQuestion(q.id),
-                          confirmMessage: 'Are you sure you want to delete this question?',
-                        },
-                      ]}
-                    />
-
-                    <button
-                      onClick={() => toggleAccordion(q.id)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                    >
-                      {isExpanded ? (
-                        <ChevronUp className="w-4 h-4" />
-                      ) : (
-                        <ChevronDown className="w-4 h-4" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Expanded Details */}
-                {isExpanded && (
-                  <div className="px-5 pb-5 pt-2 border-t border-slate-100 dark:border-[#2B3037] space-y-3.5 bg-slate-50/40 dark:bg-black/10">
-                    <div className="text-xs text-slate-800 dark:text-slate-200 font-medium">
-                      {q.question}
-                    </div>
-
-                    {/* Options list */}
-                    <div className="space-y-2">
-                      {options.map((opt, optIdx) => (
-                        <div
-                          key={opt.id || optIdx}
-                          className={`p-3 rounded-xl border text-xs flex items-center justify-between transition-colors ${opt.isCorrect
-                            ? 'bg-[#EBF1E8] border-[#CAD5C2] text-[#3F4F3B] font-semibold dark:bg-[#1E271E] dark:text-[#BFC399] dark:border-[#3E4F3B]'
-                            : 'bg-white dark:bg-[#1E2227] border-slate-200 dark:border-[#383E47] text-slate-700 dark:text-slate-300'
-                            }`}
-                        >
-                          <div className="flex items-center gap-2.5">
-                            {opt.isCorrect ? (
-                              <CheckCircle2 className="w-4 h-4 text-[#73784F] dark:text-[#A4A77E] flex-shrink-0" />
-                            ) : (
-                              <span className="w-4 h-4 rounded-full border border-slate-300 dark:border-slate-600 flex-shrink-0" />
-                            )}
-                            <span>{opt.text}</span>
-                          </div>
-
-                          {opt.isCorrect && (
-                            <span className="text-[10px] font-sans font-semibold px-2 py-0.5 rounded-full bg-[#A4A77E]/20 text-[#3F4F3B] dark:text-[#BFC399]">
-                              Correct Answer
-                            </span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Sub-Questions if any */}
-                    {q.subQuestions && (
-                      <div className="space-y-2 pt-1">
-                        {q.subQuestions.map((sub, sIdx) => (
-                          <div
-                            key={sIdx}
-                            className="p-2.5 rounded-xl bg-white dark:bg-[#22262C] border border-slate-200 dark:border-[#383E47] text-xs flex items-center justify-between"
-                          >
-                            <span className="font-medium text-slate-800 dark:text-slate-200">
-                              {sub.label}
-                            </span>
-                            <span className="font-mono font-bold text-[#73784F] dark:text-[#A4A77E]">
-                              {sub.answer}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Optional Explanation */}
-                    {q.explanation && (
-                      <div className="p-3.5 rounded-xl bg-white dark:bg-[#1E2227] border border-slate-200 dark:border-[#383E47] text-xs text-slate-600 dark:text-slate-300 space-y-1">
-                        <span className="font-bold text-slate-900 dark:text-white block">
-                          Explanation:
-                        </span>
-                        <p>{q.explanation}</p>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
+          {/* Assessments Table */}
+          <DataTable
+            compact
+            alignFiltersLeft
+            searchMaxWidthClass="md:max-w-xs"
+            columns={assessmentColumns}
+            data={assessments}
+            onRowClick={(row) => setSelectedAssessmentId(row.id)}
+            searchPlaceholder="Search assessment title or category..."
+            activeFilters={directoryFilters}
+            onFilterChange={(key, value) =>
+              setDirectoryFilters((prev) => ({ ...prev, [key]: value }))
+            }
+            filters={[
+              {
+                key: 'status',
+                label: 'Status',
+                options: [
+                  { value: 'Active', label: 'Active' },
+                  { value: 'Draft', label: 'Draft' },
+                ],
+              },
+            ]}
+            emptyTitle="No assessments created yet"
+            emptyMessage="Click New Assessment to create your first training video and quiz module."
+            rowActions={(row) => [
+              {
+                label: 'Manage Questions & Results',
+                icon: Eye,
+                onClick: () => setSelectedAssessmentId(row.id),
+              },
+              {
+                label: 'Edit Details',
+                icon: Edit,
+                onClick: () => handleOpenEditAssessment(row),
+              },
+              {
+                label: 'Duplicate',
+                icon: Copy,
+                onClick: () => handleDuplicateAssessment(row),
+              },
+              { divider: true },
+              {
+                label: 'Delete',
+                icon: Trash2,
+                variant: 'danger',
+                onClick: () => setDeleteTarget(row),
+              },
+            ]}
+          />
+        </>
+      ) : (
+        <AssessmentDetailView
+          assessment={selectedAssessment}
+          onBack={() => setSelectedAssessmentId(null)}
+          onEditAssessment={handleOpenEditAssessment}
+          onUpdateAssessment={(updater) => {
+            setAssessments((prev) =>
+              prev.map((a) => {
+                if (a.id !== selectedAssessment.id) return a;
+                const updated = updater(a);
+                upsertTrainingAssessment(updated);
+                return updated;
+              })
             );
-          })}
-        </div>
-      )}
-
-      {/* TAB 2: Contractor Results (DataTable) */}
-      {activeTab === 'results' && (
-        <DataTable
-          columns={contractorColumns}
-          data={contractorResults}
-          searchPlaceholder="Search contractor or company..."
-          rowActions={(row) => [
-            {
-              label: 'View Details',
-              icon: Eye,
-              onClick: () => setSelectedResult(row),
-            },
-            { divider: true },
-            {
-              label: 'Reset Attempt',
-              icon: RotateCcw,
-              variant: 'danger',
-              onClick: () => handleResetAttempt(row.contractorId, row.contractorName),
-            },
-          ]}
+          }}
+          addToast={addToast}
         />
       )}
 
-      {/* Modal 1: Add / Edit Question SlideOverPanel */}
+      {/* SlideOver: Create / Edit Assessment */}
       <SlideOverPanel
-        isOpen={isQuestionModalOpen}
-        onClose={() => setIsQuestionModalOpen(false)}
-        title={editingQuestion ? 'Edit Question' : 'Add New Question'}
-        subtitle="Configure question text, multiple choice options, and correct answers."
+        isOpen={isAssessmentModalOpen}
+        onClose={() => setIsAssessmentModalOpen(false)}
+        title={editingAssessment ? 'Edit Assessment Details' : 'Create New Assessment'}
+        subtitle="Configure the training video, passing criteria, and status for this module."
+        size="md"
         footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setIsQuestionModalOpen(false)}
-              className="px-4 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100"
+          <div className="flex items-center justify-between gap-3 w-full">
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => setIsAssessmentModalOpen(false)}
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
-              form="question-form"
-              className="px-5 py-2 rounded-xl clean-pill-active font-semibold shadow-sm"
+              form="assessment-form"
+              variant="primary"
+              size="md"
+              icon={Check}
+              loading={isSavingAssessment}
             >
-              Save Question
-            </button>
-          </>
+              {editingAssessment ? 'Update Assessment' : 'Create Assessment'}
+            </Button>
+          </div>
         }
       >
-        <form id="question-form" onSubmit={handleSaveQuestion} className="space-y-4 text-xs">
-          <div>
-            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Question Title / Topic *
-            </label>
-            <input
-              type="text"
+        <form id="assessment-form" noValidate onSubmit={handleSaveAssessment} className="space-y-4">
+          <SectionCard title="General Information">
+            <InputField
+              label="Assessment Title"
               required
-              placeholder="e.g. Refrigerant Line Sizing Standards"
-              value={questionFormData.title}
-              onChange={(e) => setQuestionFormData({ ...questionFormData, title: e.target.value })}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#A4A77E]"
+              error={assessmentErrors.title}
+              placeholder="e.g. Safety & EPA 608 Refrigerant Handling"
+              value={assessmentForm.title}
+              onChange={(e) => {
+                setAssessmentForm({ ...assessmentForm, title: e.target.value });
+                if (assessmentErrors.title) {
+                  setAssessmentErrors((prev) => ({ ...prev, title: undefined }));
+                }
+              }}
             />
-          </div>
 
-          <div>
-            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Full Question Text *
-            </label>
-            <textarea
-              rows={2}
-              required
-              placeholder="Enter the complete question prompt shown to technicians..."
-              value={questionFormData.question}
-              onChange={(e) => setQuestionFormData({ ...questionFormData, question: e.target.value })}
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#A4A77E]"
-            />
-          </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Category
+                </label>
+                <CustomSelect
+                  value={assessmentForm.category}
+                  onChange={(e) => setAssessmentForm({ ...assessmentForm, category: e.target.value })}
+                  className="w-full"
+                  size="lg"
+                >
+                  <option value="Onboarding">Onboarding</option>
+                  <option value="Compliance">Compliance</option>
+                  <option value="Technical">Technical</option>
+                  <option value="Safety">Safety</option>
+                </CustomSelect>
+              </div>
 
-          <div>
-            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Question Type
-            </label>
-            <CustomSelect
-              value={questionFormData.type}
-              onChange={(e) => setQuestionFormData({ ...questionFormData, type: e.target.value })}
-              className="w-full"
-              size="lg"
-            >
-              <option value="Single Choice">Single Choice (1 Correct Answer)</option>
-              <option value="Multiple Choice">Multiple Choice (Multiple Correct)</option>
-              <option value="Matching">Matching / Technical Spec</option>
-            </CustomSelect>
-          </div>
-
-          {/* Dynamic Options List */}
-          <div className="space-y-2 pt-1">
-            <div className="flex items-center justify-between">
-              <label className="font-semibold text-slate-700 dark:text-slate-300">
-                Answer Options (toggle checkbox to mark correct) *
-              </label>
-              <button
-                type="button"
-                onClick={handleAddOption}
-                className="text-xs text-[#555D50] dark:text-[#A4A77E] hover:underline font-semibold flex items-center gap-1"
-              >
-                <span>Add Option</span>
-              </button>
+              <div>
+                <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Status
+                </label>
+                <CustomSelect
+                  value={assessmentForm.status}
+                  onChange={(e) => setAssessmentForm({ ...assessmentForm, status: e.target.value })}
+                  className="w-full"
+                  size="lg"
+                >
+                  <option value="Active">Active</option>
+                  <option value="Draft">Draft</option>
+                </CustomSelect>
+              </div>
             </div>
 
-            <div className="space-y-2">
-              {questionFormData.options.map((opt, idx) => (
-                <div
-                  key={opt.id || idx}
-                  className={`flex items-center gap-2 p-2 rounded-xl border transition-colors ${opt.isCorrect
-                    ? 'border-[#A4A77E] bg-[#A4A77E]/10'
-                    : 'border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C]'
+            <InputField
+              label="Description"
+              multiline
+              rows={2}
+              error={assessmentErrors.description}
+              placeholder="Briefly describe what this assessment covers..."
+              value={assessmentForm.description}
+              onChange={(e) => {
+                setAssessmentForm({ ...assessmentForm, description: e.target.value });
+                if (assessmentErrors.description) {
+                  setAssessmentErrors((prev) => ({ ...prev, description: undefined }));
+                }
+              }}
+            />
+          </SectionCard>
+
+          <SectionCard
+            title="Scoring & Passing Criteria"
+            action={
+              <BadgePill variant="olive" dot={false}>
+                {assessmentForm.totalMarks > 0
+                  ? Math.min(100, Math.round(((assessmentForm.passMark || 0) / assessmentForm.totalMarks) * 100))
+                  : 0}
+                % required
+              </BadgePill>
+            }
+          >
+            <div className="grid grid-cols-3 gap-3">
+              <InputField
+                label="Total Questions"
+                type="number"
+                min="1"
+                error={assessmentErrors.totalQuestions}
+                value={assessmentForm.totalQuestions}
+                onChange={(e) => {
+                  setAssessmentForm({ ...assessmentForm, totalQuestions: Number(e.target.value) });
+                  if (assessmentErrors.totalQuestions) {
+                    setAssessmentErrors((prev) => ({ ...prev, totalQuestions: undefined }));
+                  }
+                }}
+              />
+
+              <InputField
+                label="Total Marks"
+                type="number"
+                min="1"
+                error={assessmentErrors.totalMarks}
+                value={assessmentForm.totalMarks}
+                onChange={(e) => {
+                  setAssessmentForm({ ...assessmentForm, totalMarks: Number(e.target.value) });
+                  if (assessmentErrors.totalMarks) {
+                    setAssessmentErrors((prev) => ({ ...prev, totalMarks: undefined }));
+                  }
+                }}
+              />
+
+              <InputField
+                label="Passing Marks"
+                type="number"
+                min="1"
+                error={assessmentErrors.passMark}
+                value={assessmentForm.passMark}
+                onChange={(e) => {
+                  setAssessmentForm({ ...assessmentForm, passMark: Number(e.target.value) });
+                  if (assessmentErrors.passMark) {
+                    setAssessmentErrors((prev) => ({ ...prev, passMark: undefined }));
+                  }
+                }}
+              />
+            </div>
+
+            <div>
+              <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                Question Organization
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {[
+                  {
+                    value: 'flat',
+                    label: 'No Sections',
+                    hint: 'Flat table',
+                  },
+                  {
+                    value: 'sections',
+                    label: 'With Sections',
+                    hint: 'By topic',
+                  },
+                  {
+                    value: 'mixed',
+                    label: 'Mixed',
+                    hint: 'Both modes',
+                  },
+                ].map((opt) => {
+                  const isChecked = (assessmentForm.questionLayout || 'flat') === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={isChecked}
+                      onClick={() =>
+                        setAssessmentForm({ ...assessmentForm, questionLayout: opt.value })
+                      }
+                      className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                        isChecked
+                          ? 'bg-[#F3F5EC] border-[#A4A77E]/70 dark:bg-[#A4A77E]/15 dark:border-[#A4A77E]/50'
+                          : 'bg-white dark:bg-[#22262C] border-slate-200 dark:border-[#383E47] hover:bg-slate-50 dark:hover:bg-white/5'
+                      }`}
+                    >
+                      <span
+                        className={`w-4 h-4 rounded-full flex items-center justify-center border flex-shrink-0 transition-colors ${
+                          isChecked
+                            ? 'border-[#5A633C] dark:border-[#A4A77E] bg-white dark:bg-[#1A1D21]'
+                            : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1A1D21]'
+                        }`}
+                      >
+                        {isChecked && (
+                          <span className="w-2 h-2 rounded-full bg-[#5A633C] dark:bg-[#A4A77E]" />
+                        )}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-[11.5px] font-semibold text-slate-900 dark:text-white leading-tight truncate">
+                          {opt.label}
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 leading-tight truncate">
+                          {opt.hint}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </SectionCard>
+
+          <SectionCard
+            title="Training Video"
+            action={
+              <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-200/70 dark:bg-[#14171A] border border-slate-200 dark:border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setVideoSourceMode('upload')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${videoSourceMode === 'upload'
+                    ? 'bg-[#5A633C] dark:bg-[#A4A77E] text-white dark:text-[#121417] shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                     }`}
                 >
-                  <button
-                    type="button"
-                    onClick={() => handleOptionToggleCorrect(idx)}
-                    className={`w-5 h-5 rounded flex items-center justify-center border transition-colors flex-shrink-0 ${opt.isCorrect
-                      ? 'bg-[#A4A77E] border-[#A4A77E] text-white'
-                      : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1A1D21]'
-                      }`}
-                    title={opt.isCorrect ? 'Marked as correct' : 'Click to mark as correct'}
-                  >
-                    {opt.isCorrect && <Check className="w-3.5 h-3.5" />}
-                  </button>
-
-                  <input
-                    type="text"
-                    required
-                    placeholder={`Option ${idx + 1}`}
-                    value={opt.text}
-                    onChange={(e) => handleOptionTextChange(idx, e.target.value)}
-                    className="flex-1 px-2.5 py-1 text-xs bg-transparent border-0 text-slate-900 dark:text-white focus:outline-none"
-                  />
-
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveOption(idx)}
-                    className="p-1 text-slate-400 hover:text-red-500 rounded"
-                    title="Remove option"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Optional Explanation
-            </label>
-            <textarea
-              rows={2}
-              placeholder="Provide technical reference or why this answer is correct..."
-              value={questionFormData.explanation}
-              onChange={(e) => setQuestionFormData({ ...questionFormData, explanation: e.target.value })}
-              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white"
+                  Upload File
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVideoSourceMode('url')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${videoSourceMode === 'url'
+                    ? 'bg-[#5A633C] dark:bg-[#A4A77E] text-white dark:text-[#121417] shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                >
+                  Video URL
+                </button>
+              </div>
+            }
+          >
+            <input
+              ref={videoFileInputRef}
+              type="file"
+              accept="video/*"
+              onChange={handleVideoFileChange}
+              className="hidden"
             />
-          </div>
+
+            {videoSourceMode === 'url' && (
+              <InputField
+                label="Stream URL"
+                type="url"
+                error={assessmentErrors.videoUrl}
+                placeholder="https://cdn.notech-hvac.com/training/safety-v1.mp4"
+                value={assessmentForm.videoFileName ? '' : assessmentForm.videoUrl}
+                onChange={(e) => {
+                  setAssessmentForm({
+                    ...assessmentForm,
+                    videoUrl: e.target.value,
+                    videoFileName: '',
+                  });
+                  if (assessmentErrors.videoUrl) {
+                    setAssessmentErrors((prev) => ({ ...prev, videoUrl: undefined }));
+                  }
+                }}
+              />
+            )}
+
+            {/* Consistent Media Preview / Dropzone Frame */}
+            <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C]">
+              {assessmentForm.videoUrl ? (
+                <>
+                  <div className="bg-black h-44 w-full">
+                    <video
+                      key={assessmentForm.videoUrl}
+                      src={assessmentForm.videoUrl}
+                      controls
+                      playsInline
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                  <div className="px-3 py-2 flex items-center justify-between gap-2 border-t border-slate-100 dark:border-[#383E47]">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Video className="w-3.5 h-3.5 text-[#5A633C] dark:text-[#A4A77E] flex-shrink-0" />
+                      <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300 truncate">
+                        {assessmentForm.videoFileName || assessmentForm.videoUrl}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 flex-shrink-0">
+                      {videoSourceMode === 'upload' && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => videoFileInputRef.current?.click()}
+                        >
+                          Replace
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() =>
+                          setAssessmentForm((prev) => ({
+                            ...prev,
+                            videoFileName: '',
+                            videoUrl: '',
+                          }))
+                        }
+                        className="text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() =>
+                    videoSourceMode === 'upload' ? videoFileInputRef.current?.click() : undefined
+                  }
+                  className={`w-full h-44 p-4 flex flex-col items-center justify-center text-center gap-2 ${videoSourceMode === 'upload'
+                    ? 'cursor-pointer hover:bg-slate-50/80 dark:hover:bg-white/5 transition-colors'
+                    : 'cursor-default'
+                    }`}
+                >
+                  <div className="w-10 h-10 rounded-xl bg-[#F3F5EC] dark:bg-[#A4A77E]/15 text-[#5A633C] dark:text-[#A4A77E] border border-[#A4A77E]/40 flex items-center justify-center">
+                    {videoSourceMode === 'upload' ? (
+                      <Upload className="w-4 h-4" />
+                    ) : (
+                      <Video className="w-4 h-4" />
+                    )}
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-semibold text-slate-800 dark:text-white">
+                      {videoSourceMode === 'upload'
+                        ? 'Click to upload training video'
+                        : 'Paste a video stream URL above to preview'}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      MP4, WebM, or MOV video formats supported
+                    </p>
+                  </div>
+                </button>
+              )}
+            </div>
+
+            {assessmentErrors.videoUrl && videoSourceMode === 'upload' && (
+              <p className="text-[11px] font-medium text-red-500 mt-1">
+                {assessmentErrors.videoUrl}
+              </p>
+            )}
+          </SectionCard>
         </form>
       </SlideOverPanel>
 
-      {/* Modal 2: Replace Video Dialog */}
-      {isReplaceVideoOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 drawer-backdrop">
-          <div className="bg-white dark:bg-[#1A1D21] border border-white/20 dark:border-[#383E47] rounded-[20px] w-full max-w-md p-6 shadow-2xl animate-scale-up space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-[#2B3037]">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Replace Training Video Asset
-              </h3>
-              <button
-                onClick={() => setIsReplaceVideoOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Video Asset Title
-                </label>
-                <input
-                  type="text"
-                  value={videoTitle}
-                  onChange={(e) => setVideoTitle(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Asset Stream URL
-                </label>
-                <input
-                  type="url"
-                  placeholder="https://cdn.notech-hvac.com/training/v2-2026.mp4"
-                  value={newVideoUrl}
-                  onChange={(e) => setNewVideoUrl(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white font-mono"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-[#2B3037]">
-                <button
-                  type="button"
-                  onClick={() => setIsReplaceVideoOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-[#383E47]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setVideoStatus('Updated');
-                    setIsReplaceVideoOpen(false);
-                    addToast('Training video link updated successfully', 'success');
-                  }}
-                  className="px-4 py-2 rounded-xl clean-pill-active"
-                >
-                  Save Asset
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal 3: View Details for Contractor Breakdown */}
-      {selectedResult && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 drawer-backdrop">
-          <div className="bg-white dark:bg-[#1A1D21] border border-white/20 dark:border-[#383E47] rounded-[20px] w-full max-w-[560px] p-6 shadow-2xl animate-scale-up space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  {selectedResult.contractorName} — Scorecard Details
-                </h3>
-                <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
-                  {selectedResult.company} · Completed: {selectedResult.completedAt}
-                </p>
-              </div>
-              <button
-                onClick={() => setSelectedResult(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-[#22262C]">
-                <div>
-                  <span className="text-slate-500 block text-[11px]">Final Assessment Result</span>
-                  <span className={`text-base font-bold font-mono ${selectedResult.passed ? 'text-emerald-600' : 'text-red-600'}`}>
-                    {selectedResult.score} / {selectedResult.maxScore || 10}
-                  </span>
-                </div>
-                <StatusPill status={selectedResult.passed ? 'Passed' : 'Failed'} size="md" />
-              </div>
-
-              <div>
-                <span className="font-semibold text-slate-800 dark:text-slate-200 block mb-2">
-                  Question Responses (10 Items):
-                </span>
-                <div className="grid grid-cols-2 gap-2 max-h-60 overflow-y-auto">
-                  {(selectedResult.breakdown || []).map((b) => (
-                    <div
-                      key={b.qId}
-                      className={`p-2.5 rounded-xl border text-xs flex items-center justify-between ${b.correct
-                        ? 'bg-[#EBF1E8] border-[#CAD5C2] text-[#3F4F3B] dark:bg-[#1E271E] dark:text-[#BFC399]'
-                        : 'bg-red-50 border-red-200 text-red-700 dark:bg-red-950/40 dark:text-red-400'
-                        }`}
-                    >
-                      <span className="font-mono font-bold">Q{b.qId}</span>
-                      <span>{b.correct ? '✓ Correct' : '✗ Incorrect'}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-[#2B3037]">
-              <button
-                onClick={() => setSelectedResult(null)}
-                className="px-4 py-2 rounded-xl clean-pill-active text-xs font-semibold"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Delete Assessment Confirmation Modal */}
+      <ConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDeleteAssessment}
+        title="Delete Assessment?"
+        message={`This will permanently remove "${deleteTarget?.title || 'this assessment'}" and all its questions.`}
+        confirmLabel="Delete Assessment"
+        variant="danger"
+      />
     </div>
   );
 };
