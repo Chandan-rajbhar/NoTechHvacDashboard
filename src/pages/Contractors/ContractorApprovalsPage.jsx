@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   UserCheck,
   FileText,
@@ -19,6 +20,7 @@ import { StatusPill } from '../../components/common/StatusPill';
 import { SlideOverPanel } from '../../components/common/SlideOverPanel';
 import { DocumentVerifyRow } from '../../components/common/DocumentVerifyRow';
 import { DocumentPreviewModal } from '../../components/common/DocumentPreviewModal';
+import { ContractorApplicationDetailsSheet } from './ContractorApplicationDetailsSheet';
 import { Button } from '../../components/common/Button';
 import { Avatar } from '../../components/common/Avatar';
 import { BadgePill } from '../../components/common/BadgePill';
@@ -35,9 +37,15 @@ const getApprovalBlockers = (app) => {
   if (unverifiedCount > 0) {
     blockers.push(`Verify all ${docs.length || 5} mandatory documents (${unverifiedCount} remaining)`);
   }
+  if (!app.videoCompleted) {
+    blockers.push('Contractor must complete the Training Video');
+  }
   const score = Number(app.questionnaireScore) || 0;
-  if (score > 0 && score < 8) {
-    blockers.push(`Installation Assessment score (${score}/10) must be at least 8/10`);
+  const maxScore = Number(app.maxScore) || 10;
+  if (!app.assessmentTaken) {
+    blockers.push('Contractor must complete the Installation Assessment');
+  } else if (!app.assessmentPassed) {
+    blockers.push(`Installation Assessment (${score}/${maxScore}) must be passed before approving`);
   }
   if (!app.region || app.region === 'Unassigned Territory') {
     blockers.push('Assign a Service Region / Hub before approving');
@@ -86,13 +94,38 @@ const buildDefaultDocuments = (row) => [
   },
 ];
 
-const mapContractorToApproval = (row) => {
+const isDocumentReadyForVerification = (doc) => {
+  if (!doc) return false;
+  if (['epa', 'state_license', 'coi'].includes(doc.id)) {
+    return Boolean(doc.storagePath || doc.fileUrl);
+  }
+  return Boolean(doc.file && !/pending/i.test(doc.file) && doc.file !== '—');
+};
+
+const mapContractorToApproval = (row, assessmentResult = null) => {
   const defaults = buildDefaultDocuments(row);
   const uploaded = Array.isArray(row.documents) ? row.documents : [];
   const docs = defaults.map((def) => {
     const match = uploaded.find((u) => u && u.id === def.id);
-    return match ? { ...def, ...match } : def;
+    const merged = match ? { ...def, ...match } : def;
+    return isDocumentReadyForVerification(merged)
+      ? merged
+      : { ...merged, verified: false };
   });
+  const rowScore = Number(row.questionnaire_score) || 0;
+  const hasResultRow = Boolean(
+    assessmentResult &&
+      assessmentResult.completed_at &&
+      assessmentResult.completed_at !== 'In Progress'
+  );
+  const effectiveScore = hasResultRow ? Number(assessmentResult.score ?? 0) : rowScore;
+  const maxScore = Number(assessmentResult?.max_score) || 10;
+  const assessmentTaken = hasResultRow || rowScore > 0;
+  const assessmentPassed = hasResultRow
+    ? Boolean(assessmentResult.passed)
+    : rowScore >= 8;
+  const videoCompleted = Boolean(assessmentResult?.video_completed || assessmentTaken);
+
   return {
     id: row.id,
     displayId: row.external_ref || `CNT-${String(row.id).slice(0, 6).toUpperCase()}`,
@@ -102,7 +135,11 @@ const mapContractorToApproval = (row) => {
     email: row.email || '—',
     phone: row.phone || '—',
     submittedDate: row.created_at ? String(row.created_at).split('T')[0] : '—',
-    questionnaireScore: Number(row.questionnaire_score) || 0,
+    questionnaireScore: effectiveScore,
+    maxScore,
+    videoCompleted,
+    assessmentTaken,
+    assessmentPassed,
     status: row.approval_status || 'Pending',
     statusNotes:
       row.rejection_reason ||
@@ -124,8 +161,11 @@ export const ContractorApprovalsPage = () => {
   });
 
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [rejectTargetApp, setRejectTargetApp] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [isRejecting, setIsRejecting] = useState(false);
   const [previewDoc, setPreviewDoc] = useState(null);
+  const [isApprovingId, setIsApprovingId] = useState(null);
 
   const fetchApprovals = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) {
@@ -135,12 +175,30 @@ export const ContractorApprovalsPage = () => {
     }
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('contractors')
-        .select('*')
-        .order('created_at', { ascending: false });
+      const [{ data, error }, { data: resultsData }] = await Promise.all([
+        supabase
+          .from('contractors')
+          .select('*')
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('contractor_assessment_results')
+          .select('*')
+          .order('updated_at', { ascending: false }),
+      ]);
       if (error) throw error;
-      setApprovals((data || []).map(mapContractorToApproval));
+      const resultsList = Array.isArray(resultsData) ? resultsData : [];
+      setApprovals(
+        (data || []).map((row) => {
+          const matchedResult = resultsList.find(
+            (r) =>
+              r.contractor_id === row.id ||
+              (r.contractor_name &&
+                row.contact_name &&
+                r.contractor_name.trim().toLowerCase() === row.contact_name.trim().toLowerCase())
+          );
+          return mapContractorToApproval(row, matchedResult || null);
+        })
+      );
     } catch (err) {
       addToast(err?.message || 'Failed to load contractor approvals', 'error');
     } finally {
@@ -245,7 +303,18 @@ export const ContractorApprovalsPage = () => {
   ];
 
   const handleToggleDocVerify = async (docId) => {
-    if (!selectedApp || !supabase) return;
+    if (!selectedApp || !supabase || isApprovingId === selectedApp.id || isRejecting) return;
+    if (selectedApp.status === 'Approved') {
+      addToast('Approved contractor documents cannot be modified', 'info');
+      return;
+    }
+
+    const targetDoc = selectedApp.documents.find((d) => d.id === docId);
+    if (!targetDoc) return;
+    if (!targetDoc.verified && !isDocumentReadyForVerification(targetDoc)) {
+      addToast('Document must be uploaded before it can be verified', 'error');
+      return;
+    }
 
     const updatedDocs = selectedApp.documents.map((d) => {
       if (d.id === docId) {
@@ -286,7 +355,7 @@ export const ContractorApprovalsPage = () => {
   };
 
   const handleApprove = async (target = selectedApp) => {
-    if (!target || !supabase) return;
+    if (!target || !supabase || isApprovingId) return;
     if (target.status === 'Approved') {
       addToast(`${target.contractorName} is already approved`, 'info');
       return;
@@ -297,6 +366,7 @@ export const ContractorApprovalsPage = () => {
       setSelectedApp(target);
       return;
     }
+    setIsApprovingId(target.id);
     try {
       const { data, error } = await supabase
         .from('contractors')
@@ -311,19 +381,42 @@ export const ContractorApprovalsPage = () => {
         .single();
       if (error) throw error;
 
-      const mapped = mapContractorToApproval(data);
+      const baseMapped = mapContractorToApproval(data);
+      const mapped = {
+        ...baseMapped,
+        questionnaireScore: target.questionnaireScore ?? baseMapped.questionnaireScore,
+        maxScore: target.maxScore ?? baseMapped.maxScore,
+        videoCompleted: target.videoCompleted ?? baseMapped.videoCompleted,
+        assessmentTaken: target.assessmentTaken ?? baseMapped.assessmentTaken,
+        assessmentPassed: target.assessmentPassed ?? baseMapped.assessmentPassed,
+      };
       setApprovals((prev) => prev.map((a) => (a.id === mapped.id ? mapped : a)));
       if (selectedApp?.id === mapped.id) setSelectedApp(mapped);
       addToast(`Contractor ${mapped.contractorName} approved by Contractor Authorization Team`, 'success');
     } catch (err) {
       addToast(err?.message || 'Failed to approve contractor', 'error');
+    } finally {
+      setIsApprovingId(null);
     }
   };
 
   const handleRejectSubmit = async (e) => {
     e.preventDefault();
-    if (!rejectReason.trim() || !selectedApp || !supabase) return;
+    const target = rejectTargetApp || selectedApp;
+    if (!rejectReason.trim() || !target || !supabase || isRejecting) return;
+    if (target.status === 'Approved' || target.status === 'Rejected') {
+      addToast(
+        target.status === 'Approved'
+          ? 'Approved contractors cannot be rejected here. Manage status in Contractor Management.'
+          : `${target.contractorName} is already rejected.`,
+        'info'
+      );
+      setRejectModalOpen(false);
+      setRejectTargetApp(null);
+      return;
+    }
     const reasonText = `Rejected by Contractor Authorization Team: ${rejectReason.trim()}`;
+    setIsRejecting(true);
     try {
       const { data, error } = await supabase
         .from('contractors')
@@ -331,19 +424,32 @@ export const ContractorApprovalsPage = () => {
           approval_status: 'Rejected',
           rejection_reason: reasonText,
         })
-        .eq('id', selectedApp.id)
+        .eq('id', target.id)
         .select()
         .single();
       if (error) throw error;
 
-      const mapped = mapContractorToApproval(data);
+      const baseMapped = mapContractorToApproval(data);
+      const mapped = {
+        ...baseMapped,
+        questionnaireScore: target.questionnaireScore ?? baseMapped.questionnaireScore,
+        maxScore: target.maxScore ?? baseMapped.maxScore,
+        videoCompleted: target.videoCompleted ?? baseMapped.videoCompleted,
+        assessmentTaken: target.assessmentTaken ?? baseMapped.assessmentTaken,
+        assessmentPassed: target.assessmentPassed ?? baseMapped.assessmentPassed,
+      };
       setApprovals((prev) => prev.map((a) => (a.id === mapped.id ? mapped : a)));
-      setSelectedApp(mapped);
+      if (selectedApp?.id === mapped.id) {
+        setSelectedApp(mapped);
+      }
       setRejectModalOpen(false);
+      setRejectTargetApp(null);
       setRejectReason('');
       addToast('Application rejected with audit trail feedback', 'error');
     } catch (err) {
       addToast(err?.message || 'Failed to reject application', 'error');
+    } finally {
+      setIsRejecting(false);
     }
   };
 
@@ -379,7 +485,7 @@ export const ContractorApprovalsPage = () => {
           {
             label: 'Approve',
             icon: Check,
-            disabled: row.status === 'Approved',
+            disabled: row.status === 'Approved' || getApprovalBlockers(row).length > 0,
             onClick: () => handleApprove(row),
           },
           { divider: true },
@@ -387,171 +493,31 @@ export const ContractorApprovalsPage = () => {
             label: 'Reject',
             icon: X,
             variant: 'danger',
+            disabled: row.status === 'Approved' || row.status === 'Rejected',
             onClick: () => {
-              setSelectedApp(row);
+              setRejectTargetApp(row);
+              setRejectReason('');
               setRejectModalOpen(true);
             },
           },
         ]}
       />
 
-      {/* Slide-In Verification Panel */}
-      <SlideOverPanel
-        isOpen={!!selectedApp}
+      {/* Dedicated Contractor Application Details Sheet */}
+      <ContractorApplicationDetailsSheet
+        selectedApp={selectedApp}
         onClose={() => setSelectedApp(null)}
-        title="Contractor Application Details"
-        subtitle={selectedApp ? `Submitted: ${selectedApp.submittedDate}` : ''}
-        icon={UserCheck}
-        footer={
-          selectedApp && (() => {
-            const blockers = getApprovalBlockers(selectedApp);
-            const isApproved = selectedApp.status === 'Approved';
-            return (
-              <div className="flex items-center justify-between w-full gap-2">
-                <Button
-                  variant="secondary"
-                  onClick={() => setSelectedApp(null)}
-                >
-                  Close
-                </Button>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="danger"
-                    icon={X}
-                    onClick={() => setRejectModalOpen(true)}
-                  >
-                    Reject
-                  </Button>
-                  <Button
-                    variant="primary"
-                    icon={Check}
-                    disabled={isApproved || blockers.length > 0}
-                    onClick={() => handleApprove(selectedApp)}
-                    title={
-                      isApproved
-                        ? 'Already approved'
-                        : blockers.length > 0
-                          ? blockers[0]
-                          : 'Approve'
-                    }
-                  >
-                    {isApproved ? 'Approved' : 'Approve'}
-                  </Button>
-                </div>
-              </div>
-            );
-          })()
-        }
-      >
-        {selectedApp && (
-          <div className="space-y-4 text-sm font-sans">
-            {/* Hero Summary Card */}
-            <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-[#F8FAF6]/70 dark:bg-[#1E2228] shadow-2xs">
-              <div className="flex items-center gap-3.5">
-                <Avatar name={selectedApp.contractorName} size="lg" rounded="full" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <h3 className="font-bold text-base text-slate-900 dark:text-white leading-tight truncate">
-                      {selectedApp.contractorName}
-                    </h3>
-                    <StatusPill status={selectedApp.status} size="xs" />
-                  </div>
-                  <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] truncate mt-0.5">
-                    {selectedApp.company} · {selectedApp.statusNotes}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-3 pt-2.5 border-t border-slate-200/70 dark:border-[#30363F] text-xs text-slate-700 dark:text-slate-300">
-                <span className="inline-flex items-center gap-1.5 tabular-nums">
-                  <Phone className="w-3.5 h-3.5 text-[#5A633C] dark:text-[#A4A77E] flex-shrink-0" />
-                  <span>{selectedApp.phone}</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5 min-w-0">
-                  <Mail className="w-3.5 h-3.5 text-[#5A633C] dark:text-[#A4A77E] flex-shrink-0" />
-                  <span className="truncate">{selectedApp.email}</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5 min-w-0">
-                  <MapPin className="w-3.5 h-3.5 text-[#5A633C] dark:text-[#A4A77E] flex-shrink-0" />
-                  <span className="truncate">{selectedApp.region}</span>
-                </span>
-              </div>
-            </div>
-
-            {/* Assessment & Onboarding */}
-            <SectionCard title="Assessment & Onboarding">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-xl bg-white dark:bg-[#22262C] border border-slate-200 dark:border-white/10 flex items-center gap-3 shadow-2xs">
-                  <div
-                    className={`w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 ${selectedApp.questionnaireScore > 0
-                      ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400'
-                      : 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400'
-                      }`}
-                  >
-                    {selectedApp.questionnaireScore > 0 ? (
-                      <CheckCircle className="w-4 h-4" />
-                    ) : (
-                      <Clock className="w-4 h-4" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
-                      Training Video
-                    </span>
-                    <span className="text-xs font-bold text-slate-900 dark:text-white block mt-0.5">
-                      {selectedApp.questionnaireScore > 0 ? 'Completed' : 'Pending'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-white dark:bg-[#22262C] border border-slate-200 dark:border-white/10 flex items-center gap-3 shadow-2xs">
-                  <div className="w-9 h-9 rounded-lg bg-[#A4A77E]/15 text-[#5E633C] dark:text-[#C5CAB0] flex items-center justify-center flex-shrink-0">
-                    <ShieldCheck className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
-                      Installation Assessment
-                    </span>
-                    <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                      <span className="text-xs font-bold text-slate-900 dark:text-white tabular-nums">
-                        {selectedApp.questionnaireScore
-                          ? `${selectedApp.questionnaireScore} / 10`
-                          : 'Not Taken'}
-                      </span>
-                      {selectedApp.questionnaireScore > 0 && (
-                        <BadgePill variant={selectedApp.questionnaireScore >= 8 ? 'emerald' : 'amber'}>
-                          {selectedApp.questionnaireScore >= 8 ? 'Passed' : 'Failed'}
-                        </BadgePill>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </SectionCard>
-
-            {/* 5 Mandatory Regulatory Documents */}
-            <SectionCard
-              title="Mandatory Regulatory Documents"
-              action={
-                <BadgePill variant={selectedApp.allVerified ? 'emerald' : 'amber'}>
-                  {(selectedApp.documents || []).filter((d) => d.verified).length} / {(selectedApp.documents || []).length} Verified
-                </BadgePill>
-              }
-            >
-              <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] divide-y divide-slate-100 dark:divide-[#2B3037] overflow-hidden shadow-2xs">
-                {(selectedApp.documents || []).map((doc) => (
-                  <DocumentVerifyRow
-                    key={doc.id}
-                    doc={doc}
-                    onToggleVerify={handleToggleDocVerify}
-                    onViewDoc={(d) => setPreviewDoc(d)}
-                  />
-                ))}
-              </div>
-            </SectionCard>
-          </div>
-        )}
-      </SlideOverPanel>
+        blockers={selectedApp ? getApprovalBlockers(selectedApp) : []}
+        isApproving={Boolean(selectedApp && isApprovingId === selectedApp.id)}
+        onApprove={handleApprove}
+        onOpenReject={() => {
+          setRejectTargetApp(selectedApp);
+          setRejectReason('');
+          setRejectModalOpen(true);
+        }}
+        onToggleDocVerify={handleToggleDocVerify}
+        onViewDoc={(d) => setPreviewDoc(d)}
+      />
 
       {/* Reusable Document Preview Modal */}
       <DocumentPreviewModal
@@ -560,38 +526,116 @@ export const ContractorApprovalsPage = () => {
       />
 
       {/* Reject with Reason Modal */}
-      {rejectModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 drawer-backdrop">
-          <div className="water-card rounded-2xl w-full max-w-sm p-6 bg-white dark:bg-[#1A1D21] border border-white/20 shadow-2xl animate-scale-up">
-            <h3 className="text-sm font-bold text-red-600 dark:text-red-400 uppercase font-sans tracking-wide mb-2">
-              Reject Contractor Application
-            </h3>
-            <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] mb-3">
-              State the specific compliance deficiency per Contractor Authorization Team rules (e.g. missing COI endorsement or incorrect line sizing score).
-            </p>
-
-            <form onSubmit={handleRejectSubmit} className="space-y-3 text-xs">
-              <InputField
-                multiline
-                required
-                rows={3}
-                placeholder="Enter formal rejection rationale..."
-                value={rejectReason}
-                onChange={(e) => setRejectReason(e.target.value)}
-              />
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <Button variant="secondary" onClick={() => setRejectModalOpen(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit" variant="danger">
-                  Confirm Rejection
-                </Button>
+      {rejectModalOpen && (() => {
+        const modalTarget = rejectTargetApp || selectedApp;
+        const closeRejectModal = () => {
+          if (isRejecting) return;
+          setRejectModalOpen(false);
+          setRejectTargetApp(null);
+          setRejectReason('');
+        };
+        return createPortal(
+          <div
+            className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]"
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-[#1E2228] border border-slate-200 dark:border-[#383E47] shadow-2xl overflow-hidden animate-fade-in font-sans"
+            >
+              {/* Modal Header */}
+              <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#383E47] bg-[#F8FAF6]/90 dark:bg-[#1E2227]/90 flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-[#B4443C]/10 text-[#B4443C] dark:text-[#E89994] border border-[#B4443C]/20 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                      Reject Contractor Application
+                    </h3>
+                    {modalTarget && (
+                      <p className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] truncate">
+                        {modalTarget.contractorName} · {modalTarget.displayId}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isRejecting}
+                  onClick={closeRejectModal}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#2B3037] transition-colors cursor-pointer disabled:opacity-50"
+                  aria-label="Close modal"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+
+              <form onSubmit={handleRejectSubmit} className="flex-1 min-h-0 flex flex-col">
+                <div className="p-5 space-y-3.5 text-xs overflow-y-auto">
+                  <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] leading-relaxed">
+                    State the specific compliance deficiency per Contractor Authorization Team rules.
+                  </p>
+
+                  {/* Quick Reason Presets */}
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block">
+                      Quick Select Reason
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { label: 'Missing COI endorsement', text: 'Missing COI certificate holder endorsement' },
+                        { label: 'Expired State License', text: 'Invalid or expired State Contractor License' },
+                        { label: 'Missing EPA 608 cert', text: 'Missing EPA 608 certification document' },
+                        { label: 'Low assessment score', text: 'Assessment score below passing threshold' },
+                      ].map((preset) => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => setRejectReason(preset.text)}
+                          className={`px-3 py-1 rounded-full border text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                            rejectReason === preset.text
+                              ? 'bg-[#B4443C]/10 border-[#B4443C]/30 text-[#B4443C] dark:text-[#E89994]'
+                              : 'bg-slate-50 dark:bg-[#22262C] border-slate-200 dark:border-[#383E47] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#2B3037]'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 block">
+                      Rejection Rationale <span className="text-[#B4443C]">*</span>
+                    </label>
+                    <InputField
+                      multiline
+                      required
+                      rows={3}
+                      placeholder="Enter formal rejection rationale..."
+                      value={rejectReason}
+                      onChange={(e) => setRejectReason(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {/* Modal Footer */}
+                <div className="px-5 py-3.5 bg-[#F8FAF6]/90 dark:bg-[#1E2227]/90 border-t border-slate-200 dark:border-[#383E47] flex items-center justify-end gap-2">
+                  <Button variant="secondary" disabled={isRejecting} onClick={closeRejectModal}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" variant="danger" loading={isRejecting} disabled={!rejectReason.trim()}>
+                    {isRejecting ? 'Rejecting...' : 'Confirm Rejection'}
+                  </Button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        );
+      })()}
     </div>
   );
 };

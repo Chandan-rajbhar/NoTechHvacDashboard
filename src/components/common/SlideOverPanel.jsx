@@ -50,7 +50,6 @@ export const SlideOverPanel = ({
       {/* Dimmed backdrop */}
       <div
         className="fixed inset-0 bg-[#121417]/60 drawer-backdrop transition-opacity duration-300 ease-out"
-        onClick={onClose}
         aria-hidden="true"
       />
 

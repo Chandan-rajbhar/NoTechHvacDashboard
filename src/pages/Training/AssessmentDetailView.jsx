@@ -87,7 +87,7 @@ export const AssessmentDetailView = ({
   const [isQuestionModalOpen, setIsQuestionModalOpen] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState(null);
   const [hideSectionSelect, setHideSectionSelect] = useState(false);
-  const [questionFormData, setQuestionFormData] = useState({
+  const [questionFormData, setQuestionFormData] = useState({ 
     section: '',
     title: '',
     question: '',
@@ -2075,7 +2075,6 @@ export const AssessmentDetailView = ({
           <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
             <div
               className="fixed inset-0 bg-black/70 backdrop-blur-xs"
-              onClick={() => setIsVideoModalOpen(false)}
             />
             <div
               role="dialog"

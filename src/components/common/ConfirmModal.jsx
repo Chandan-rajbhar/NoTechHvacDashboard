@@ -27,7 +27,6 @@ export const ConfirmModal = ({
     <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
       <div
         className="fixed inset-0 bg-black/45 backdrop-blur-[2px]"
-        onClick={() => !isLoading && onClose?.()}
       />
       <div
         role="dialog"

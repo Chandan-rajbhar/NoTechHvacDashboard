@@ -10,7 +10,13 @@ export const DocumentVerifyRow = ({
   doc,
   onToggleVerify,
   onViewDoc,
+  disabled = false,
 }) => {
+  const isFileDoc = ['epa', 'state_license', 'coi'].includes(doc.id);
+  const isReadyToVerify = isFileDoc
+    ? Boolean(doc.storagePath || doc.fileUrl)
+    : Boolean(doc.file && !/pending/i.test(doc.file) && doc.file !== '—');
+  const toggleDisabled = disabled || (!doc.verified && !isReadyToVerify);
   return (
     <div className="flex items-center justify-between gap-3 px-4 py-3.5 hover:bg-slate-50/70 dark:hover:bg-[#272C33]/60 transition-colors">
       <div className="flex items-center gap-3 min-w-0">
@@ -59,6 +65,7 @@ export const DocumentVerifyRow = ({
         <ToggleSwitch
           size="sm"
           checked={Boolean(doc.verified)}
+          disabled={toggleDisabled}
           onChange={() => onToggleVerify && onToggleVerify(doc.id)}
           ariaLabel={`Toggle verification for ${doc.name}`}
         />
