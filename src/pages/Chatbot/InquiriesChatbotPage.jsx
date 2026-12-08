@@ -34,7 +34,7 @@ import { useApp } from '../../context/AppContext';
 
 export const InquiriesChatbotPage = () => {
   const { addToast } = useApp();
-  const [activeTab, setActiveTab] = useState('inbox'); // 'inbox' | 'faq-editor' | 'test-sim'
+  const [activeTab, setActiveTab] = useState('faq-editor'); // 'faq-editor' | 'test-sim'
 
   // Inquiries State
   const [inquiries, setInquiries] = useState(() => MockService.getInquiries());
@@ -596,8 +596,8 @@ export const InquiriesChatbotPage = () => {
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
         icon={MessageSquare}
-        title="Customer Inquiries & Chatbot"
-        subtitle="Customer inquiries, automated FAQ flows, and assistant simulator."
+        title="AI Chatbot"
+        subtitle="Automated FAQ flows, guidance triggers, and assistant simulator."
         actions={
           <div className="flex items-center gap-2">
             {activeTab === 'inbox' && (
@@ -634,7 +634,7 @@ export const InquiriesChatbotPage = () => {
 
       {/* Premium Segmented Tab Switcher */}
       <div className="p-1.5 bg-slate-200/70 dark:bg-[#181B1F] border border-slate-300/60 dark:border-white/10 rounded-2xl inline-flex items-center gap-1.5 overflow-x-auto scrollbar-none max-w-full shadow-inner backdrop-blur-md">
-        <button
+        {/* <button
           onClick={() => setActiveTab('inbox')}
           className={`group relative flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs tracking-tight whitespace-nowrap transition-all duration-200 ${
             activeTab === 'inbox'
@@ -659,7 +659,7 @@ export const InquiriesChatbotPage = () => {
           >
             {inquiries.filter((i) => i.status === 'Open').length} Open
           </span>
-        </button>
+        </button> */}
         <button
           onClick={() => setActiveTab('faq-editor')}
           className={`group relative flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs tracking-tight whitespace-nowrap transition-all duration-200 ${

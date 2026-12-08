@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Headphones,
   Mail,
@@ -13,6 +13,8 @@ import {
   Package,
   Eye,
   RotateCcw,
+  ChevronDown,
+  Check,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { KpiCard } from '../../components/common/KpiCard';
@@ -23,8 +25,67 @@ import { CustomSelect } from '../../components/common/CustomSelect';
 import { RowActionsMenu } from '../../components/common/RowActionsMenu';
 import { MockService } from '../../data/mockService';
 import { useApp } from '../../context/AppContext';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+
+const mapSupabaseRow = (row) => ({
+  dbId: row.id,
+  id: row.request_code || row.id,
+  fullName: row.full_name,
+  email: row.email,
+  supportTopic: row.support_topic,
+  batchOrderId: row.batch_order_id || '',
+  message: row.message,
+  status: row.status,
+  replies: Array.isArray(row.replies) ? row.replies : [],
+  createdAt: row.created_at ? new Date(row.created_at).toLocaleString() : '',
+});
 
 const STATUS_OPTIONS = ['Open', 'In Progress', 'Resolved', 'Closed'];
+
+const InlineStatusSelect = ({ value, onChange }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <div
+      className="relative w-full"
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl border border-[#A4A77E] bg-white dark:bg-[#22262C] text-xs font-semibold text-slate-800 dark:text-slate-100 shadow-xs hover:bg-slate-50 dark:hover:bg-[#282D34] transition-colors cursor-pointer"
+      >
+        <span>{value}</span>
+        <ChevronDown className={`w-3.5 h-3.5 text-[#A4A77E] transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="mt-1 w-full rounded-xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#1E2227] shadow-lg p-1 space-y-0.5">
+          {STATUS_OPTIONS.map((opt) => {
+            const active = opt === value;
+            return (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onChange(opt);
+                }}
+                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#A4A77E]/20 text-[#4E5434] dark:text-[#D7DBB0] font-semibold'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-[#A4A77E]/10 dark:hover:bg-white/5'
+                }`}
+              >
+                <span>{opt}</span>
+                {active && <Check className="w-3.5 h-3.5 text-[#A4A77E]" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
 
 const STATUS_BADGE_MAP = {
   Open: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
@@ -35,11 +96,37 @@ const STATUS_BADGE_MAP = {
 
 export const SupportRequestsPage = () => {
   const { addToast, currentUser } = useApp();
-  const [requests, setRequests] = useState(() => MockService.getSupportRequests());
+  const [requests, setRequests] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [replyText, setReplyText] = useState('');
+
+  const fetchRequests = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase) {
+      setRequests(MockService.getSupportRequests());
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('support_requests')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      setRequests((data || []).map(mapSupabaseRow));
+    } catch (err) {
+      addToast(err?.message || 'Failed to load support requests from Supabase', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [addToast]);
+
+  useEffect(() => {
+    fetchRequests();
+  }, [fetchRequests]);
 
   const filteredRequests = useMemo(() => {
     return requests.filter((req) => {
@@ -65,35 +152,95 @@ export const SupportRequestsPage = () => {
     return { total, open, inProgress, resolved };
   }, [requests]);
 
-  const handleStatusChange = (id, newStatus) => {
-    const updated = MockService.updateSupportRequestStatus(id, newStatus);
-    setRequests(updated);
+  const handleStatusChange = async (id, rawStatus, explicitDbId = null) => {
+    const newStatus =
+      typeof rawStatus === 'string'
+        ? rawStatus
+        : (rawStatus?.target?.value ?? rawStatus?.value ?? '');
+    if (!newStatus) return;
+
+    const target = requests.find((r) => r.id === id);
+    const dbId = explicitDbId || target?.dbId;
+    if (isSupabaseConfigured && supabase && dbId) {
+      const { data, error } = await supabase
+        .from('support_requests')
+        .update({ status: newStatus })
+        .eq('id', dbId)
+        .select();
+      if (error) {
+        addToast(error.message || 'Failed to update status', 'error');
+        return;
+      }
+      if (!data || data.length === 0) {
+        addToast('Status update blocked by database permissions (0 rows updated).', 'error');
+        return;
+      }
+      setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, status: newStatus } : r)));
+    } else {
+      const updated = MockService.updateSupportRequestStatus(id, newStatus);
+      setRequests(updated);
+    }
     if (selectedRequest?.id === id) {
       setSelectedRequest((prev) => (prev ? { ...prev, status: newStatus } : null));
     }
     addToast(`Request ${id} marked as ${newStatus}`, 'success');
   };
 
-  const handleDelete = (id) => {
-    const updated = MockService.deleteSupportRequest(id);
-    setRequests(updated);
+  const handleDelete = async (id, explicitDbId = null) => {
+    const target = requests.find((r) => r.id === id);
+    const dbId = explicitDbId || target?.dbId;
+    if (isSupabaseConfigured && supabase && dbId) {
+      const { error } = await supabase
+        .from('support_requests')
+        .delete()
+        .eq('id', dbId);
+      if (error) {
+        addToast(error.message || 'Failed to delete request', 'error');
+        return;
+      }
+      setRequests((prev) => prev.filter((r) => r.id !== id));
+    } else {
+      const updated = MockService.deleteSupportRequest(id);
+      setRequests(updated);
+    }
     if (selectedRequest?.id === id) {
       setSelectedRequest(null);
     }
     addToast(`Support request ${id} deleted`, 'info');
   };
 
-  const handleSendReply = (e) => {
+  const handleSendReply = async (e) => {
     e.preventDefault();
     if (!selectedRequest || !replyText.trim()) return;
-    const updated = MockService.replyToSupportRequest(
-      selectedRequest.id,
-      replyText.trim(),
-      currentUser?.name || 'Admin Operations'
-    );
-    setRequests(updated);
-    const refreshed = updated.find((r) => r.id === selectedRequest.id);
-    if (refreshed) setSelectedRequest(refreshed);
+    const sender = currentUser?.name || 'Admin Operations';
+    const body = replyText.trim();
+
+    if (isSupabaseConfigured && supabase && selectedRequest.dbId) {
+      const newReply = {
+        id: `rep-${Date.now()}`,
+        sender,
+        body,
+        sentAt: new Date().toLocaleString(),
+      };
+      const nextReplies = [...(selectedRequest.replies || []), newReply];
+      const nextStatus = selectedRequest.status === 'Open' ? 'In Progress' : selectedRequest.status;
+      const { error } = await supabase
+        .from('support_requests')
+        .update({ replies: nextReplies, status: nextStatus })
+        .eq('id', selectedRequest.dbId);
+      if (error) {
+        addToast(error.message || 'Failed to save reply', 'error');
+        return;
+      }
+      const updatedRow = { ...selectedRequest, replies: nextReplies, status: nextStatus };
+      setRequests((prev) => prev.map((r) => (r.id === selectedRequest.id ? updatedRow : r)));
+      setSelectedRequest(updatedRow);
+    } else {
+      const updated = MockService.replyToSupportRequest(selectedRequest.id, body, sender);
+      setRequests(updated);
+      const refreshed = updated.find((r) => r.id === selectedRequest.id);
+      if (refreshed) setSelectedRequest(refreshed);
+    }
     setReplyText('');
     addToast(`Email reply sent to ${selectedRequest.email}`, 'success');
   };
@@ -178,16 +325,13 @@ export const SupportRequestsPage = () => {
     },
     {
       custom: (closeMenu) => (
-        <div className="px-2 py-1" onClick={(e) => e.stopPropagation()}>
-          <CustomSelect
+        <div className="px-2 py-1">
+          <InlineStatusSelect
             value={row.status}
             onChange={(val) => {
-              handleStatusChange(row.id, val);
+              handleStatusChange(row.id, val, row.dbId);
               closeMenu();
             }}
-            options={STATUS_OPTIONS}
-            fullWidth
-            minWidth={190}
           />
         </div>
       ),
@@ -197,7 +341,7 @@ export const SupportRequestsPage = () => {
       label: 'Delete',
       icon: Trash2,
       variant: 'danger',
-      onClick: () => handleDelete(row.id),
+      onClick: () => handleDelete(row.id, row.dbId),
     },
   ];
 
@@ -241,6 +385,7 @@ export const SupportRequestsPage = () => {
       <DataTable
         data={filteredRequests}
         columns={columns}
+        loading={loading}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         searchPlaceholder="Search by name, email, batch ID, or message..."
@@ -274,25 +419,13 @@ export const SupportRequestsPage = () => {
       >
         {selectedRequest && (
           <div className="space-y-6">
-            {/* Status & Metadata */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 dark:bg-[#15181C] border border-slate-200/80 dark:border-white/10">
+            {/* Metadata */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-xl bg-slate-50 dark:bg-[#15181C] border border-slate-200/80 dark:border-white/10">
               <div>
-                <label className="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                  Request Status
-                </label>
-                <CustomSelect
-                  value={selectedRequest.status}
-                  onChange={(val) => handleStatusChange(selectedRequest.id, val)}
-                  options={STATUS_OPTIONS}
-                  fullWidth
-                  minWidth={200}
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                <label className="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 mb-1">
                   Support Topic
                 </label>
-                <div className="text-xs font-semibold text-slate-900 dark:text-white py-2">
+                <div className="text-xs font-semibold text-slate-900 dark:text-white">
                   {selectedRequest.supportTopic}
                 </div>
               </div>
@@ -372,7 +505,7 @@ export const SupportRequestsPage = () => {
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#A4A77E]"
                 required
               />
-              <div className="flex items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <button
                   type="button"
                   onClick={() => handleDelete(selectedRequest.id)}
@@ -381,13 +514,25 @@ export const SupportRequestsPage = () => {
                   <Trash2 className="w-3.5 h-3.5" />
                   Delete Request
                 </button>
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#9CB35F] text-[#121417] hover:bg-[#889C55] transition-colors shadow-sm cursor-pointer"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  Send Email Reply
-                </button>
+                <div className="flex items-center gap-2.5 ml-auto">
+                  <div className="w-36">
+                    <CustomSelect
+                      value={selectedRequest.status}
+                      onChange={(val) => handleStatusChange(selectedRequest.id, val, selectedRequest.dbId)}
+                      options={STATUS_OPTIONS}
+                      placement="bottom"
+                      fullWidth
+                      minWidth={160}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#9CB35F] text-[#121417] hover:bg-[#889C55] transition-colors shadow-sm cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    Send Email Reply
+                  </button>
+                </div>
               </div>
             </form>
           </div>
