@@ -14,6 +14,7 @@ import {
   Calendar,
   MessageSquare,
   Headphones,
+  BookOpen,
   ShieldAlert,
   CreditCard,
   Settings,
@@ -88,6 +89,7 @@ export const Sidebar = () => {
         { path: '/customers', label: 'Customer Management', icon: Users },
         { path: '/inquiries-chatbot', label: 'AI Chatbot', icon: MessageSquare },
         { path: '/support-requests', label: 'Support Requests', icon: Headphones },
+        { path: '/popular-topics', label: 'Popular Topics / FAQ', icon: BookOpen },
       ],
     },
     {
