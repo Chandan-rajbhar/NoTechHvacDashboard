@@ -265,9 +265,7 @@ export const TrainingQuestionnairePage = () => {
           id: `asm-${Date.now()}`,
           title: assessmentForm.title.trim(),
           category: assessmentForm.category,
-          description:
-            assessmentForm.description.trim() ||
-            'Technical contractor training and certification quiz.',
+          description: assessmentForm.description.trim(),
           status: assessmentForm.status,
           questionLayout: assessmentForm.questionLayout || 'flat',
           totalQuestions,
@@ -331,7 +329,7 @@ export const TrainingQuestionnairePage = () => {
       key: 'title',
       label: 'Assessment Module',
       sortable: true,
-      width: '38%',
+      width: '30%',
       render: (val, row) => (
         <div className="min-w-0 py-0.5">
           <button
@@ -348,10 +346,25 @@ export const TrainingQuestionnairePage = () => {
       ),
     },
     {
+      key: 'questionLayout',
+      label: 'Question Organization',
+      sortable: true,
+      width: '15%',
+      render: (val) => {
+        const label =
+          val === 'sections' ? 'With Sections' : val === 'mixed' ? 'Mixed' : 'No Sections';
+        return (
+          <span className="font-sans text-xs font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">
+            {label}
+          </span>
+        );
+      },
+    },
+    {
       key: 'questions',
       label: 'Questions',
       sortable: false,
-      width: '14%',
+      width: '13%',
       render: (val, row) => {
         const added = (val || []).length;
         const target = row.totalQuestions;
@@ -366,7 +379,7 @@ export const TrainingQuestionnairePage = () => {
       key: 'passMark',
       label: 'Pass Mark',
       sortable: true,
-      width: '14%',
+      width: '12%',
       render: (val, row) => (
         <span className="font-sans text-xs font-bold text-slate-900 dark:text-white tabular-nums">
           {val} / {row.totalMarks || (row.questions || []).length || 1}
@@ -377,7 +390,7 @@ export const TrainingQuestionnairePage = () => {
       key: 'results',
       label: 'Submissions',
       sortable: false,
-      width: '18%',
+      width: '16%',
       render: (val) => {
         const list = val || [];
         const passed = list.filter((r) => r.passed).length;
@@ -399,7 +412,7 @@ export const TrainingQuestionnairePage = () => {
       key: 'status',
       label: 'Status',
       sortable: true,
-      width: '16%',
+      width: '14%',
       render: (val) => <StatusPill status={val || 'Active'} size="xs" />,
     },
   ];
@@ -489,11 +502,6 @@ export const TrainingQuestionnairePage = () => {
                 label: 'Edit Details',
                 icon: Edit,
                 onClick: () => handleOpenEditAssessment(row),
-              },
-              {
-                label: 'Duplicate',
-                icon: Copy,
-                onClick: () => handleDuplicateAssessment(row),
               },
               { divider: true },
               {

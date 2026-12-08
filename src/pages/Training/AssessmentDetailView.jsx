@@ -86,6 +86,7 @@ export const AssessmentDetailView = ({
   // Add / Edit Question SlideOver State
   const [isQuestionModalOpen, setIsQuestionModalOpen] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState(null);
+  const [hideSectionSelect, setHideSectionSelect] = useState(false);
   const [questionFormData, setQuestionFormData] = useState({
     section: '',
     title: '',
@@ -108,6 +109,12 @@ export const AssessmentDetailView = ({
   });
 
   const questionLayout = assessment?.questionLayout || 'flat'; // 'flat' | 'sections' | 'mixed'
+  const questionLayoutLabel =
+    questionLayout === 'sections'
+      ? 'With Sections'
+      : questionLayout === 'mixed'
+        ? 'Mixed'
+        : 'No Sections';
   const activeQuestions = assessment?.questions || [];
   const activeResults = useMemo(
     () =>
@@ -122,7 +129,7 @@ export const AssessmentDetailView = ({
     if (q.section === '') return '';
     if (q.section) return q.section;
     if (questionLayout === 'mixed') return '';
-    return q.title?.includes(': ') ? q.title.split(': ')[1] : 'General Standards';
+    return q.title?.includes(': ') ? q.title.split(': ')[1] : '';
   };
 
   const sectionsList = useMemo(() => {
@@ -305,6 +312,13 @@ export const AssessmentDetailView = ({
   };
 
   const handleDeleteSection = (sec) => {
+    if (sec.questions && sec.questions.length > 0) {
+      addToast(
+        `Move or delete the ${sec.questions.length} question(s) in "${sec.title}" before deleting this section`,
+        'warning'
+      );
+      return;
+    }
     setConfirmState({
       isOpen: true,
       type: 'deleteSection',
@@ -324,14 +338,22 @@ export const AssessmentDetailView = ({
   };
 
   const handleOpenAddQuestionModal = (defaultSection) => {
+    if (assessment?.totalQuestions && activeQuestions.length >= assessment.totalQuestions) {
+      addToast(
+        `Target of ${assessment.totalQuestions} questions reached. Increase Total Questions in Edit Details to add more.`,
+        'warning'
+      );
+      return;
+    }
     setEditingQuestion(null);
+    setHideSectionSelect(defaultSection !== undefined);
     setQuestionErrors({});
     const fallbackSection =
       defaultSection !== undefined
         ? defaultSection
         : questionLayout === 'mixed'
           ? ''
-          : sectionsList[0]?.title || 'General Standards';
+          : sectionsList[0]?.title || '';
     setQuestionFormData({
       section: fallbackSection,
       title: '',
@@ -350,6 +372,7 @@ export const AssessmentDetailView = ({
 
   const handleOpenEditQuestionModal = (q) => {
     setEditingQuestion(q);
+    setHideSectionSelect(false);
     setQuestionErrors({});
     setQuestionFormData({
       section: getQuestionSection(q),
@@ -369,6 +392,13 @@ export const AssessmentDetailView = ({
   };
 
   const handleDuplicateQuestion = (q) => {
+    if (assessment?.totalQuestions && activeQuestions.length >= assessment.totalQuestions) {
+      addToast(
+        `Target of ${assessment.totalQuestions} questions reached. Increase Total Questions in Edit Details to add more.`,
+        'warning'
+      );
+      return;
+    }
     const nextId =
       activeQuestions.length > 0 ? Math.max(...activeQuestions.map((item) => item.id)) + 1 : 1;
     const duplicated = {
@@ -399,14 +429,10 @@ export const AssessmentDetailView = ({
 
     if (!trimmedTitle) {
       errors.title = 'Question title is required';
-    } else if (trimmedTitle.length < 3) {
-      errors.title = 'Title must be at least 3 characters';
     }
 
     if (!trimmedQuestion) {
       errors.question = 'Full question text is required';
-    } else if (trimmedQuestion.length < 5) {
-      errors.question = 'Question text must be at least 5 characters';
     }
 
     if (questionLayout === 'sections' && !questionFormData.section) {
@@ -415,7 +441,7 @@ export const AssessmentDetailView = ({
 
     const filledOptions = questionFormData.options.filter((o) => o.text.trim());
     if (filledOptions.length < 2) {
-      errors.options = 'Provide at least 2 non-empty answer options';
+      errors.options = 'Provide at least 2 answer options';
     } else if (questionFormData.options.some((o) => !o.text.trim())) {
       errors.options = 'Fill in all answer options or remove blank ones';
     } else {
@@ -424,10 +450,16 @@ export const AssessmentDetailView = ({
         errors.options = 'Answer options must be unique';
       } else {
         const correctCount = filledOptions.filter((o) => o.isCorrect).length;
-        if (correctCount === 0) {
-          errors.options = 'Mark at least one option as the correct answer';
-        } else if (questionFormData.type === 'Single Choice' && correctCount > 1) {
-          errors.options = 'Single Choice questions can only have 1 correct answer';
+        if (questionFormData.type === 'Single Choice') {
+          if (correctCount !== 1) {
+            errors.options = 'Single Choice questions must have exactly 1 correct answer';
+          }
+        } else {
+          if (correctCount < 2) {
+            errors.options = 'Multiple Choice questions require at least 2 correct answers';
+          } else if (correctCount >= filledOptions.length) {
+            errors.options = 'Multiple Choice questions must have at least 1 incorrect option';
+          }
         }
       }
     }
@@ -484,6 +516,14 @@ export const AssessmentDetailView = ({
 
   const handleOptionToggleCorrect = (idx) => {
     const isSingle = questionFormData.type === 'Single Choice';
+    if (!isSingle) {
+      const target = questionFormData.options[idx];
+      const currentCorrectCount = questionFormData.options.filter((o) => o.isCorrect).length;
+      if (!target.isCorrect && currentCorrectCount + 1 >= questionFormData.options.length) {
+        addToast('Multiple Choice questions must leave at least 1 option incorrect', 'warning');
+        return;
+      }
+    }
     const updated = questionFormData.options.map((opt, i) => {
       if (i === idx) {
         return { ...opt, isCorrect: isSingle ? true : !opt.isCorrect };
@@ -503,9 +543,14 @@ export const AssessmentDetailView = ({
     });
   };
 
+  const minOptionsCount = questionFormData.type === 'Multiple Choice' ? 3 : 2;
+
   const handleRemoveOption = (idx) => {
-    if (questionFormData.options.length <= 2) {
-      addToast('Questions must have at least 2 options', 'warning');
+    if (questionFormData.options.length <= minOptionsCount) {
+      addToast(
+        `${questionFormData.type} questions must have at least ${minOptionsCount} options`,
+        'warning'
+      );
       return;
     }
     const updated = questionFormData.options.filter((_, i) => i !== idx);
@@ -760,11 +805,6 @@ export const AssessmentDetailView = ({
                         icon: Edit,
                         onClick: () => handleOpenEditQuestionModal(row),
                       },
-                      {
-                        label: 'Duplicate',
-                        icon: Copy,
-                        onClick: () => handleDuplicateQuestion(row),
-                      },
                       { divider: true },
                       {
                         label: 'Delete',
@@ -880,26 +920,23 @@ export const AssessmentDetailView = ({
             key={tab.id}
             type="button"
             onClick={() => setActiveTab(tab.id)}
-            className={`group relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold tracking-tight whitespace-nowrap border transition-colors duration-150 cursor-pointer ${
-              isActive
-                ? 'bg-[#5A633C] dark:bg-[#A4A77E] text-white dark:text-[#121417] border-[#5A633C] dark:border-[#A4A77E] shadow-xs'
-                : 'bg-transparent text-slate-600 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-white hover:bg-[#F3F5F0] dark:hover:bg-[#232721]'
-            }`}
+            className={`group relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold tracking-tight whitespace-nowrap border transition-colors duration-150 cursor-pointer ${isActive
+              ? 'bg-[#5A633C] dark:bg-[#A4A77E] text-white dark:text-[#121417] border-[#5A633C] dark:border-[#A4A77E] shadow-xs'
+              : 'bg-transparent text-slate-600 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-white hover:bg-[#F3F5F0] dark:hover:bg-[#232721]'
+              }`}
           >
             <Icon
-              className={`w-3.5 h-3.5 flex-shrink-0 transition-colors ${
-                isActive
-                  ? 'text-white dark:text-[#121417]'
-                  : 'text-slate-400 dark:text-slate-500 group-hover:text-[#5A633C] dark:group-hover:text-[#A4A77E]'
-              }`}
+              className={`w-3.5 h-3.5 flex-shrink-0 transition-colors ${isActive
+                ? 'text-white dark:text-[#121417]'
+                : 'text-slate-400 dark:text-slate-500 group-hover:text-[#5A633C] dark:group-hover:text-[#A4A77E]'
+                }`}
             />
             <span className="font-sans">{tab.title}</span>
             <span
-              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border border-transparent leading-none transition-colors tabular-nums ${
-                isActive
-                  ? 'bg-white/20 text-white dark:bg-black/15 dark:text-[#121417]'
-                  : 'bg-slate-200/70 text-slate-600 dark:bg-white/10 dark:text-slate-300'
-              }`}
+              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border border-transparent leading-none transition-colors tabular-nums ${isActive
+                ? 'bg-white/20 text-white dark:bg-black/15 dark:text-[#121417]'
+                : 'bg-slate-200/70 text-slate-600 dark:bg-white/10 dark:text-slate-300'
+                }`}
             >
               {tab.badge}
             </span>
@@ -928,17 +965,14 @@ export const AssessmentDetailView = ({
         title={
           <span className="inline-flex items-center gap-2.5 flex-wrap">
             <span>{assessment.title}</span>
-            <StatusPill status={assessment.status || 'Active'} size="xs" />
+            <StatusPill
+              status={assessment.status || 'Active'}
+              size="xs"
+              className="leading-none py-1"
+            />
           </span>
         }
-        subtitle={
-          <span>
-            <span className="font-semibold text-slate-700 dark:text-slate-300">
-              {assessment.category || 'General'}
-            </span>
-            {assessment.description ? ` · ${assessment.description}` : ''}
-          </span>
-        }
+        subtitle={assessment.description}
         actions={
           <div className="flex items-center gap-2 flex-wrap">
             <Button
@@ -949,7 +983,7 @@ export const AssessmentDetailView = ({
             >
               Edit Details
             </Button>
-            {questionLayout !== 'flat' && (
+            {questionLayout !== 'flat' && !hideSectionSelect && (
               <Button
                 variant="secondary"
                 size="md"
@@ -959,14 +993,16 @@ export const AssessmentDetailView = ({
                 Add Section
               </Button>
             )}
-            <Button
-              variant="primary"
-              size="md"
-              icon={Plus}
-              onClick={() => handleOpenAddQuestionModal()}
-            >
-              Add Question
-            </Button>
+            {questionLayout !== 'sections' && (
+              <Button
+                variant="primary"
+                size="md"
+                icon={Plus}
+                onClick={() => handleOpenAddQuestionModal()}
+              >
+                Add Question
+              </Button>
+            )}
           </div>
         }
       />
@@ -992,8 +1028,19 @@ export const AssessmentDetailView = ({
               />
             ) : (
               <>
-                <div className="absolute inset-0 bg-gradient-to-br from-[#2B3324] via-[#3F4A33] to-[#1D221A]" />
-                <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(164,167,126,0.32),transparent_60%)]" />
+                {playableVideoUrl ? (
+                  <video
+                    key={`thumb-${playableVideoUrl}`}
+                    src={`${playableVideoUrl}#t=0.5`}
+                    preload="metadata"
+                    muted
+                    playsInline
+                    className="absolute inset-0 w-full h-full object-cover bg-black"
+                  />
+                ) : (
+                  <div className="absolute inset-0 bg-slate-900" />
+                )}
+                <div className="absolute inset-0 bg-black/25 group-hover:bg-black/35 transition-colors" />
                 <button
                   type="button"
                   onClick={() => {
@@ -1007,13 +1054,13 @@ export const AssessmentDetailView = ({
                     }
                     setIsPlayingVideo(true);
                   }}
-                  className="relative z-10 w-11 h-11 rounded-full bg-white/95 text-[#3F4A33] flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform cursor-pointer"
+                  className="relative z-10 w-11 h-11 rounded-full bg-white/95 text-slate-900 flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform cursor-pointer"
                   title={playableVideoUrl ? 'Play training video' : 'Upload or add training video'}
                   aria-label={playableVideoUrl ? 'Play training video' : 'Upload or add training video'}
                 >
                   <Play className="w-5 h-5 ml-0.5 fill-current" />
                 </button>
-                <span className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-md bg-black/55 text-[10px] font-semibold text-white/90 tracking-wide backdrop-blur-xs">
+                <span className="absolute bottom-2.5 left-2.5 px-2 py-0.5 rounded-md bg-black/60 text-[10px] font-semibold text-white/90 tracking-wide backdrop-blur-xs">
                   {playableVideoUrl ? 'TRAINING VIDEO' : 'NO VIDEO SET'}
                 </span>
               </>
@@ -1042,12 +1089,7 @@ export const AssessmentDetailView = ({
                 <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Required Video Module
                 </span>
-                <BadgePill
-                  variant={assessment.videoStatus === 'Updated' ? 'blue' : 'emerald'}
-                  dot
-                >
-                  {assessment.videoStatus || 'Active'}
-                </BadgePill>
+                <StatusPill status={assessment.videoStatus || 'Active'} size="xs" />
               </div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white leading-snug line-clamp-2">
                 {assessment.videoTitle || assessment.title}
@@ -1099,12 +1141,14 @@ export const AssessmentDetailView = ({
               </span>
               <div className="text-xl font-extrabold text-slate-900 dark:text-white font-sans tabular-nums mt-0.5">
                 {activeQuestions.length}
+                {assessment.totalQuestions ? ` / ${assessment.totalQuestions}` : ''}
                 <span className="text-xs font-medium text-slate-500 dark:text-slate-400 ml-1">
-                  {activeQuestions.length === 1 ? 'Item' : 'Items'}
+                  Items
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                {assessment.totalMarks || activeQuestions.length} total marks
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums truncate">
+                {assessment.totalMarks || activeQuestions.length} marks · {questionLayoutLabel}
+                {questionLayout !== 'flat' ? ` (${sectionsList.length} sec)` : ''}
               </p>
             </div>
 
@@ -1143,10 +1187,14 @@ export const AssessmentDetailView = ({
                     icon={Check}
                     onClick={() => {
                       const maxQ = assessment.totalMarks || activeQuestions.length || 10;
-                      const clamped = Math.max(1, Math.min(maxQ, tempPassMark || 1));
-                      onUpdateAssessment((a) => ({ ...a, passMark: clamped }));
+                      const parsed = Number(tempPassMark);
+                      if (!Number.isInteger(parsed) || parsed < 1 || parsed > maxQ) {
+                        addToast(`Passing threshold must be a whole number between 1 and ${maxQ}`, 'error');
+                        return;
+                      }
+                      onUpdateAssessment((a) => ({ ...a, passMark: parsed }));
                       setIsEditingPassMark(false);
-                      addToast(`Passing threshold updated to ${clamped} / ${maxQ}`, 'success');
+                      addToast(`Passing threshold updated to ${parsed} / ${maxQ}`, 'success');
                     }}
                     aria-label="Save passing mark"
                     className="!px-2.5"
@@ -1211,7 +1259,6 @@ export const AssessmentDetailView = ({
               options: [
                 { value: 'Single Choice', label: 'Single Choice' },
                 { value: 'Multiple Choice', label: 'Multiple Choice' },
-                { value: 'Matching', label: 'Matching' },
               ],
             },
           ]}
@@ -1227,11 +1274,6 @@ export const AssessmentDetailView = ({
               label: 'Edit Question',
               icon: Edit,
               onClick: () => handleOpenEditQuestionModal(row),
-            },
-            {
-              label: 'Duplicate',
-              icon: Copy,
-              onClick: () => handleDuplicateQuestion(row),
             },
             { divider: true },
             {
@@ -1282,7 +1324,6 @@ export const AssessmentDetailView = ({
                     { value: 'all', label: 'All Types' },
                     { value: 'Single Choice', label: 'Single Choice' },
                     { value: 'Multiple Choice', label: 'Multiple Choice' },
-                    { value: 'Matching', label: 'Matching' },
                   ]}
                   size="sm"
                   className="w-full !h-9 text-xs font-medium shadow-2xs"
@@ -1583,19 +1624,17 @@ export const AssessmentDetailView = ({
                   return (
                     <div
                       key={opt.id || optIdx}
-                      className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
-                        opt.isCorrect
-                          ? 'bg-[#F3F5EC] border-[#A4A77E]/60 text-[#3F4F3B] font-semibold dark:bg-[#1E271E] dark:text-[#C5CAB0] dark:border-[#4E5E4B]'
-                          : 'bg-white dark:bg-[#1E2227] border-slate-200 dark:border-[#383E47] text-slate-700 dark:text-slate-300'
-                      }`}
+                      className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${opt.isCorrect
+                        ? 'bg-[#F3F5EC] border-[#A4A77E]/60 text-[#3F4F3B] font-semibold dark:bg-[#1E271E] dark:text-[#C5CAB0] dark:border-[#4E5E4B]'
+                        : 'bg-white dark:bg-[#1E2227] border-slate-200 dark:border-[#383E47] text-slate-700 dark:text-slate-300'
+                        }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span
-                          className={`w-6 h-6 rounded-lg text-[11px] font-bold flex items-center justify-center flex-shrink-0 ${
-                            opt.isCorrect
-                              ? 'bg-[#5A633C] text-white dark:bg-[#A4A77E] dark:text-[#121417]'
-                              : 'bg-slate-100 text-slate-500 dark:bg-white/10 dark:text-slate-400'
-                          }`}
+                          className={`w-6 h-6 rounded-lg text-[11px] font-bold flex items-center justify-center flex-shrink-0 ${opt.isCorrect
+                            ? 'bg-[#5A633C] text-white dark:bg-[#A4A77E] dark:text-[#121417]'
+                            : 'bg-slate-100 text-slate-500 dark:bg-white/10 dark:text-slate-400'
+                            }`}
                         >
                           {letter}
                         </span>
@@ -1656,7 +1695,7 @@ export const AssessmentDetailView = ({
         }
       >
         <form id="question-form" noValidate onSubmit={handleSaveQuestion} className="space-y-4 text-xs">
-          {questionLayout !== 'flat' && (
+          {questionLayout !== 'flat' && !hideSectionSelect && (
             <div>
               <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                 Section
@@ -1674,6 +1713,9 @@ export const AssessmentDetailView = ({
               >
                 {questionLayout === 'mixed' && (
                   <option value="">No Section (Standalone Question)</option>
+                )}
+                {questionLayout === 'sections' && sectionsList.length === 0 && (
+                  <option value="">Select a section...</option>
                 )}
                 {sectionsList.map((sec) => (
                   <option key={sec.id || sec.title} value={sec.title}>
@@ -1727,21 +1769,57 @@ export const AssessmentDetailView = ({
             </label>
             <CustomSelect
               value={questionFormData.type}
-              onChange={(e) => setQuestionFormData({ ...questionFormData, type: e.target.value })}
+              onChange={(e) => {
+                const nextType = e.target.value;
+                setQuestionFormData((prev) => {
+                  if (nextType === 'Single Choice') {
+                    let seenCorrect = false;
+                    return {
+                      ...prev,
+                      type: nextType,
+                      options: prev.options.map((opt) => {
+                        if (opt.isCorrect && !seenCorrect) {
+                          seenCorrect = true;
+                          return opt;
+                        }
+                        return { ...opt, isCorrect: false };
+                      }),
+                    };
+                  }
+                  const nextOptions = [...prev.options];
+                  while (nextOptions.length < 3) {
+                    nextOptions.push({
+                      id: `opt-${Date.now()}-${nextOptions.length + 1}`,
+                      text: '',
+                      isCorrect: false,
+                    });
+                  }
+                  return { ...prev, type: nextType, options: nextOptions };
+                });
+                if (questionErrors.options) {
+                  setQuestionErrors((prev) => ({ ...prev, options: undefined }));
+                }
+              }}
               className="w-full"
               size="lg"
             >
               <option value="Single Choice">Single Choice (1 Correct Answer)</option>
               <option value="Multiple Choice">Multiple Choice (Multiple Correct)</option>
-              <option value="Matching">Matching / Technical Spec</option>
             </CustomSelect>
           </div>
 
           <div className="space-y-2 pt-1">
-            <div className="flex items-center justify-between">
-              <label className="font-sans text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Answer Options <span className="text-red-500">*</span>
-              </label>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <label className="font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                  Answer Options <span className="text-red-500">*</span>
+                </label>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {questionFormData.type === 'Single Choice'
+                    ? 'Select the circle next to the 1 correct answer'
+                    : 'Check the boxes next to correct answers (leave at least 1 unchecked)'}
+                </span>
+              </div>
               <Button
                 variant="ghost"
                 size="sm"
@@ -1756,47 +1834,89 @@ export const AssessmentDetailView = ({
               {questionErrors.options && (
                 <p className="text-[11px] font-medium text-red-500">{questionErrors.options}</p>
               )}
-              {questionFormData.options.map((opt, idx) => (
-                <div
-                  key={opt.id || idx}
-                  className={`flex items-center gap-2 p-2.5 rounded-xl border transition-colors ${
-                    opt.isCorrect
-                      ? 'border-[#A4A77E] bg-[#A4A77E]/10 dark:bg-[#A4A77E]/15'
-                      : 'border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C]'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleOptionToggleCorrect(idx)}
-                    className={`w-5 h-5 rounded-md flex items-center justify-center border transition-colors flex-shrink-0 cursor-pointer ${
-                      opt.isCorrect
-                        ? 'bg-[#5A633C] dark:bg-[#A4A77E] border-[#5A633C] dark:border-[#A4A77E] text-white dark:text-[#121417]'
-                        : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1A1D21]'
-                    }`}
-                    title={opt.isCorrect ? 'Marked as correct' : 'Click to mark as correct'}
+              {questionFormData.options.map((opt, idx) => {
+                const isBlankErr = Boolean(questionErrors.options) && !opt.text.trim();
+                const isMultiple = questionFormData.type !== 'Single Choice';
+                const currentCorrectCount = questionFormData.options.filter((o) => o.isCorrect).length;
+                const isToggleDisabled = isMultiple && !opt.isCorrect && currentCorrectCount + 1 >= questionFormData.options.length;
+                return (
+                  <div
+                    key={opt.id || idx}
+                    className="flex items-center gap-2.5"
                   >
-                    {opt.isCorrect && <Check className="w-3.5 h-3.5" />}
-                  </button>
+                    <button
+                      type="button"
+                      aria-disabled={isToggleDisabled}
+                      onClick={() => {
+                        handleOptionToggleCorrect(idx);
+                        if (questionErrors.options) {
+                          setQuestionErrors((prev) => ({ ...prev, options: undefined }));
+                        }
+                      }}
+                      className={`w-5 h-5 ${questionFormData.type === 'Single Choice' ? 'rounded-full' : 'rounded-md'
+                        } flex items-center justify-center border transition-colors flex-shrink-0 ${isToggleDisabled
+                          ? 'opacity-40 cursor-not-allowed border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-[#1A1D21]'
+                          : opt.isCorrect
+                            ? 'cursor-pointer bg-[#5A633C] dark:bg-[#A4A77E] border-[#5A633C] dark:border-[#A4A77E] text-white dark:text-[#121417]'
+                            : 'cursor-pointer border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1A1D21]'
+                        }`}
+                      title={
+                        isToggleDisabled
+                          ? 'At least 1 option must remain incorrect'
+                          : opt.isCorrect
+                            ? 'Marked as correct'
+                            : 'Click to mark as correct'
+                      }
+                    >
+                      {opt.isCorrect && <Check className="w-3.5 h-3.5" />}
+                    </button>
 
-                  <input
-                    type="text"
-                    required
-                    placeholder={`Option ${idx + 1}`}
-                    value={opt.text}
-                    onChange={(e) => handleOptionTextChange(idx, e.target.value)}
-                    className="flex-1 px-2 py-1 text-xs sm:text-sm bg-transparent border-0 text-slate-900 dark:text-white focus:outline-none"
-                  />
+                    <div className="relative flex-1">
+                      <input
+                        type="text"
+                        required
+                        placeholder={`Enter option ${idx + 1} text...`}
+                        value={opt.text}
+                        onChange={(e) => {
+                          handleOptionTextChange(idx, e.target.value);
+                          if (questionErrors.options) {
+                            setQuestionErrors((prev) => ({ ...prev, options: undefined }));
+                          }
+                        }}
+                        className={`w-full pl-3 ${opt.isCorrect ? 'pr-20' : 'pr-3'} py-2 text-xs sm:text-sm rounded-xl border text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-colors focus:outline-none focus:ring-2 focus:ring-[#5A633C]/20 focus:border-[#5A633C] dark:focus:border-[#A4A77E] ${isBlankErr
+                          ? 'border-red-500 bg-red-50/40 dark:bg-red-950/20'
+                          : opt.isCorrect
+                            ? 'border-[#A4A77E] bg-[#A4A77E]/10 dark:bg-[#A4A77E]/15'
+                            : 'border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1A1D21]'
+                          }`}
+                      />
+                      {opt.isCorrect && (
+                        <div className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
+                          <BadgePill variant="olive" dot={false}>
+                            Correct
+                          </BadgePill>
+                        </div>
+                      )}
+                    </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveOption(idx)}
-                    className="p-1.5 text-slate-400 hover:text-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
-                    title="Remove option"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
+                    {questionFormData.options.length > minOptionsCount && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleRemoveOption(idx);
+                          if (questionErrors.options) {
+                            setQuestionErrors((prev) => ({ ...prev, options: undefined }));
+                          }
+                        }}
+                        className="p-1.5 text-slate-400 hover:text-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
+                        title="Remove option"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -1882,6 +2002,11 @@ export const AssessmentDetailView = ({
                   if (!file) return;
                   if (!file.type.startsWith('video/')) {
                     addToast('Please select a valid video file (MP4, WebM, MOV)', 'error');
+                    e.target.value = '';
+                    return;
+                  }
+                  if (file.size > 200 * 1024 * 1024) {
+                    addToast('Video file size must be under 200 MB', 'error');
                     e.target.value = '';
                     return;
                   }
@@ -2044,11 +2169,10 @@ export const AssessmentDetailView = ({
                       Final Assessment Score
                     </span>
                     <span
-                      className={`text-xl font-extrabold font-sans tabular-nums ${
-                        selectedResult.passed
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-red-600 dark:text-red-400'
-                      }`}
+                      className={`text-xl font-extrabold font-sans tabular-nums ${selectedResult.passed
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-red-600 dark:text-red-400'
+                        }`}
                     >
                       {selectedResult.score} / {selectedResult.maxScore || activeQuestions.length || 10}
                     </span>
@@ -2068,11 +2192,10 @@ export const AssessmentDetailView = ({
                   {(selectedResult.breakdown || []).map((b) => (
                     <div
                       key={b.qId}
-                      className={`p-2.5 rounded-xl border text-xs flex items-center justify-between ${
-                        b.correct
-                          ? 'bg-[#F3F5EC] border-[#A4A77E]/60 text-[#3F4F3B] dark:bg-[#1E271E] dark:text-[#C5CAB0] dark:border-[#4E5E4B]'
-                          : 'bg-red-50 border-red-200 text-red-700 dark:bg-red-950/40 dark:text-red-400 dark:border-red-900/50'
-                      }`}
+                      className={`p-2.5 rounded-xl border text-xs flex items-center justify-between ${b.correct
+                        ? 'bg-[#F3F5EC] border-[#A4A77E]/60 text-[#3F4F3B] dark:bg-[#1E271E] dark:text-[#C5CAB0] dark:border-[#4E5E4B]'
+                        : 'bg-red-50 border-red-200 text-red-700 dark:bg-red-950/40 dark:text-red-400 dark:border-red-900/50'
+                        }`}
                     >
                       <span className="font-sans font-bold tabular-nums">Q{b.qId}</span>
                       <span className="font-semibold">{b.correct ? '✓ Correct' : '✗ Incorrect'}</span>
