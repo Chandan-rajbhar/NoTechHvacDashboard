@@ -20,6 +20,8 @@ import { Timeline } from '../../components/common/Timeline';
 import { CustomSelect } from '../../components/common/CustomSelect';
 import { InputField } from '../../components/common/InputField';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { fetchAllPricingOptions, PRICING_KEYS } from '../../lib/pricingSupabase';
+import { MockService } from '../../data/mockService';
 import { useApp } from '../../context/AppContext';
 import {
   STAGE_PROGRESS_MAP,
@@ -48,6 +50,8 @@ export const ReservationDetailsPage = () => {
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [approvedContractors, setApprovedContractors] = useState([]);
+  const [pricingMap, setPricingMap] = useState({});
+  const [unitTab, setUnitTab] = useState('config'); // 'config' | 'compatibility'
 
   // Anchored Action Dropdowns / Popovers
   const [openMenu, setOpenMenu] = useState(null); // 'status' | 'stage' | 'batch' | 'fulfillment' | null
@@ -103,13 +107,19 @@ export const ReservationDetailsPage = () => {
         const [mapped] = await enrichReservationRows([data], supabase);
         if (active) setReservation(mapped || null);
 
-        const { data: contractorsData } = await supabase
-          .from('contractors')
-          .select('id, company_name, contact_name, region, approval_status, availability_status')
-          .eq('approval_status', 'Approved')
-          .order('contact_name', { ascending: true });
-        if (active && Array.isArray(contractorsData)) {
-          setApprovedContractors(contractorsData);
+        const [contractorsRes, pricingData] = await Promise.all([
+          supabase
+            .from('contractors')
+            .select('id, company_name, contact_name, region, approval_status, availability_status')
+            .eq('approval_status', 'Approved')
+            .order('contact_name', { ascending: true }),
+          fetchAllPricingOptions(),
+        ]);
+        if (active && Array.isArray(contractorsRes?.data)) {
+          setApprovedContractors(contractorsRes.data);
+        }
+        if (active && pricingData) {
+          setPricingMap(pricingData);
         }
       } catch (err) {
         addToast(err?.message || 'Failed to load reservation details', 'error');
@@ -498,6 +508,51 @@ export const ReservationDetailsPage = () => {
   const maxReadyIso = maxReadyDate.toISOString().split('T')[0];
 
   const balanceDue = Math.max(0, reservation.totalAmount - reservation.depositPaid);
+
+  const resolveOptionLabel = (pricingKey, rawValue, fallbackList = []) => {
+    if (!rawValue) return '—';
+    const rawStr = String(rawValue).trim();
+    const list = Array.isArray(pricingMap?.[pricingKey]) && pricingMap[pricingKey].length > 0
+      ? pricingMap[pricingKey]
+      : fallbackList;
+    const match = list.find(
+      (item) =>
+        item &&
+        (String(item.id || '').toLowerCase() === rawStr.toLowerCase() ||
+          String(item.value || '').toLowerCase() === rawStr.toLowerCase() ||
+          String(item.label || item.name || '').toLowerCase() === rawStr.toLowerCase())
+    );
+    if (match) return match.label || match.name || rawStr;
+    return rawStr.charAt(0).toUpperCase() + rawStr.slice(1);
+  };
+
+  const resolvedConfigLabel = resolveOptionLabel(
+    PRICING_KEYS.CONFIG,
+    reservation.configuration,
+    [
+      { id: 'upflow', label: 'Upflow Configuration' },
+      { id: 'horizontal', label: 'Horizontal Configuration' },
+    ]
+  );
+  const resolvedSourceLabel =
+    reservation.informationSource === 'other' && reservation.informationSourceOther
+      ? reservation.informationSourceOther
+      : resolveOptionLabel(
+        PRICING_KEYS.INFO_SOURCES,
+        reservation.informationSource,
+        MockService.getInformationSources()
+      );
+  const resolvedEnvLabel = resolveOptionLabel(
+    PRICING_KEYS.INSTALL_ENVS,
+    reservation.installationEnvironment,
+    MockService.getInstallationEnvironments()
+  );
+  const resolvedTextureLabel = reservation.texture
+    ? resolveOptionLabel(PRICING_KEYS.TEXTURES, reservation.texture, MockService.getPanelTextures())
+    : '';
+  const resolvedFinishLabel = reservation.finish
+    ? resolveOptionLabel(PRICING_KEYS.FINISHES, reservation.finish, MockService.getSurfaceFinishes())
+    : '';
   const headerTitle =
     isEarlyStage(reservation) && !reservation.batchNumber
       ? `Queue #${reservation.queuePosition ?? '—'}`
@@ -672,93 +727,93 @@ export const ReservationDetailsPage = () => {
 
             {(['Ready', 'Installed'].includes(reservation.productionStage) ||
               reservation.status === 'Scheduled') && (
-              <CustomSelect
-                variant="button"
-                size="sm"
-                searchable
-                searchPlaceholder="Search approved contractor..."
-                displayLabel={
-                  reservation.assignedContractorName
-                    ? 'Change Contractor'
-                    : 'Assign Contractor'
-                }
-                value={reservation.assignedContractorId || ''}
-                disabled={isSubmitting}
-                align="right"
-                minWidth={240}
-                onChange={async (e) => {
-                  const selectedId = e.target.value;
-                  const chosen = approvedContractors.find((c) => c.id === selectedId);
-                  if (!chosen) return;
-                  const displayName = chosen.contact_name || chosen.company_name;
-
-                  if (
-                    supabase &&
-                    reservation.installationDate &&
-                    reservation.installationTimeSlot
-                  ) {
-                    const { data: conflicts } = await supabase
-                      .from('reservations')
-                      .select('id, customer_name')
-                      .eq('assigned_contractor_id', chosen.id)
-                      .eq('scheduled_date', reservation.installationDate)
-                      .eq('installation_time_slot', reservation.installationTimeSlot)
-                      .neq('id', reservation.id)
-                      .not('status', 'in', '(Cancelled,Completed)')
-                      .limit(1);
-
-                    if (Array.isArray(conflicts) && conflicts.length > 0) {
-                      addToast(
-                        `${displayName} is already booked on ${reservation.installationDate} (${reservation.installationTimeSlot}) for ${conflicts[0].customer_name || 'another customer'}.`,
-                        'error'
-                      );
-                      return;
-                    }
+                <CustomSelect
+                  variant="button"
+                  size="sm"
+                  searchable
+                  searchPlaceholder="Search approved contractor..."
+                  displayLabel={
+                    reservation.assignedContractorName
+                      ? 'Change Contractor'
+                      : 'Assign Contractor'
                   }
+                  value={reservation.assignedContractorId || ''}
+                  disabled={isSubmitting}
+                  align="right"
+                  minWidth={240}
+                  onChange={async (e) => {
+                    const selectedId = e.target.value;
+                    const chosen = approvedContractors.find((c) => c.id === selectedId);
+                    if (!chosen) return;
+                    const displayName = chosen.contact_name || chosen.company_name;
 
-                  await handleUpdateField(
-                    {
-                      assigned_contractor_id: chosen.id,
-                      assigned_contractor_name: displayName,
-                    },
-                    `Assigned contractor ${displayName}`
-                  );
-                  if (reservation.customerId && supabase) {
-                    await supabase
-                      .from('customers')
-                      .update({
+                    if (
+                      supabase &&
+                      reservation.installationDate &&
+                      reservation.installationTimeSlot
+                    ) {
+                      const { data: conflicts } = await supabase
+                        .from('reservations')
+                        .select('id, customer_name')
+                        .eq('assigned_contractor_id', chosen.id)
+                        .eq('scheduled_date', reservation.installationDate)
+                        .eq('installation_time_slot', reservation.installationTimeSlot)
+                        .neq('id', reservation.id)
+                        .not('status', 'in', '(Cancelled,Completed)')
+                        .limit(1);
+
+                      if (Array.isArray(conflicts) && conflicts.length > 0) {
+                        addToast(
+                          `${displayName} is already booked on ${reservation.installationDate} (${reservation.installationTimeSlot}) for ${conflicts[0].customer_name || 'another customer'}.`,
+                          'error'
+                        );
+                        return;
+                      }
+                    }
+
+                    await handleUpdateField(
+                      {
                         assigned_contractor_id: chosen.id,
                         assigned_contractor_name: displayName,
-                      })
-                      .eq('id', reservation.customerId);
-                  }
-                }}
-                options={[
-                  ...approvedContractors
-                    .filter(
-                      (c) =>
-                        !reservation.region ||
-                        !c.region ||
-                        c.region.toLowerCase() === reservation.region.toLowerCase()
-                    )
-                    .map((c) => ({
-                      label: `${c.contact_name || c.company_name}${c.region ? ` · ${c.region}` : ''}`,
-                      value: c.id,
-                    })),
-                  ...approvedContractors
-                    .filter(
-                      (c) =>
-                        reservation.region &&
-                        c.region &&
-                        c.region.toLowerCase() !== reservation.region.toLowerCase()
-                    )
-                    .map((c) => ({
-                      label: `${c.contact_name || c.company_name} · ${c.region} (Other Region)`,
-                      value: c.id,
-                    })),
-                ]}
-              />
-            )}
+                      },
+                      `Assigned contractor ${displayName}`
+                    );
+                    if (reservation.customerId && supabase) {
+                      await supabase
+                        .from('customers')
+                        .update({
+                          assigned_contractor_id: chosen.id,
+                          assigned_contractor_name: displayName,
+                        })
+                        .eq('id', reservation.customerId);
+                    }
+                  }}
+                  options={[
+                    ...approvedContractors
+                      .filter(
+                        (c) =>
+                          !reservation.region ||
+                          !c.region ||
+                          c.region.toLowerCase() === reservation.region.toLowerCase()
+                      )
+                      .map((c) => ({
+                        label: `${c.contact_name || c.company_name}${c.region ? ` · ${c.region}` : ''}`,
+                        value: c.id,
+                      })),
+                    ...approvedContractors
+                      .filter(
+                        (c) =>
+                          reservation.region &&
+                          c.region &&
+                          c.region.toLowerCase() !== reservation.region.toLowerCase()
+                      )
+                      .map((c) => ({
+                        label: `${c.contact_name || c.company_name} · ${c.region} (Other Region)`,
+                        value: c.id,
+                      })),
+                  ]}
+                />
+              )}
 
             {Boolean(reservation.customerEmail) && (
               <Button
@@ -859,75 +914,274 @@ export const ReservationDetailsPage = () => {
             </div>
           </div>
 
-          {/* Unit Configuration */}
-          <div className="p-5 rounded-2xl water-card border border-[#CCD4BE]/70 dark:border-[#384435] bg-gradient-to-br from-[#F8FAF6] to-[#EFF4EB] dark:from-[#1E251E] dark:to-[#171D17] space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs uppercase tracking-wider text-[#465B43] dark:text-[#BFC399] font-bold">
-                Customer Unit Configuration
-              </span>
-              <span className="text-xs px-3 py-0.5 rounded-full bg-[#121417] text-white dark:bg-[#A4A77E] dark:text-[#121417] font-bold">
-                {reservation.tonnage}
-              </span>
+          {/* Segmented Tabs for Unit Configuration & Preliminary Compatibility */}
+          <div className="space-y-3">
+            <div className="p-1 bg-white dark:bg-[#1A1D21] border border-slate-200/90 dark:border-white/10 rounded-xl inline-flex items-center gap-1 overflow-x-auto scrollbar-none max-w-full shadow-2xs">
+              {[
+                { id: 'config', label: 'Unit Configuration', icon: Layers },
+                { id: 'compatibility', label: 'Compatibility Answers', icon: Wrench },
+              ].map((tab) => {
+                const Icon = tab.icon;
+                const isActive = unitTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setUnitTab(tab.id)}
+                    className={`group relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold tracking-tight whitespace-nowrap border transition-colors duration-150 cursor-pointer ${isActive
+                      ? 'bg-[#5A633C] dark:bg-[#A4A77E] text-white dark:text-[#121417] border-[#5A633C] dark:border-[#A4A77E] shadow-xs'
+                      : 'bg-transparent text-slate-600 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-white hover:bg-[#F3F5F0] dark:hover:bg-[#232721]'
+                      }`}
+                  >
+                    <Icon
+                      className={`w-3.5 h-3.5 flex-shrink-0 transition-colors ${isActive
+                        ? 'text-white dark:text-[#121417]'
+                        : 'text-slate-400 dark:text-slate-500 group-hover:text-[#5A633C] dark:group-hover:text-[#A4A77E]'
+                        }`}
+                    />
+                    <span className="font-sans">{tab.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="p-3.5 rounded-xl bg-white/85 dark:bg-[#22262C] border border-white/80 dark:border-[#383E47] shadow-sm">
-                <span className="text-[10.5px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block mb-1">
-                  Airflow Orientation
-                </span>
-                <div className="font-bold text-slate-900 dark:text-white text-sm">
-                  {reservation.configuration}
+            {unitTab === 'config' && (
+              /* Unit Configuration */
+              <div className="p-5 rounded-2xl water-card border border-[#CCD4BE]/70 dark:border-[#384435] bg-gradient-to-br from-[#F8FAF6] to-[#EFF4EB] dark:from-[#1E251E] dark:to-[#171D17] space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs uppercase tracking-wider text-[#465B43] dark:text-[#BFC399] font-bold">
+                    Customer Unit Configuration
+                  </span>
+                  <span className="text-xs px-3 py-0.5 rounded-full bg-[#121417] text-white dark:bg-[#A4A77E] dark:text-[#121417] font-bold">
+                    {reservation.tonnage}
+                  </span>
                 </div>
-              </div>
 
-              <div className="p-3.5 rounded-xl bg-white/85 dark:bg-[#22262C] border border-white/80 dark:border-[#383E47] shadow-sm">
-                <span className="text-[10.5px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block mb-1">
-                  Panel Color
-                </span>
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className="w-6 h-6 rounded-lg border border-black/15 shadow-sm flex-shrink-0"
-                    style={{ backgroundColor: reservation.frontPanelColor }}
-                  />
-                  <div className="min-w-0">
-                    <div className="font-bold text-slate-900 dark:text-white leading-tight truncate">
-                      {reservation.frontPanelColorName}
-                    </div>
-                    <span className="font-mono text-[10.5px] text-[#6D6E71] dark:text-[#8D8E92]">
-                      {reservation.frontPanelColor}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                  <div className="p-3.5 rounded-xl bg-white/85 dark:bg-[#22262C] border border-white/80 dark:border-[#383E47] shadow-sm">
+                    <span className="text-[10.5px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block mb-1">
+                      Tonnage
                     </span>
+                    <div className="font-bold text-slate-900 dark:text-white text-sm">
+                      {reservation.tonnage}
+                    </div>
                   </div>
-                </div>
-              </div>
 
-              <div className="p-3.5 rounded-xl bg-white/85 dark:bg-[#22262C] border border-white/80 dark:border-[#383E47] shadow-sm">
-                <span className="text-[10.5px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block mb-1">
-                  Information Source
-                </span>
-                <div className="font-bold text-slate-900 dark:text-white">
-                  {reservation.informationSource}
-                </div>
-              </div>
+                  <div className="p-3.5 rounded-xl bg-white/85 dark:bg-[#22262C] border border-white/80 dark:border-[#383E47] shadow-sm">
+                    <span className="text-[10.5px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block mb-1">
+                      Airflow Orientation
+                    </span>
+                    <div className="font-bold text-slate-900 dark:text-white text-sm">
+                      {resolvedConfigLabel}
+                    </div>
+                  </div>
 
-              <div className="p-3.5 rounded-xl bg-white/85 dark:bg-[#22262C] border border-white/80 dark:border-[#383E47] shadow-sm">
-                <span className="text-[10.5px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block mb-1">
-                  Installation Environment
-                </span>
-                <div className="font-bold text-slate-900 dark:text-white">
-                  {reservation.installationEnvironment}
+                  <div className="p-3.5 rounded-xl bg-white/85 dark:bg-[#22262C] border border-white/80 dark:border-[#383E47] shadow-sm">
+                    <span className="text-[10.5px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block mb-1">
+                      Panel Color
+                    </span>
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className="w-6 h-6 rounded-lg border border-black/15 shadow-sm flex-shrink-0"
+                        style={{ backgroundColor: reservation.frontPanelColor }}
+                      />
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 dark:text-white leading-tight truncate">
+                          {reservation.frontPanelColorName}
+                        </div>
+                        <span className="font-mono text-[10.5px] text-[#6D6E71] dark:text-[#8D8E92]">
+                          {reservation.frontPanelColor}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-white/85 dark:bg-[#22262C] border border-white/80 dark:border-[#383E47] shadow-sm">
+                    <span className="text-[10.5px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block mb-1">
+                      Information Source
+                    </span>
+                    <div className="font-bold text-slate-900 dark:text-white">
+                      {resolvedSourceLabel}
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-white/85 dark:bg-[#22262C] border border-white/80 dark:border-[#383E47] shadow-sm">
+                    <span className="text-[10.5px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block mb-1">
+                      Installation Environment
+                    </span>
+                    <div className="font-bold text-slate-900 dark:text-white">
+                      {resolvedEnvLabel}
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-white/85 dark:bg-[#22262C] border border-white/80 dark:border-[#383E47] shadow-sm">
+                    <span className="text-[10.5px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block mb-1">
+                      Service Region
+                    </span>
+                    <div className="font-bold text-slate-900 dark:text-white">
+                      {reservation.region}
+                    </div>
+                  </div>
+
+                  {resolvedTextureLabel && (
+                    <div className="p-3.5 rounded-xl bg-white/85 dark:bg-[#22262C] border border-white/80 dark:border-[#383E47] shadow-sm">
+                      <span className="text-[10.5px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block mb-1">
+                        Panel Texture
+                      </span>
+                      <div className="font-bold text-slate-900 dark:text-white">
+                        {resolvedTextureLabel}
+                      </div>
+                    </div>
+                  )}
+
+                  {resolvedFinishLabel && (
+                    <div className="p-3.5 rounded-xl bg-white/85 dark:bg-[#22262C] border border-white/80 dark:border-[#383E47] shadow-sm">
+                      <span className="text-[10.5px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block mb-1">
+                        Surface Finish
+                      </span>
+                      <div className="font-bold text-slate-900 dark:text-white">
+                        {resolvedFinishLabel}
+                      </div>
+                    </div>
+                  )}
                 </div>
+
+                {reservation.compartmentColors && Object.keys(reservation.compartmentColors).length > 0 && (
+                  <div className="p-3.5 rounded-xl bg-white/85 dark:bg-[#22262C] border border-white/80 dark:border-[#383E47] shadow-sm space-y-2">
+                    <span className="text-[10.5px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block">
+                      Compartment Colors
+                    </span>
+                    <div className="flex flex-wrap gap-3 text-xs">
+                      {Object.entries(reservation.compartmentColors).map(([key, colorVal]) => (
+                        <div key={key} className="flex items-center gap-2">
+                          <span
+                            className="w-4 h-4 rounded border border-black/15 flex-shrink-0"
+                            style={{ backgroundColor: typeof colorVal === 'string' ? colorVal : colorVal?.code || '#373A3C' }}
+                          />
+                          <span className="font-medium text-slate-700 dark:text-slate-200 capitalize">
+                            {key}:
+                          </span>
+                          <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                            {typeof colorVal === 'string' ? colorVal : colorVal?.name || colorVal?.code || '—'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
+            )}
+
+            {unitTab === 'compatibility' && (
+              /* Preliminary Compatibility & Customer Site Answers */
+              <div className="p-5 rounded-2xl water-card space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs uppercase tracking-wider text-slate-900 dark:text-white font-bold">
+                    Preliminary Compatibility &amp; Customer Site Selections
+                  </span>
+                  {reservation.preliminaryCompatibility?.verification_status && (
+                    <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold">
+                      {reservation.preliminaryCompatibility.verification_status}
+                    </span>
+                  )}
+                </div>
+
+                {reservation.preliminaryCompatibility?.answers ? (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                      <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#22262C] border border-slate-200/80 dark:border-[#383E47]">
+                        <span className="text-[10.5px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block mb-1">
+                          Space &amp; Clearance
+                        </span>
+                        <div className="font-semibold text-slate-900 dark:text-white">
+                          {reservation.preliminaryCompatibility.answers.space_clearance || '—'}
+                        </div>
+                      </div>
+
+                      <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#22262C] border border-slate-200/80 dark:border-[#383E47]">
+                        <span className="text-[10.5px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block mb-1">
+                          Fuel Source
+                        </span>
+                        <div className="font-semibold text-slate-900 dark:text-white">
+                          {reservation.preliminaryCompatibility.answers.fuel_source || '—'}
+                        </div>
+                      </div>
+
+                      <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#22262C] border border-slate-200/80 dark:border-[#383E47]">
+                        <span className="text-[10.5px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block mb-1">
+                          Electrical Power
+                        </span>
+                        <div className="font-semibold text-slate-900 dark:text-white">
+                          {reservation.preliminaryCompatibility.answers.electrical_power || '—'}
+                        </div>
+                      </div>
+
+                      <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#22262C] border border-slate-200/80 dark:border-[#383E47]">
+                        <span className="text-[10.5px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block mb-1">
+                          Unit Distance / Line Length
+                        </span>
+                        <div className="font-semibold text-slate-900 dark:text-white">
+                          {reservation.preliminaryCompatibility.answers.unit_distance || '—'}
+                        </div>
+                      </div>
+
+                      <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#22262C] border border-slate-200/80 dark:border-[#383E47]">
+                        <span className="text-[10.5px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block mb-1">
+                          Support Platform
+                        </span>
+                        <div className="font-semibold text-slate-900 dark:text-white">
+                          {reservation.preliminaryCompatibility.answers.support_platform || '—'}
+                        </div>
+                      </div>
+
+                      {reservation.preliminaryCompatibility.submitted_at && (
+                        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#22262C] border border-slate-200/80 dark:border-[#383E47]">
+                          <span className="text-[10.5px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block mb-1">
+                            Submitted At
+                          </span>
+                          <div className="font-mono text-slate-900 dark:text-white">
+                            {formatDateTime(reservation.preliminaryCompatibility.submitted_at)}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {Array.isArray(reservation.preliminaryCompatibility.site_visit_items) &&
+                      reservation.preliminaryCompatibility.site_visit_items.length > 0 && (
+                        <div className="pt-2 border-t border-slate-100 dark:border-[#2B3037] space-y-2">
+                          <span className="text-[10.5px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] font-semibold block">
+                            Site Visit Verification Items
+                          </span>
+                          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-700 dark:text-slate-300">
+                            {reservation.preliminaryCompatibility.site_visit_items.map((item, idx) => (
+                              <li
+                                key={idx}
+                                className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#22262C] border border-slate-200/70 dark:border-[#383E47]"
+                              >
+                                {typeof item === 'string' ? item : item?.label || item?.title || JSON.stringify(item)}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                  </>
+                ) : (
+                  <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
+                    No preliminary compatibility answers recorded for this reservation.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
         {/* Right Column */}
         <div className="space-y-5">
-          {/* Customer Profile */}
+          {/* Reservation Contact & Installation Address */}
           <div className="p-5 rounded-2xl water-card space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] font-semibold">
-                Customer Profile
+                Reservation Customer &amp; Service Address
               </span>
               <span className="text-[11px] px-2.5 py-0.5 rounded-md bg-[#F4F6F0] dark:bg-[#22262C] text-[#555D50] dark:text-[#A4A77E] font-semibold">
                 {reservation.region}
@@ -957,10 +1211,52 @@ export const ReservationDetailsPage = () => {
               </div>
               <div className="flex items-start gap-2">
                 <MapPin className="w-3.5 h-3.5 text-[#6D6E71] mt-0.5 flex-shrink-0" />
-                <span>{reservation.address || '—'}</span>
+                <div>
+                  <span className="text-[10px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block">
+                    Installation / Service Address
+                  </span>
+                  <span>{reservation.serviceAddress || reservation.address || '—'}</span>
+                </div>
               </div>
             </div>
           </div>
+
+          {/* Account Holder (Booked By) */}
+          {(reservation.accountName || reservation.accountEmail || reservation.accountPhone || reservation.accountAddress) && (
+            <div className="p-5 rounded-2xl water-card space-y-3">
+              <span className="text-[11px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] font-semibold block">
+                Account Holder (Booked By)
+              </span>
+
+              <div className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
+                <div className="font-bold text-slate-900 dark:text-white text-sm">
+                  {reservation.accountName || '—'}
+                </div>
+                {reservation.accountEmail && (
+                  <div className="text-[#6D6E71] dark:text-[#8D8E92] break-all">
+                    {reservation.accountEmail}
+                  </div>
+                )}
+                {reservation.accountPhone && (
+                  <div className="flex items-center gap-2 pt-1">
+                    <Phone className="w-3.5 h-3.5 text-[#6D6E71] flex-shrink-0" />
+                    <span>{reservation.accountPhone}</span>
+                  </div>
+                )}
+                {reservation.accountAddress && (
+                  <div className="flex items-start gap-2 pt-0.5">
+                    <MapPin className="w-3.5 h-3.5 text-[#6D6E71] mt-0.5 flex-shrink-0" />
+                    <div>
+                      <span className="text-[10px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] block">
+                        Account Profile Address
+                      </span>
+                      <span>{reservation.accountAddress}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Fulfillment, Schedule & Contractor */}
           <div className="p-5 rounded-2xl water-card space-y-3.5">
@@ -1007,10 +1303,10 @@ export const ReservationDetailsPage = () => {
                   </span>
                   {!(['Ready', 'Installed'].includes(reservation.productionStage) ||
                     reservation.status === 'Scheduled') && (
-                    <p className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] mt-1">
-                      Contractor assignment unlocks once stage reaches Ready.
-                    </p>
-                  )}
+                      <p className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] mt-1">
+                        Contractor assignment unlocks once stage reaches Ready.
+                      </p>
+                    )}
                 </div>
               </div>
             </div>
@@ -1028,33 +1324,6 @@ export const ReservationDetailsPage = () => {
               </span>
             </div>
             <Timeline steps={reservation.timeline} />
-          </div>
-
-          {/* Record Metadata */}
-          <div className="p-5 rounded-2xl water-card space-y-3">
-            <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[#6D6E71] dark:text-[#8D8E92] font-semibold">
-              <Clock className="w-3.5 h-3.5" />
-              <span>Record Timestamps</span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 text-[11px]">
-              <div>
-                <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10px]">
-                  Created At
-                </span>
-                <span className="font-mono text-slate-800 dark:text-slate-200">
-                  {formatDateTime(reservation.createdAt)}
-                </span>
-              </div>
-              <div>
-                <span className="text-[#6D6E71] dark:text-[#8D8E92] block text-[10px]">
-                  Updated At
-                </span>
-                <span className="font-mono text-slate-800 dark:text-slate-200">
-                  {formatDateTime(reservation.updatedAt)}
-                </span>
-              </div>
-            </div>
           </div>
         </div>
       </div>

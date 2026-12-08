@@ -18,6 +18,7 @@ import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useApp } from '../../context/AppContext';
 import {
   STATUS_OPTIONS,
+  STAGE_OPTIONS,
   isEarlyStage,
   isMilestoneReady,
   enrichReservationRows,
@@ -30,6 +31,7 @@ export const ReservationsPage = () => {
   const [loadingReservations, setLoadingReservations] = useState(false);
   const [activeFilters, setActiveFilters] = useState({
     status: 'all',
+    productionStage: 'all',
   });
 
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -198,6 +200,13 @@ export const ReservationsPage = () => {
       key: 'status',
       label: 'All Statuses',
       options: STATUS_OPTIONS.map((opt) => ({ label: opt, value: opt })),
+    },
+    {
+      key: 'productionStage',
+      label: 'All Stages',
+      exact: true,
+      minWidth: 235,
+      options: STAGE_OPTIONS.map((opt) => ({ label: opt, value: opt })),
     },
   ];
 

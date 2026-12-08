@@ -260,7 +260,7 @@ export const DataTable = ({
                     options={filterOptions}
                     size={compact ? 'sm' : 'md'}
                     className={`w-full ${compact ? '!h-9' : ''} text-xs font-medium shadow-2xs`}
-                    minWidth={compact ? 130 : 150}
+                    minWidth={f.minWidth || (compact ? 130 : 150)}
                   />
                 </div>
               );
