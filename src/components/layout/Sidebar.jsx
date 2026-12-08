@@ -13,6 +13,7 @@ import {
   Users,
   Calendar,
   MessageSquare,
+  Headphones,
   ShieldAlert,
   CreditCard,
   Settings,
@@ -86,6 +87,7 @@ export const Sidebar = () => {
       items: [
         { path: '/customers', label: 'Customer Management', icon: Users },
         { path: '/inquiries-chatbot', label: 'Inquiries & Chatbot', icon: MessageSquare },
+        { path: '/support-requests', label: 'Support Requests', icon: Headphones },
       ],
     },
     {

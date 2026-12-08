@@ -30,6 +30,7 @@ import {
 } from './mockData';
 
 const STORAGE_KEYS = {
+  SUPPORT_REQUESTS: 'notech_support_requests_v1',
   RESERVATIONS: 'notech_reservations_v1',
   CONTRACTORS: 'notech_contractors_v1',
   APPROVALS: 'notech_approvals_v1',
@@ -582,6 +583,109 @@ export const MockService = {
       return inq;
     });
     saveStored(STORAGE_KEYS.INQUIRIES, updated);
+    return updated;
+  },
+
+  // Website Support Requests ("Send Us a Message" form)
+  getSupportRequests: () => {
+    const defaultRequests = [
+      {
+        id: 'SUP-1041',
+        fullName: 'Marcus Vance',
+        email: 'marcus.vance@vancebuild.com',
+        supportTopic: 'System Selection & Tonnage',
+        batchOrderId: 'NT-Batch-2026-000483',
+        message: 'We are sizing a 4-ton modular unit for a 2,400 sq ft commercial office in Austin. Can you confirm if the dual-compartment configuration supports zone-level telemetry?',
+        status: 'Open',
+        createdAt: '2026-12-08 09:42 AM',
+        replies: [],
+      },
+      {
+        id: 'SUP-1040',
+        fullName: 'Elena Rostova',
+        email: 'elena.r@horizonproperties.io',
+        supportTopic: 'Batch & Reservation Status',
+        batchOrderId: 'NT-Batch-2026-000479',
+        message: 'Checking on the dispatch ETA for our reserved batch of 6 residential units scheduled for Dallas installation next week.',
+        status: 'In Progress',
+        createdAt: '2026-12-07 04:15 PM',
+        replies: [
+          {
+            id: 'rep-1',
+            sender: 'Admin Operations',
+            body: 'Hi Elena, your batch NT-Batch-2026-000479 cleared QC inspection today and is queued for carrier pickup tomorrow morning.',
+            sentAt: '2026-12-07 05:02 PM',
+          },
+        ],
+      },
+      {
+        id: 'SUP-1039',
+        fullName: 'David Chen',
+        email: 'dchen@summitmechanical.net',
+        supportTopic: 'Contractor Installation',
+        batchOrderId: 'NT-Batch-2026-000462',
+        message: 'Need the updated torque specification sheet for the rooftop mounting bracket before our crew arrives on site.',
+        status: 'In Progress',
+        createdAt: '2026-12-06 01:20 PM',
+        replies: [
+          {
+            id: 'rep-2',
+            sender: 'Admin Operations',
+            body: 'Sent the Rev-C mounting spec PDF to your email. Please confirm if you need the 480V wiring diagram as well.',
+            sentAt: '2026-12-06 02:10 PM',
+          },
+        ],
+      },
+      {
+        id: 'SUP-1038',
+        fullName: 'Sarah Jenkins',
+        email: 'sjenkins@greenleafhomes.com',
+        supportTopic: 'Billing & Deposits',
+        batchOrderId: '',
+        message: 'Could you resend the paid deposit receipt for our November reservation? Our accounting team needs it for quarterly reconciliation.',
+        status: 'Resolved',
+        createdAt: '2026-12-05 11:05 AM',
+        replies: [
+          {
+            id: 'rep-3',
+            sender: 'Admin Operations',
+            body: 'Hi Sarah, we have re-issued and emailed the itemized deposit receipt to sjenkins@greenleafhomes.com.',
+            sentAt: '2026-12-05 11:34 AM',
+          },
+        ],
+      },
+    ];
+    return getStoredOrDefault(STORAGE_KEYS.SUPPORT_REQUESTS, defaultRequests);
+  },
+  updateSupportRequestStatus: (id, status) => {
+    const list = MockService.getSupportRequests();
+    const updated = list.map((req) => (req.id === id ? { ...req, status } : req));
+    saveStored(STORAGE_KEYS.SUPPORT_REQUESTS, updated);
+    return updated;
+  },
+  replyToSupportRequest: (id, body, sender = 'Admin Operations') => {
+    const list = MockService.getSupportRequests();
+    const updated = list.map((req) => {
+      if (req.id !== id) return req;
+      const newReply = {
+        id: `rep-${Date.now()}`,
+        sender,
+        body,
+        sentAt: new Date().toLocaleString(),
+      };
+      return {
+        ...req,
+        status: req.status === 'Open' ? 'In Progress' : req.status,
+        replies: [...(req.replies || []), newReply],
+      };
+    });
+    saveStored(STORAGE_KEYS.SUPPORT_REQUESTS, updated);
+    return updated;
+  },
+  deleteSupportRequest: (id) => {
+    const list = MockService.getSupportRequests();
+    const updated = list.filter((req) => req.id !== id);
+    saveStored(STORAGE_KEYS.SUPPORT_REQUESTS, updated);
     return updated;
   },
 
