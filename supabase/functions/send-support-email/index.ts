@@ -1,14 +1,14 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import nodemailer from 'npm:nodemailer@6.9.13';
 
-// Temporary inline SMTP credentials (replace with your actual SMTP details, or use Deno.env.get(...) in production)
-const SMTP_CONFIG = {
-  host: 'smtp.gmail.com',
-  port: 465,
-  secure: true, // true for 465, false for 587
-  user: 'your-support-email@gmail.com',
-  pass: 'your-app-password',
-  from: '"No-Tech HVAC Support" <your-support-email@gmail.com>',
+// Read SMTP credentials securely from Supabase Secrets (never hardcoded in source control)
+const getSmtpConfig = () => {
+  const host = Deno.env.get('SMTP_HOST') || 'smtp.gmail.com';
+  const port = Number(Deno.env.get('SMTP_PORT') || 465);
+  const user = Deno.env.get('SMTP_USER') || '';
+  const pass = Deno.env.get('SMTP_PASS') || '';
+  const from = Deno.env.get('SMTP_FROM') || `"No-Tech HVAC Support" <${user}>`;
+  return { host, port, secure: port === 465, user, pass, from };
 };
 
 const corsHeaders = {
@@ -28,6 +28,14 @@ serve(async (req) => {
       return new Response(
         JSON.stringify({ error: 'Missing required fields: to, message' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const SMTP_CONFIG = getSmtpConfig();
+    if (!SMTP_CONFIG.user || !SMTP_CONFIG.pass) {
+      return new Response(
+        JSON.stringify({ error: 'SMTP_USER or SMTP_PASS secret is not configured in Supabase.' }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
