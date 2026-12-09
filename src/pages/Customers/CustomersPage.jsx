@@ -26,11 +26,12 @@ import {
   Calendar,
   Clock,
   DollarSign,
+  CreditCard,
   Wrench,
   Layers,
   Box,
   ClipboardCheck,
-  ExternalLink,
+  ArrowRight,
   ChevronRight,
   Shield,
   FileText,
@@ -168,7 +169,9 @@ export const CustomersPage = () => {
     let active = true;
     const loadCustomerReservations = async () => {
       if (viewMode !== 'profile' || !selectedCust?.id || !isSupabaseConfigured || !supabase) {
-        if (active) setCustomerReservations([]);
+        if (active) {
+          setCustomerReservations([]);
+        }
         return;
       }
       setLoadingReservations(true);
@@ -179,11 +182,14 @@ export const CustomersPage = () => {
           .eq('customer_id', selectedCust.id)
           .order('created_at', { ascending: false });
 
-        if (!error && active) {
-          setCustomerReservations(data || []);
+        const rows = !error && Array.isArray(data) ? data : [];
+        if (active) {
+          setCustomerReservations(rows);
         }
       } catch {
-        if (active) setCustomerReservations([]);
+        if (active) {
+          setCustomerReservations([]);
+        }
       } finally {
         if (active) setLoadingReservations(false);
       }
@@ -1855,9 +1861,46 @@ export const CustomersPage = () => {
                           </span>
                         </div>
                       </div>
+                      <div className="pt-2 border-t border-slate-100 dark:border-[#2B3037] flex justify-end">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(`/payments?reservation=${res.id}`);
+                          }}
+                          className="text-[11px] font-semibold text-[#5A633C] dark:text-[#A4A77E] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <span>View Transactions</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
+              </div>
+
+              {/* Lightweight Link to Unified Payments & Transactions Hub */}
+              <div className="water-card p-5 rounded-2xl border border-white/80 dark:border-white/10 shadow-water flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <CreditCard className="w-4 h-4 text-[#73784F] dark:text-[#A4A77E] flex-shrink-0" />
+                  <div className="text-xs">
+                    <span className="font-semibold text-slate-900 dark:text-white block">
+                      Full Payment &amp; Stripe History
+                    </span>
+                    <span className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92]">
+                      Inspect deposits, balance charges, service swaps, and refunds for {selectedCust.name}.
+                    </span>
+                  </div>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => navigate(`/payments?customer=${encodeURIComponent(selectedCust.name || selectedCust.id)}`)}
+                  className="flex-shrink-0"
+                >
+                  <span>View Transactions</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Button>
               </div>
             </div>
           );

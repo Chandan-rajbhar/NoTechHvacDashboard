@@ -36,7 +36,7 @@ const ROUTE_LABELS = {
   '/data-room': 'Data Room',
   '/users-roles': 'User Management',
   '/admin-profile': 'Admin Profile',
-  '/payments': 'Payments & Deposits',
+  '/payments': 'Payments & Transactions',
   '/settings': 'Console Settings',
 };
 

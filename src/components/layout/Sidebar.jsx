@@ -106,7 +106,7 @@ export const Sidebar = () => {
       group: 'ADMINISTRATION',
       items: [
         { path: '/users-roles', label: 'User Management', icon: ShieldAlert },
-        { path: '/payments', label: 'Payments & Deposits', icon: CreditCard },
+        { path: '/payments', label: 'Payments & Transactions', icon: CreditCard },
       ],
     },
     {

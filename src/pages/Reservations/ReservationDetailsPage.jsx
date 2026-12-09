@@ -10,6 +10,8 @@ import {
   Wrench,
   Clock,
   DollarSign,
+  CreditCard,
+  ArrowRight,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { HeaderIconBox } from '../../components/common/HeaderIconBox';
@@ -912,6 +914,30 @@ export const ReservationDetailsPage = () => {
                 Remaining upon fulfillment
               </span>
             </div>
+          </div>
+
+          {/* Lightweight Link to Unified Transactions Hub */}
+          <div className="p-4 rounded-2xl water-card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <CreditCard className="w-4 h-4 text-[#73784F] dark:text-[#A4A77E] flex-shrink-0" />
+              <div className="text-xs">
+                <span className="font-semibold text-slate-900 dark:text-white block">
+                  Payment &amp; Stripe Reconciliation
+                </span>
+                <span className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92]">
+                  View deposit, balance settlements, and Stripe logs for this reservation.
+                </span>
+              </div>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => navigate(`/payments?reservation=${reservation.id}`)}
+              className="flex-shrink-0"
+            >
+              <span>View Transactions</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Button>
           </div>
 
           {/* Segmented Tabs for Unit Configuration & Preliminary Compatibility */}
