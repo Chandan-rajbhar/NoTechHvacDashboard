@@ -1,19 +1,23 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import nodemailer from 'npm:nodemailer@6.9.13';
 
-// Read SMTP credentials securely from Supabase Secrets (never hardcoded in source control)
+// Read SMTP credentials from Supabase Secrets, with fallback to configured defaults
 const getSmtpConfig = () => {
   const host = Deno.env.get('SMTP_HOST') || 'smtp.gmail.com';
-  const port = Number(Deno.env.get('SMTP_PORT') || 465);
-  const user = Deno.env.get('SMTP_USER') || '';
-  const pass = Deno.env.get('SMTP_PASS') || '';
-  const from = Deno.env.get('SMTP_FROM') || `"No-Tech HVAC Support" <${user}>`;
-  return { host, port, secure: port === 465, user, pass, from };
+  const port = Number(Deno.env.get('SMTP_PORT') || 587);
+  const secureEnv = Deno.env.get('SMTP_SECURE');
+  const secure = secureEnv !== undefined ? secureEnv === 'true' : port === 465;
+  const user = Deno.env.get('SMTP_USER') || 'highlandergoldsilver@gmail.com';
+  const pass = Deno.env.get('SMTP_PASS') || 'ulcbcknqxtivddqd';
+  const fromEmail = Deno.env.get('FROM_EMAIL') || Deno.env.get('SMTP_FROM') || 'highlandergoldsilver@gmail.com';
+  const from = `"No-Tech HVAC Support" <${fromEmail}>`;
+  return { host, port, secure, user, pass, from };
 };
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
 serve(async (req) => {

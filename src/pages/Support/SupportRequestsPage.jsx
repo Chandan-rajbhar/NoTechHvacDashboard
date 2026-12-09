@@ -15,6 +15,7 @@ import { DataTable } from '../../components/common/DataTable';
 import { MockService } from '../../data/mockService';
 import { useApp } from '../../context/AppContext';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { sendSupportEmail } from '../../lib/emailService';
 import {
   STATUS_OPTIONS,
   ROLE_OPTIONS,
@@ -209,17 +210,15 @@ export const SupportRequestsPage = () => {
       setSelectedRequest(updatedRow);
 
       if (replyMode === 'email') {
-        const { error: fnError } = await supabase.functions.invoke('send-support-email', {
-          body: {
-            to: selectedRequest.email,
-            subject: `Re: [${selectedRequest.id}] ${selectedRequest.supportTopic}`,
-            message: body,
-            customerName: selectedRequest.fullName,
-          },
+        const emailResult = await sendSupportEmail({
+          to: selectedRequest.email,
+          subject: `Re: [${selectedRequest.id}] ${selectedRequest.supportTopic}`,
+          message: body,
+          customerName: selectedRequest.fullName,
         });
-        if (fnError) {
+        if (!emailResult.ok) {
           addToast(
-            `Reply saved, but SMTP email failed: ${fnError.message || 'Deploy send-support-email function'}`,
+            `Reply saved, but SMTP email failed: ${emailResult.error || 'Deploy send-support-email function'}`,
             'warning'
           );
           setReplyText('');

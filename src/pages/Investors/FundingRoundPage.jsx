@@ -501,11 +501,10 @@ export const FundingRoundPage = () => {
               type="submit"
               form="start-new-round-form"
               disabled={isActiveRoundOpen}
-              className={`px-5 py-2 rounded-xl font-semibold shadow-sm text-xs transition-all ${
-                isActiveRoundOpen
+              className={`px-5 py-2 rounded-xl font-semibold shadow-sm text-xs transition-all ${isActiveRoundOpen
                   ? 'bg-slate-300 dark:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-not-allowed'
                   : 'clean-pill-active cursor-pointer'
-              }`}
+                }`}
             >
               Start Round
             </button>
