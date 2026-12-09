@@ -360,27 +360,36 @@ export const PopularTopicsPage = () => {
 
   const columns = [
     {
-      key: 'sortOrder',
-      label: '#',
-      sortable: true,
-      render: (val) => <span className="font-mono text-xs font-bold text-slate-500">{val}</span>,
-    },
-    {
-      key: 'title',
-      label: 'Topic / Guide',
-      sortable: true,
-      render: (val, row) => (
-        <div className="min-w-[200px]">
-          <div className="text-xs font-bold text-slate-900 dark:text-white">{val}</div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
-            {row.summary}
-          </div>
+      key: 'guideIcon',
+      label: 'Guide',
+      render: () => (
+        <div className="w-8 h-8 rounded-xl bg-[#9CB35F]/15 border border-[#9CB35F]/30 flex items-center justify-center text-[#4E5434] dark:text-[#D8E6AF]">
+          <BookOpen className="w-4 h-4" />
         </div>
       ),
     },
     {
+      key: 'title',
+      label: 'Topic',
+      sortable: true,
+      render: (val) => (
+        <span className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
+          {val}
+        </span>
+      ),
+    },
+    {
+      key: 'summary',
+      label: 'Summary',
+      render: (val) => (
+        <span className="text-xs text-slate-600 dark:text-slate-300 line-clamp-1 max-w-sm">
+          {val}
+        </span>
+      ),
+    },
+    {
       key: 'points',
-      label: 'Checklist Points',
+      label: 'Points',
       render: (val) => (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/10 text-[11px] font-mono font-semibold text-slate-700 dark:text-slate-300">
           <ListChecks className="w-3 h-3 text-[#9CB35F]" />
@@ -394,12 +403,17 @@ export const PopularTopicsPage = () => {
       sortable: true,
       render: (val) => (
         <span
-          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold border ${
+          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold border ${
             val === 'Published'
               ? 'bg-[#9CB35F]/20 text-[#3F4F3B] dark:text-[#D8E6AF] border-[#9CB35F]/40'
               : 'bg-slate-200/80 text-slate-600 dark:bg-white/10 dark:text-slate-300 border-slate-300 dark:border-white/15'
           }`}
         >
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              val === 'Published' ? 'bg-[#9CB35F]' : 'bg-slate-400'
+            }`}
+          />
           {val}
         </span>
       ),
@@ -437,13 +451,6 @@ export const PopularTopicsPage = () => {
           </button>
         }
       />
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiCard title="Total Guides" value={kpis.total} subtitle="Popular topics configured" icon={BookOpen} />
-        <KpiCard title="Published" value={kpis.published} subtitle="Visible on website" icon={CheckCircle2} />
-        <KpiCard title="Drafts" value={kpis.draft} subtitle="Hidden from website" icon={EyeOff} />
-        <KpiCard title="Total Points" value={kpis.totalPoints} subtitle="Checklist items across guides" icon={ListChecks} />
-      </div>
 
       <DataTable
         data={filteredTopics}
