@@ -1543,7 +1543,7 @@ export const CustomersPage = () => {
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0]">
-                          Queue #{res.queue_position ?? '—'}
+                          {res.reservation_code || `Reservation ${String(res.id).slice(0, 8).toUpperCase()}`}
                         </span>
                         <span className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-300">
                           {res.batch_code || 'Not Batched'}
@@ -1634,7 +1634,7 @@ export const CustomersPage = () => {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0]">
-                      Queue #{res.queue_position ?? '—'}
+                      {res.reservation_code || `Reservation ${String(res.id).slice(0, 8).toUpperCase()}`}
                     </span>
                     <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#121417] text-white dark:bg-[#A4A77E] dark:text-[#121417] font-bold">
                       {res.tonnage || '3.0 Ton'}
@@ -1706,7 +1706,7 @@ export const CustomersPage = () => {
                     </div>
 
                     <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Queue #{res.queue_position ?? '—'} · {res.tonnage || '3.0 Ton'}
+                      {res.reservation_code || 'Reservation'} · {res.tonnage || '3.0 Ton'}
                     </div>
 
                     <div>
@@ -1760,7 +1760,7 @@ export const CustomersPage = () => {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0]">
-                      Queue #{res.queue_position ?? '—'}
+                      {res.reservation_code || `Reservation ${String(res.id).slice(0, 8).toUpperCase()}`}
                     </span>
                     <StatusPill status={res.status || 'Scheduled'} size="xs" />
                   </div>
@@ -1840,7 +1840,7 @@ export const CustomersPage = () => {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0]">
-                          Queue #{res.queue_position ?? '—'}
+                          {res.reservation_code || `Reservation ${String(res.id).slice(0, 8).toUpperCase()}`}
                         </span>
                         <StatusPill status={res.fee_status || 'Pending'} size="xs" />
                       </div>

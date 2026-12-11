@@ -91,10 +91,10 @@ export const mapDbPaymentToUi = (row, reservationById = new Map()) => {
   }
 
   const transactionCode =
-    row?.receipt_number ||
     row?.transaction_id ||
-    row?.transaction_ref ||
     row?.transaction_reference ||
+    row?.receipt_number ||
+    row?.transaction_ref ||
     (row?.id ? `TX-${String(row.id).slice(0, 8).toUpperCase()}` : 'TXN');
 
   const timestampRaw = row?.paid_at || row?.payment_date || row?.created_at || '';
@@ -103,6 +103,7 @@ export const mapDbPaymentToUi = (row, reservationById = new Map()) => {
     id: row?.id,
     transactionCode,
     receiptNumber: row?.receipt_number || '',
+    receiptUrl: gw?.receipt_url || '',
     stripeRef,
     date: formatPaymentTimestamp(timestampRaw),
     rawDate: timestampRaw,
@@ -113,8 +114,11 @@ export const mapDbPaymentToUi = (row, reservationById = new Map()) => {
     customerEmail: linkedRes?.customer_email || '',
     customerId: linkedRes?.customer_id || row?.customer_id || null,
     reservationId: row?.reservation_id || linkedRes?.id || null,
-    queuePosition: linkedRes?.queue_position ?? null,
-    batch: linkedRes?.batch_code || linkedRes?.batch_number || (linkedRes?.queue_position ? `Queue #${linkedRes.queue_position}` : '—'),
+    reservationCode:
+      linkedRes?.reservation_code ||
+      linkedRes?.reservation_code ||
+      (row?.reservation_id ? `NT-RES-${String(row.reservation_id).replace(/-/g, '').slice(0, 6).toUpperCase()}` : ''),
+    batch: linkedRes?.batch_code || linkedRes?.batch_number || '—',
     amount: Number(row?.amount || 0),
     currency: String(row?.currency || 'USD').toUpperCase(),
     paymentType,
@@ -138,7 +142,7 @@ export async function fetchAllPayments() {
   // Attempt embedded reservation join first; fall back cleanly if FK isn't present in schema cache
   const { data, error } = await supabase
     .from('payments')
-    .select('*, reservation:reservations(id, batch_code, batch_number, queue_position, customer_id, customer_name, customer_email, fee_status)')
+    .select('*, reservation:reservations(id, reservation_code, batch_code, batch_number, customer_id, customer_name, customer_email, fee_status, created_at)')
     .order('created_at', { ascending: false });
 
   if (!error && Array.isArray(data)) {
@@ -159,7 +163,7 @@ export async function fetchAllPayments() {
   if (reservationIds.length > 0) {
     const { data: resRows } = await supabase
       .from('reservations')
-      .select('id, batch_code, batch_number, queue_position, customer_id, customer_name, customer_email, fee_status')
+      .select('id, reservation_code, batch_code, batch_number, customer_id, customer_name, customer_email, fee_status, created_at')
       .in('id', reservationIds);
     (resRows || []).forEach((r) => resMap.set(r.id, r));
   }
@@ -289,4 +293,34 @@ export async function deletePaymentInSupabase(paymentId) {
   }
   const { error } = await supabase.from('payments').delete().eq('id', paymentId);
   if (error) throw error;
+}
+
+/**
+ * Issues a Stripe refund via the `refund-payment` Edge Function when a Stripe PaymentIntent is linked,
+ * or falls back cleanly to updating status in Supabase for legacy non-Stripe records.
+ */
+export async function refundPaymentViaStripe(paymentRow) {
+  if (!paymentRow?.id || !isSupabaseConfigured || !supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+
+  const piId =
+    paymentRow?.gatewayResponse?.payment_intent_id ||
+    (String(paymentRow?.stripeRef || '').startsWith('pi_') ? paymentRow.stripeRef : null);
+
+  if (piId && String(piId).startsWith('pi_')) {
+    const { data, error } = await supabase.functions.invoke('refund-payment', {
+      body: { paymentId: paymentRow.id },
+    });
+    if (error) {
+      throw new Error(error.message || 'Stripe refund Edge Function failed.');
+    }
+    if (data?.error) {
+      throw new Error(data.error);
+    }
+    return data;
+  }
+
+  const updated = await updatePaymentInSupabase(paymentRow.id, { status: 'Refunded' });
+  return { refunded: true, stripeRefundId: null, payment: updated };
 }

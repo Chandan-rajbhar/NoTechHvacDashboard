@@ -36,7 +36,7 @@ import { useApp } from '../../context/AppContext';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import {
   fetchAllPayments,
-  updatePaymentInSupabase,
+  refundPaymentViaStripe,
   formatPaymentMoney,
 } from '../../lib/paymentsService';
 
@@ -230,7 +230,7 @@ export const PaymentsPage = () => {
               }}
               className="font-sans text-xs font-semibold text-[#73784F] dark:text-[#A4A77E] hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
-              <span>#{String(row.reservationId).slice(0, 8).toUpperCase()}</span>
+              <span>{row.reservationCode || `#${String(row.reservationId).slice(0, 8).toUpperCase()}`}</span>
               <ExternalLink className="w-3 h-3 flex-shrink-0" />
             </button>
           ) : (
@@ -310,8 +310,9 @@ export const PaymentsPage = () => {
 
   const handleRefund = async (row) => {
     try {
+      let refundRes = null;
       if (isSupabaseConfigured) {
-        await updatePaymentInSupabase(row.id, { status: 'Refunded' });
+        refundRes = await refundPaymentViaStripe(row);
         await loadPayments();
       } else {
         MockService.refundPayment(row.id);
@@ -320,9 +321,125 @@ export const PaymentsPage = () => {
       if (viewingPayment?.id === row.id) {
         setViewingPayment({ ...viewingPayment, status: 'Refunded' });
       }
-      addToast(`Transaction ${row.transactionCode || row.id} marked Refunded (${formatPaymentMoney(row.amount)})`, 'info');
+      const suffix = refundRes?.stripeRefundId ? ` · Stripe ${refundRes.stripeRefundId}` : '';
+      addToast(`Transaction ${row.transactionCode || row.id} refunded (${formatPaymentMoney(row.amount)})${suffix}`, 'info');
     } catch (err) {
-      addToast(err?.message || 'Failed to mark payment refunded', 'error');
+      addToast(err?.message || 'Failed to refund payment', 'error');
+    }
+  };
+
+  const handleDownloadReceipt = async (payment) => {
+    if (!payment) return;
+    try {
+      const { jsPDF } = await import('jspdf');
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const margin = 44;
+      const contentWidth = pageWidth - margin * 2;
+
+      // Header band
+      doc.setFillColor(248, 250, 246);
+      doc.rect(0, 0, pageWidth, 108, 'F');
+      doc.setDrawColor(226, 232, 240);
+      doc.line(0, 108, pageWidth, 108);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(16);
+      doc.setTextColor(30, 34, 39);
+      doc.text('NO-TECH HVAC SYSTEMS', margin, 48);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text('Official Payment Receipt', margin, 68);
+
+      // Status pill
+      const statusText = String(payment.status || 'Paid').toUpperCase();
+      doc.setFillColor(236, 253, 245);
+      doc.setDrawColor(167, 243, 208);
+      doc.roundedRect(pageWidth - margin - 84, 36, 84, 24, 12, 12, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(4, 120, 87);
+      doc.text(statusText, pageWidth - margin - 42, 51, { align: 'center' });
+
+      // Amount section
+      let y = 148;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text(
+        `${String(payment.paymentType || 'Deposit').toUpperCase()} · ${String(payment.currency || 'USD').toUpperCase()}`,
+        margin,
+        y
+      );
+
+      y += 28;
+      doc.setFontSize(28);
+      doc.setTextColor(30, 34, 39);
+      doc.text(formatPaymentMoney(payment.amount), margin, y);
+
+      y += 22;
+      doc.setDrawColor(226, 232, 240);
+      doc.line(margin, y, pageWidth - margin, y);
+
+      // Detail rows
+      const rows = [
+        ['Receipt Number', payment.receiptNumber || '—'],
+        ['Transaction ID', payment.transactionCode || payment.id || '—'],
+        ['Stripe Reference', payment.stripeRef || '—'],
+        [
+          'Customer',
+          `${payment.customer || 'Customer'}${payment.customerEmail ? ` (${payment.customerEmail})` : ''}`,
+        ],
+        [
+          'Reservation & Batch',
+          `${payment.reservationCode || (payment.reservationId ? `#${String(payment.reservationId).slice(0, 8).toUpperCase()}` : 'Unlinked')} · ${payment.batch || 'Pending Assignment'}`,
+        ],
+        ['Payment Method', payment.method || 'Credit Card'],
+        ['Origin', payment.origin || 'App'],
+        ['Payment Date', payment.paidAt || payment.date || '—'],
+      ];
+
+      y += 26;
+      rows.forEach(([label, value], idx) => {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text(label, margin, y);
+
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(30, 34, 39);
+        const wrapped = doc.splitTextToSize(String(value), contentWidth * 0.58);
+        doc.text(wrapped, pageWidth - margin, y, { align: 'right' });
+
+        const rowHeight = Math.max(1, wrapped.length) * 14 + 14;
+        if (idx < rows.length - 1) {
+          doc.setDrawColor(241, 245, 249);
+          doc.line(margin, y + rowHeight - 16, pageWidth - margin, y + rowHeight - 16);
+        }
+        y += rowHeight;
+      });
+
+      // Footer
+      doc.setDrawColor(226, 232, 240);
+      doc.line(margin, y + 12, pageWidth - margin, y + 12);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text(
+        `No-Tech HVAC Systems · Generated ${new Date().toLocaleDateString('en-US')}`,
+        pageWidth / 2,
+        y + 34,
+        { align: 'center' }
+      );
+
+      const safeRef = String(payment.receiptNumber || payment.transactionCode || payment.id || 'receipt')
+        .replace(/[^a-zA-Z0-9_-]/g, '-');
+      doc.save(`NoTech-Receipt-${safeRef}.pdf`);
+      addToast('Receipt PDF downloaded', 'success');
+    } catch (err) {
+      addToast(err?.message || 'Unable to generate receipt PDF', 'error');
     }
   };
 
@@ -331,7 +448,7 @@ export const PaymentsPage = () => {
       addToast('No payment records to export', 'info');
       return;
     }
-    const headers = ['Transaction ID', 'Timestamp', 'Customer', 'Batch/Queue', 'Type', 'Origin', 'Amount', 'Method', 'Stripe Reference', 'Status'];
+    const headers = ['Transaction ID', 'Timestamp', 'Customer', 'Reservation/Batch', 'Type', 'Origin', 'Amount', 'Method', 'Stripe Reference', 'Status'];
     const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
     const rows = displayedPayments.map((p) =>
       [
@@ -377,7 +494,7 @@ export const PaymentsPage = () => {
       <PageHeader
         compact
         icon={CreditCard}
-        title="Payments & Transactions"
+        title="Transactions"
         subtitle="Unified ledger for deposits, balance settlements, service/swap charges, and Stripe reconciliation."
         actions={
           <Button
@@ -523,17 +640,29 @@ export const PaymentsPage = () => {
         icon={CreditCard}
         footer={
           <div className="flex items-center justify-between gap-2.5 w-full">
-            {viewingPayment?.status === 'Paid' ? (
-              <Button
-                variant="secondary"
-                size="md"
-                icon={RotateCcw}
-                onClick={() => handleRefund(viewingPayment)}
-                className="!text-red-600/80 dark:!text-red-400/80 !border-slate-200 dark:!border-[#383E47] hover:!border-red-200 dark:hover:!border-red-900/50 hover:!bg-red-50/60 dark:hover:!bg-red-950/30 font-medium shadow-none"
-              >
-                Refund Payment
-              </Button>
-            ) : <div />}
+            <div className="flex items-center gap-2">
+              {viewingPayment?.status === 'Paid' && (
+                <Button
+                  variant="secondary"
+                  size="md"
+                  icon={RotateCcw}
+                  onClick={() => handleRefund(viewingPayment)}
+                  className="!text-red-600/80 dark:!text-red-400/80 !border-slate-200 dark:!border-[#383E47] hover:!border-red-200 dark:hover:!border-red-900/50 hover:!bg-red-50/60 dark:hover:!bg-red-950/30 font-medium shadow-none"
+                >
+                  Refund Payment
+                </Button>
+              )}
+              {(viewingPayment?.status === 'Paid' || viewingPayment?.status === 'Refunded') && (
+                <Button
+                  variant="secondary"
+                  size="md"
+                  icon={Download}
+                  onClick={() => handleDownloadReceipt(viewingPayment)}
+                >
+                  Download Receipt
+                </Button>
+              )}
+            </div>
             <Button
               variant="secondary"
               size="md"
@@ -550,7 +679,7 @@ export const PaymentsPage = () => {
         {viewingPayment && (
           <div className="space-y-4 text-sm font-sans">
             {/* Hero Transaction Summary Card */}
-            <div className="p-5 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-[#F8FAF6]/70 dark:bg-[#1E2228] shadow-2xs">
+            <div className="p-5 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-gradient-to-br from-[#F8FAF6] to-white dark:from-[#1E2228] dark:to-[#22262C] shadow-2xs">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3.5 min-w-0">
                   <HeaderIconBox icon={CreditCard} size="lg" />
@@ -565,101 +694,106 @@ export const PaymentsPage = () => {
                 </div>
                 <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
                   <StatusPill status={viewingPayment.status} size="xs" />
-                  <div className="flex items-center gap-1">
-                    <BadgePill variant={getTypeBadgeVariant(viewingPayment.paymentType)}>
-                      {viewingPayment.paymentType || 'Deposit'}
-                    </BadgePill>
-                    <BadgePill variant={getOriginBadgeVariant(viewingPayment.origin)} dot={false}>
-                      {viewingPayment.origin || 'App'}
-                    </BadgePill>
-                  </div>
+                  <BadgePill variant={getOriginBadgeVariant(viewingPayment.origin)} dot={false}>
+                    {viewingPayment.origin || 'App'}
+                  </BadgePill>
                 </div>
               </div>
 
-              <div className="mt-4 pt-3.5 border-t border-slate-200/70 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+              <div className="mt-4 pt-3 border-t border-slate-200/70 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-slate-800 dark:text-slate-200">
                   {viewingPayment.transactionCode || viewingPayment.id}
                 </span>
-                <span>{viewingPayment.date}</span>
+                <span className="text-slate-500 dark:text-slate-400">
+                  {viewingPayment.date}
+                </span>
               </div>
             </div>
 
             {/* Payment & Gateway Settlement */}
-            <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-3">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Payment &amp; Gateway Settlement
-              </p>
+            <div className="rounded-2xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1E2228] overflow-hidden shadow-2xs">
+              <div className="px-4 py-2.5 bg-slate-50/80 dark:bg-[#22262C] border-b border-slate-200/70 dark:border-white/10 flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Payment &amp; Gateway
+                </span>
+                <BadgePill variant={getTypeBadgeVariant(viewingPayment.paymentType)}>
+                  {viewingPayment.paymentType || 'Deposit'}
+                </BadgePill>
+              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center gap-3 shadow-2xs">
-                  <div className="w-8 h-8 rounded-lg bg-[#A4A77E]/15 text-[#5E633C] dark:text-[#C5CAB0] flex items-center justify-center flex-shrink-0">
-                    <CreditCard className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
-                      Payment Method
+              <div className="divide-y divide-slate-100 dark:divide-white/5 text-xs">
+                <div className="px-4 py-3 flex items-center justify-between gap-3">
+                  <span className="text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                    <CreditCard className="w-3.5 h-3.5 text-[#5E633C] dark:text-[#C5CAB0]" />
+                    <span>Payment Method</span>
+                  </span>
+                  <span className="font-semibold text-slate-900 dark:text-white text-right">
+                    {viewingPayment.method || 'Credit Card'}
+                  </span>
+                </div>
+
+                <div className="px-4 py-3 flex items-center justify-between gap-3">
+                  <span className="text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                    <FileText className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Receipt Number</span>
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-slate-900 dark:text-white text-right">
+                      {viewingPayment.receiptNumber || '—'}
                     </span>
-                    <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate block mt-0.5">
-                      {viewingPayment.method || 'Credit Card'}
-                    </span>
+                    {viewingPayment.receiptUrl && (
+                      <a
+                        href={viewingPayment.receiptUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5E633C] dark:text-[#C5CAB0] hover:underline"
+                      >
+                        <span>Stripe</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center gap-3 shadow-2xs">
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#2B3037] text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
-                    <FileText className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
-                      Receipt Number
+                <div className="px-4 py-3 flex items-center justify-between gap-3">
+                  <span className="text-slate-500 dark:text-slate-400 flex items-center gap-2 shrink-0">
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#5E633C] dark:text-[#C5CAB0]" />
+                    <span>Stripe Reference{viewingPayment.gateway ? ` (${viewingPayment.gateway})` : ''}</span>
+                  </span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-semibold text-slate-900 dark:text-white truncate max-w-[190px]">
+                      {viewingPayment.stripeRef || '—'}
                     </span>
-                    <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate block mt-0.5">
-                      {viewingPayment.receiptNumber || viewingPayment.transactionCode || '—'}
-                    </span>
+                    {viewingPayment.stripeRef && viewingPayment.stripeRef !== '—' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(String(viewingPayment.stripeRef));
+                          setCopiedRef(true);
+                          addToast('Reference copied', 'info');
+                          setTimeout(() => setCopiedRef(false), 1800);
+                        }}
+                        title="Copy reference"
+                        className="p-1.5 rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-white/5 transition-colors flex-shrink-0 cursor-pointer"
+                      >
+                        {copiedRef ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                      </button>
+                    )}
                   </div>
-                </div>
-
-                <div className="sm:col-span-2 p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center justify-between gap-3 shadow-2xs">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-[#A4A77E]/15 text-[#5E633C] dark:text-[#C5CAB0] flex items-center justify-center flex-shrink-0">
-                      <ShieldCheck className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
-                        Stripe / Gateway Reference{viewingPayment.gateway ? ` (${viewingPayment.gateway})` : ''}
-                      </span>
-                      <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white break-all block mt-0.5">
-                        {viewingPayment.stripeRef || '—'}
-                      </span>
-                    </div>
-                  </div>
-                  {viewingPayment.stripeRef && viewingPayment.stripeRef !== '—' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(String(viewingPayment.stripeRef));
-                        setCopiedRef(true);
-                        addToast('Reference copied', 'info');
-                        setTimeout(() => setCopiedRef(false), 1800);
-                      }}
-                      title="Copy reference"
-                      className="p-2 rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-white/5 transition-colors flex-shrink-0 cursor-pointer"
-                    >
-                      {copiedRef ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                    </button>
-                  )}
                 </div>
               </div>
             </div>
 
             {/* Associated Customer & Reservation */}
-            <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-3">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Customer &amp; Reservation
-              </p>
+            <div className="rounded-2xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1E2228] overflow-hidden shadow-2xs">
+              <div className="px-4 py-2.5 bg-slate-50/80 dark:bg-[#22262C] border-b border-slate-200/70 dark:border-white/10">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Customer &amp; Reservation
+                </span>
+              </div>
 
-              <div className="space-y-2.5">
-                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center justify-between gap-3 shadow-2xs">
+              <div className="divide-y divide-slate-100 dark:divide-white/5">
+                <div className="px-4 py-3 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <Avatar name={viewingPayment.customer} size="sm" rounded="full" />
                     <div className="min-w-0">
@@ -685,19 +819,21 @@ export const PaymentsPage = () => {
                   </Button>
                 </div>
 
-                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center justify-between gap-3 shadow-2xs">
+                <div className="px-4 py-3 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#2B3037] text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
                       <Hash className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
                       <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
-                        Reservation &amp; Production Batch
+                        Reservation &amp; Batch
                       </span>
-                      <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate block mt-0.5">
-                        {viewingPayment.reservationId
-                          ? `#${String(viewingPayment.reservationId).slice(0, 8).toUpperCase()}`
-                          : 'Unlinked'} · {viewingPayment.batch || '—'}
+                      <span className="text-xs font-semibold text-slate-900 dark:text-white truncate block mt-0.5">
+                        {viewingPayment.reservationCode ||
+                          (viewingPayment.reservationId
+                            ? `#${String(viewingPayment.reservationId).slice(0, 8).toUpperCase()}`
+                            : 'Unlinked')}{' '}
+                        · {viewingPayment.batch || 'Pending Assignment'}
                       </span>
                     </div>
                   </div>
@@ -721,57 +857,47 @@ export const PaymentsPage = () => {
 
             {/* Lifecycle Timestamps */}
             {(viewingPayment.createdAt || viewingPayment.paidAt || viewingPayment.refundedAt) && (
-              <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-slate-50/70 dark:bg-[#1E2228] space-y-3">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Lifecycle Timestamps
-                </p>
+              <div className="rounded-2xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1E2228] overflow-hidden shadow-2xs">
+                <div className="px-4 py-2.5 bg-slate-50/80 dark:bg-[#22262C] border-b border-slate-200/70 dark:border-white/10">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Timeline
+                  </span>
+                </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="divide-y divide-slate-100 dark:divide-white/5 text-xs">
                   {viewingPayment.createdAt && (
-                    <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center gap-3 shadow-2xs">
-                      <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#2B3037] text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
-                        <Calendar className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
-                          Created At
-                        </span>
-                        <span className="text-xs font-semibold text-slate-900 dark:text-white truncate block mt-0.5">
-                          {viewingPayment.createdAt}
-                        </span>
-                      </div>
+                    <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+                      <span className="text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                        <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                        <span>Created</span>
+                      </span>
+                      <span className="font-semibold text-slate-900 dark:text-white text-right">
+                        {viewingPayment.createdAt}
+                      </span>
                     </div>
                   )}
 
                   {viewingPayment.paidAt && (
-                    <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center gap-3 shadow-2xs">
-                      <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
-                        <Check className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
-                          Paid At
-                        </span>
-                        <span className="text-xs font-semibold text-slate-900 dark:text-white truncate block mt-0.5">
-                          {viewingPayment.paidAt}
-                        </span>
-                      </div>
+                    <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+                      <span className="text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span>Paid</span>
+                      </span>
+                      <span className="font-semibold text-slate-900 dark:text-white text-right">
+                        {viewingPayment.paidAt}
+                      </span>
                     </div>
                   )}
 
                   {viewingPayment.refundedAt && (
-                    <div className="sm:col-span-2 p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center gap-3 shadow-2xs">
-                      <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#2B3037] text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
-                        <RotateCcw className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
-                          Refunded At
-                        </span>
-                        <span className="text-xs font-semibold text-slate-900 dark:text-white truncate block mt-0.5">
-                          {viewingPayment.refundedAt}
-                        </span>
-                      </div>
+                    <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+                      <span className="text-slate-500 dark:text-slate-400 flex items-center gap-2">
+                        <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                        <span>Refunded</span>
+                      </span>
+                      <span className="font-semibold text-slate-900 dark:text-white text-right">
+                        {viewingPayment.refundedAt}
+                      </span>
                     </div>
                   )}
                 </div>

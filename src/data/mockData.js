@@ -182,7 +182,6 @@ export const REGIONS = [
 export const RESERVATIONS_DATA = [
   {
     id: 'NT-RES-2026-084',
-    queuePosition: 1,
     batchNumber: 'NT-BATCH-2026-084',
     customerName: 'David Sterling',
     customerEmail: 'd.sterling@gmail.com',
@@ -225,7 +224,6 @@ export const RESERVATIONS_DATA = [
   },
   {
     id: 'NT-RES-2026-085',
-    queuePosition: 2,
     batchNumber: 'NT-BATCH-2026-085',
     customerName: 'Sarah Jenkins',
     customerEmail: 's.jenkins@bayreach.org',
@@ -268,7 +266,6 @@ export const RESERVATIONS_DATA = [
   },
   {
     id: 'NT-RES-2026-086',
-    queuePosition: 3,
     batchNumber: 'NT-BATCH-2026-086',
     customerName: 'Robert Vance Jr.',
     customerEmail: 'rvance@graniteridge.com',
@@ -311,7 +308,6 @@ export const RESERVATIONS_DATA = [
   },
   {
     id: 'NT-RES-2026-087',
-    queuePosition: 4,
     batchNumber: 'NT-BATCH-2026-087',
     customerName: 'Linda Zhao',
     customerEmail: 'lzhao@alameda-tech.io',
@@ -354,7 +350,6 @@ export const RESERVATIONS_DATA = [
   },
   {
     id: 'NT-RES-2026-088',
-    queuePosition: 5,
     batchNumber: 'NT-BATCH-2026-088',
     customerName: 'Marcus Thorne',
     customerEmail: 'm.thorne@caliron.com',
@@ -390,7 +385,6 @@ export const RESERVATIONS_DATA = [
   },
   {
     id: 'NT-RES-2026-089',
-    queuePosition: 6,
     batchNumber: 'NT-BATCH-2026-089',
     customerName: 'Claire Bennett',
     customerEmail: 'claire.b@northvalleydental.com',

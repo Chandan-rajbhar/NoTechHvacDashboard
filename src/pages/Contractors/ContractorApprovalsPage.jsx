@@ -475,7 +475,7 @@ export const ContractorApprovalsPage = () => {
         filters={filterOptions}
         activeFilters={activeFilters}
         onFilterChange={(k, v) => setActiveFilters(prev => ({ ...prev, [k]: v }))}
-        pageSize={8}
+        pageSize={10}
         rowActions={(row) => [
           {
             label: 'View Details',

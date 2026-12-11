@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import {
   Calendar as CalendarIcon,
   Clock,
@@ -96,7 +96,8 @@ export const SchedulingPage = () => {
   const [slotFilters, setSlotFilters] = useState({ status: 'all', region: 'all' });
   const [dispatchFilters, setDispatchFilters] = useState({ status: 'all', region: 'all' });
   const [selectedSlotDate, setSelectedSlotDate] = useState(getLocalTodayIso);
-  const [rpcAvailabilityById, setRpcAvailabilityById] = useState(null);
+  const [dateReservations, setDateReservations] = useState(null);
+  const availabilityRequestId = useRef(0);
 
   const fetchSchedulingData = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) {
@@ -145,38 +146,64 @@ export const SchedulingPage = () => {
     fetchSchedulingData();
   }, [fetchSchedulingData]);
 
-  // Sync live per-date availability from Supabase RPC when available (falls back cleanly if RPC not yet deployed)
-  useEffect(() => {
-    if (!isSupabaseConfigured || !supabase || !selectedSlotDate) {
-      setRpcAvailabilityById(null);
-      return;
+  const fetchSelectedDateReservations = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase || !selectedSlotDate) return;
+
+    const requestId = ++availabilityRequestId.current;
+    try {
+      const { data, error } = await supabase
+        .from('reservations')
+        .select('scheduled_date, installation_time_slot, region, status')
+        .eq('scheduled_date', selectedSlotDate)
+        .not('installation_time_slot', 'is', null);
+
+      if (requestId !== availabilityRequestId.current) return;
+      if (error) {
+        setDateReservations(null);
+        addToast(error.message || 'Failed to refresh time-slot capacity', 'error');
+        return;
+      }
+
+      setDateReservations(
+        (data || []).map((row) => ({
+          date: row.scheduled_date || '',
+          timeWindow: row.installation_time_slot || '',
+          region: row.region || '',
+          status: row.status || 'Scheduled',
+        }))
+      );
+    } catch (err) {
+      if (requestId !== availabilityRequestId.current) return;
+      setDateReservations(null);
+      addToast(err?.message || 'Failed to refresh time-slot capacity', 'error');
     }
-    let cancelled = false;
-    supabase
-      .rpc('get_slot_availability', { p_date: selectedSlotDate, p_region: null })
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        if (error || !Array.isArray(data)) {
-          setRpcAvailabilityById(null);
-          return;
-        }
-        const map = {};
-        data.forEach((row) => {
-          map[row.id] = {
-            bookedCount: Number(row.booked_count) || 0,
-            effectiveStatus: row.effective_status,
-            baseStatus: row.base_status,
-          };
-        });
-        setRpcAvailabilityById(map);
-      })
-      .catch(() => {
-        if (!cancelled) setRpcAvailabilityById(null);
-      });
+  }, [selectedSlotDate, addToast]);
+
+  useEffect(() => {
+    setDateReservations(null);
+    fetchSelectedDateReservations();
+
     return () => {
-      cancelled = true;
+      availabilityRequestId.current += 1;
     };
-  }, [selectedSlotDate, slotsData, dispatchJobs]);
+  }, [fetchSelectedDateReservations]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return undefined;
+
+    const channel = supabase
+      .channel('scheduling_reservation_capacity_live')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'reservations' },
+        () => fetchSelectedDateReservations()
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [fetchSelectedDateReservations]);
 
   // Dispatch Filters
   const [filterDate, setFilterDate] = useState('');
@@ -209,19 +236,10 @@ export const SchedulingPage = () => {
   const slotsWithDailyUsage = useMemo(() => {
     const norm = (v) => String(v || '').trim().toLowerCase();
     return slotsData.map((slot) => {
-      const rpcRow = rpcAvailabilityById?.[slot.id];
-      if (rpcRow) {
-        return {
-          ...slot,
-          baseStatus: rpcRow.baseStatus || slot.status || 'Open',
-          bookedJobs: rpcRow.bookedCount,
-          status: rpcRow.effectiveStatus || slot.status || 'Open',
-        };
-      }
-
       const slotWindow = norm(slot.timeWindow);
       const slotRegion = norm(slot.region);
-      const dailyBooked = dispatchJobs.filter((job) => {
+      const jobsForDate = dateReservations ?? dispatchJobs;
+      const dailyBooked = jobsForDate.filter((job) => {
         if (job.date !== selectedSlotDate) return false;
         if (norm(job.status) === 'cancelled') return false;
         if (norm(job.timeWindow) !== slotWindow) return false;
@@ -250,7 +268,7 @@ export const SchedulingPage = () => {
         status: effectiveStatus,
       };
     });
-  }, [slotsData, dispatchJobs, selectedSlotDate]);
+  }, [slotsData, dispatchJobs, dateReservations, selectedSlotDate]);
 
   // 4 Compact Numbers
   const totalSlots = slotsWithDailyUsage.length;
@@ -492,6 +510,7 @@ export const SchedulingPage = () => {
             : j
         )
       );
+      await fetchSelectedDateReservations();
 
       setIsRescheduleOpen(false);
       addToast(`Job ${rescheduleJob.id} rescheduled to ${targetDate} (${targetTimeWindow})`, 'success');
@@ -514,6 +533,7 @@ export const SchedulingPage = () => {
       setDispatchJobs((prev) =>
         prev.map((j) => (j.id === jobId ? { ...j, status: 'Cancelled' } : j))
       );
+      await fetchSelectedDateReservations();
       addToast(`Job ${jobId} has been cancelled`, 'info');
     } catch (err) {
       addToast(err?.message || 'Failed to cancel dispatch', 'error');
@@ -654,7 +674,7 @@ export const SchedulingPage = () => {
     },
     {
       key: 'capacity',
-      label: 'Daily Capacity',
+      label: 'Capacity',
       sortable: true,
       width: '24%',
       render: (val, row) => {

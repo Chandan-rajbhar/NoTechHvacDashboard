@@ -83,7 +83,9 @@ export const mapDbReservationToUi = (row) => {
 
   return {
     id: row.id,
-    queuePosition: row.queue_position ?? null,
+    reservationCode:
+      row.reservation_code ||
+      (row.id ? `NT-RES-${String(row.id).replace(/-/g, '').slice(0, 6).toUpperCase()}` : '—'),
     batchNumber: row.batch_code || '',
     customerId: row.customer_id || cust.id || null,
     customerAvatar: user.avatar_url || '',

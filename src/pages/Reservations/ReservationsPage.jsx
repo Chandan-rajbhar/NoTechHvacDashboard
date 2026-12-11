@@ -54,7 +54,6 @@ export const ReservationsPage = () => {
       const { data, error } = await supabase
         .from('reservations')
         .select('*')
-        .order('queue_position', { ascending: true, nullsFirst: false })
         .order('created_at', { ascending: false });
 
       if (error) throw error;
@@ -74,13 +73,13 @@ export const ReservationsPage = () => {
 
   const columns = [
     {
-      key: 'queuePosition',
-      label: 'Queue',
+      key: 'reservationCode',
+      label: 'Reservation ID',
       sortable: true,
-      width: '8%',
+      width: '13%',
       render: (val) => (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0] border border-[#A4A77E]/30 tabular-nums">
-          #{val || '—'}
+        <span className="text-xs font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+          {val || '—'}
         </span>
       ),
     },
@@ -248,7 +247,7 @@ export const ReservationsPage = () => {
         <KpiCard
           compact
           accent="olive"
-          title="Active Queue"
+          title="Active Reservations"
           value={reservations.length}
           icon={Layers}
           subtext="Total queued reservations"
@@ -323,7 +322,7 @@ export const ReservationsPage = () => {
         onConfirm={confirmDeleteReservation}
         loading={isDeleting}
         title="Delete Reservation"
-        message={`Are you sure you want to delete reservation "${deleteTarget?.batchNumber || `Queue #${deleteTarget?.queuePosition || '—'}`}" for ${deleteTarget?.customerName || 'this customer'}? This action cannot be undone.`}
+        message={`Are you sure you want to delete reservation "${deleteTarget?.reservationCode || deleteTarget?.batchNumber || '—'}" for ${deleteTarget?.customerName || 'this customer'}? This action cannot be undone.`}
         confirmLabel="Delete Reservation"
         variant="danger"
       />

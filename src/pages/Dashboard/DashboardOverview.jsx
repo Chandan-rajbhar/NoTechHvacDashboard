@@ -149,7 +149,6 @@ export const DashboardOverview = () => {
           customerName: r.customer_name || '—',
           customerEmail: r.customer_email || '—',
           customerAvatar: '',
-          queuePosition: r.queue_position,
           batchNumber: r.batch_code || '',
           tonnage: r.tonnage || '—',
           configuration: r.configuration || '—',
@@ -646,17 +645,6 @@ export const DashboardOverview = () => {
           emptyTitle="No reservations found yet."
           emptyMessage="Recent production reservations will appear here once created."
           columns={[
-            {
-              key: 'queuePosition',
-              label: 'Queue',
-              sortable: true,
-              width: '8%',
-              render: (val) => (
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0] border border-[#A4A77E]/30 tabular-nums">
-                  #{val || '—'}
-                </span>
-              ),
-            },
             {
               key: 'batchNumber',
               label: 'Batch',

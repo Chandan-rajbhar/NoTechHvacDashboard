@@ -20,7 +20,7 @@ begin
   return new;
 end;
 $$;
-
+  
 -- ==============================================================================
 -- 2. Users (Linked 1:1 with auth.users)
 -- ==============================================================================
@@ -316,12 +316,9 @@ create trigger on_contractor_deleted
 -- ==============================================================================
 -- 5. Reservations & Batch Tracking
 -- ==============================================================================
-create sequence if not exists public.reservations_queue_seq start 1;
-
 create table if not exists public.reservations (
   id uuid primary key default gen_random_uuid(),
   batch_code text unique,
-  queue_position integer default nextval('public.reservations_queue_seq'),
   customer_id uuid references public.customers(id) on delete set null,
   customer_name text not null,
   customer_email text,
@@ -669,6 +666,7 @@ alter table public.reservations
   add column if not exists assigned_contractor_name text;
 
 alter table public.installations_qc
+  add column if not exists reservation_id uuid references public.reservations(id) on delete set null,
   add column if not exists contractor_name text,
   add column if not exists scheduled_date date,
   add column if not exists time_slot text,
@@ -679,3 +677,6 @@ alter table public.installations_qc
   add column if not exists completion_photos jsonb not null default '[]'::jsonb,
   add column if not exists qc_cert_id text,
   add column if not exists flag_reason text;
+
+create index if not exists idx_installations_qc_reservation_id
+  on public.installations_qc(reservation_id);

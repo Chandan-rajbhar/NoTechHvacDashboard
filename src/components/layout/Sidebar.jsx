@@ -76,20 +76,27 @@ export const Sidebar = () => {
       ],
     },
     {
-      group: 'CONTRACTOR NETWORK',
+      group: 'ADMINISTRATION',
       items: [
-        { path: '/contractors', label: 'Contractor Management', icon: HardHat },
-        { path: '/contractor-approvals', label: 'Contractor Approvals', icon: UserCheck },
-        { path: '/training-questionnaire', label: 'Training & Assessments', icon: GraduationCap },
+        { path: '/users-roles', label: 'User Management', icon: ShieldAlert },
+        { path: '/payments', label: 'Transactions', icon: CreditCard },
       ],
     },
     {
       group: 'CUSTOMERS',
       items: [
         { path: '/customers', label: 'Customer Management', icon: Users },
-        { path: '/inquiries-chatbot', label: 'AI Chatbot', icon: MessageSquare },
         { path: '/support-requests', label: 'Support Requests', icon: Headphones },
+        { path: '/inquiries-chatbot', label: 'AI Chatbot', icon: MessageSquare },
         { path: '/popular-topics', label: 'Popular Topics / FAQ', icon: BookOpen },
+      ],
+    },
+    {
+      group: 'CONTRACTOR NETWORK',
+      items: [
+        { path: '/contractor-approvals', label: 'Contractor Approvals', icon: UserCheck },
+        { path: '/contractors', label: 'Contractor Management', icon: HardHat },
+        { path: '/training-questionnaire', label: 'Training & Assessments', icon: GraduationCap },
       ],
     },
     {
@@ -100,13 +107,6 @@ export const Sidebar = () => {
         { path: '/allocation-requests', label: 'Allocation Requests', icon: Inbox },
         { path: '/funding-round', label: 'Funding Round', icon: Target },
         { path: '/data-room', label: 'Data Room', icon: Folder },
-      ],
-    },
-    {
-      group: 'ADMINISTRATION',
-      items: [
-        { path: '/users-roles', label: 'User Management', icon: ShieldAlert },
-        { path: '/payments', label: 'Payments & Transactions', icon: CreditCard },
       ],
     },
     {

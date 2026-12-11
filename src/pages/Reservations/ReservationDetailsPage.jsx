@@ -43,6 +43,16 @@ const formatMoney = (value) =>
 const formatDateTime = (value) =>
   value ? new Date(value).toLocaleString() : '—';
 
+const normalizeRegion = (value) => String(value || '').trim().toLowerCase();
+
+const isAssignableContractor = (contractor, region) =>
+  contractor.approval_status === 'Approved' &&
+  ['active', 'available'].includes(
+    String(contractor.availability_status || '').trim().toLowerCase()
+  ) &&
+  Boolean(normalizeRegion(region)) &&
+  normalizeRegion(contractor.region) === normalizeRegion(region);
+
 export const ReservationDetailsPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -510,6 +520,27 @@ export const ReservationDetailsPage = () => {
   const maxReadyIso = maxReadyDate.toISOString().split('T')[0];
 
   const balanceDue = Math.max(0, reservation.totalAmount - reservation.depositPaid);
+  const assignableContractors = approvedContractors.filter((contractor) =>
+    isAssignableContractor(contractor, reservation.region)
+  );
+  const currentContractorIsIneligible =
+    reservation.assignedContractorId &&
+    !assignableContractors.some(
+      (contractor) => String(contractor.id) === String(reservation.assignedContractorId)
+    );
+  const contractorOptions = [
+    ...(currentContractorIsIneligible
+      ? [{
+          label: `${reservation.assignedContractorName || 'Current contractor'} · Current assignment (not eligible)`,
+          value: reservation.assignedContractorId,
+          disabled: true,
+        }]
+      : []),
+    ...assignableContractors.map((contractor) => ({
+      label: `${contractor.contact_name || contractor.company_name}${contractor.region ? ` · ${contractor.region}` : ''}`,
+      value: contractor.id,
+    })),
+  ];
 
   const resolveOptionLabel = (pricingKey, rawValue, fallbackList = []) => {
     if (!rawValue) return '—';
@@ -556,9 +587,9 @@ export const ReservationDetailsPage = () => {
     ? resolveOptionLabel(PRICING_KEYS.FINISHES, reservation.finish, MockService.getSurfaceFinishes())
     : '';
   const headerTitle =
-    isEarlyStage(reservation) && !reservation.batchNumber
-      ? `Queue #${reservation.queuePosition ?? '—'}`
-      : `Batch: ${reservation.batchNumber || `Queue #${reservation.queuePosition ?? '—'}`}`;
+    reservation.batchNumber
+      ? `Batch: ${reservation.batchNumber}`
+      : `Reservation: ${reservation.reservationCode || '—'}`;
 
   return (
     <div className="space-y-6 animate-fade-in w-full">
@@ -745,8 +776,16 @@ export const ReservationDetailsPage = () => {
                   minWidth={240}
                   onChange={async (e) => {
                     const selectedId = e.target.value;
-                    const chosen = approvedContractors.find((c) => c.id === selectedId);
-                    if (!chosen) return;
+                    const chosen = assignableContractors.find(
+                      (contractor) => String(contractor.id) === String(selectedId)
+                    );
+                    if (!chosen) {
+                      addToast(
+                        'Select an approved, active contractor in the reservation region.',
+                        'error'
+                      );
+                      return;
+                    }
                     const displayName = chosen.contact_name || chosen.company_name;
 
                     if (
@@ -754,7 +793,7 @@ export const ReservationDetailsPage = () => {
                       reservation.installationDate &&
                       reservation.installationTimeSlot
                     ) {
-                      const { data: conflicts } = await supabase
+                      const { data: conflicts, error: conflictError } = await supabase
                         .from('reservations')
                         .select('id, customer_name')
                         .eq('assigned_contractor_id', chosen.id)
@@ -763,6 +802,14 @@ export const ReservationDetailsPage = () => {
                         .neq('id', reservation.id)
                         .not('status', 'in', '(Cancelled,Completed)')
                         .limit(1);
+
+                      if (conflictError) {
+                        addToast(
+                          conflictError.message || 'Unable to verify contractor availability.',
+                          'error'
+                        );
+                        return;
+                      }
 
                       if (Array.isArray(conflicts) && conflicts.length > 0) {
                         addToast(
@@ -790,30 +837,7 @@ export const ReservationDetailsPage = () => {
                         .eq('id', reservation.customerId);
                     }
                   }}
-                  options={[
-                    ...approvedContractors
-                      .filter(
-                        (c) =>
-                          !reservation.region ||
-                          !c.region ||
-                          c.region.toLowerCase() === reservation.region.toLowerCase()
-                      )
-                      .map((c) => ({
-                        label: `${c.contact_name || c.company_name}${c.region ? ` · ${c.region}` : ''}`,
-                        value: c.id,
-                      })),
-                    ...approvedContractors
-                      .filter(
-                        (c) =>
-                          reservation.region &&
-                          c.region &&
-                          c.region.toLowerCase() !== reservation.region.toLowerCase()
-                      )
-                      .map((c) => ({
-                        label: `${c.contact_name || c.company_name} · ${c.region} (Other Region)`,
-                        value: c.id,
-                      })),
-                  ]}
+                  options={contractorOptions}
                 />
               )}
 
@@ -843,10 +867,15 @@ export const ReservationDetailsPage = () => {
                   Stage: {reservation.productionStage}
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-xs font-mono text-[#6D6E71] dark:text-[#8D8E92]">
-                <span className="px-2.5 py-0.5 rounded-full bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0] font-bold">
-                  Queue #{reservation.queuePosition ?? '—'}
-                </span>
+              <div className="flex items-center flex-wrap gap-2 text-xs text-[#6D6E71] dark:text-[#8D8E92]">
+                {reservation.reservationCode && (
+                  <>
+                    <span className="font-semibold text-slate-900 dark:text-white">
+                      {reservation.reservationCode}
+                    </span>
+                    <span>•</span>
+                  </>
+                )}
                 <span>•</span>
                 <span className="font-semibold text-slate-800 dark:text-slate-200">
                   {reservation.batchNumber || 'Not Batched'}
