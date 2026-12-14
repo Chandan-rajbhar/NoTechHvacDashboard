@@ -27,7 +27,12 @@ import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useApp } from '../../context/AppContext';
 
 const mapQcRow = (row) => {
-  const photos = Array.isArray(row.completion_photos) ? row.completion_photos : [];
+  const photos =
+    Array.isArray(row.completion_photos) && row.completion_photos.length > 0
+      ? row.completion_photos
+      : Array.isArray(row.photos)
+        ? row.photos
+        : [];
   const rfidLogs = Array.isArray(row.rfid_logs) ? row.rfid_logs : [];
   const hasTelemetry =
     row.delta_t != null ||
@@ -97,7 +102,62 @@ export const InstallationsQcPage = () => {
         .select('*')
         .order('created_at', { ascending: false });
       if (error) throw error;
-      setJobs((data || []).map(mapQcRow));
+      const rows = data || [];
+      const reservationIds = Array.from(
+        new Set(rows.map((r) => r.reservation_id).filter(Boolean))
+      );
+      const reservationTechMap = {};
+      const extraContractorIds = [];
+
+      if (reservationIds.length > 0) {
+        const { data: resData } = await supabase
+          .from('reservations')
+          .select('id, assigned_contractor_name, assigned_contractor_id')
+          .in('id', reservationIds);
+        if (Array.isArray(resData)) {
+          resData.forEach((res) => {
+            if (res.assigned_contractor_name) {
+              reservationTechMap[res.id] = res.assigned_contractor_name;
+            }
+            if (res.assigned_contractor_id) {
+              extraContractorIds.push(res.assigned_contractor_id);
+            }
+          });
+        }
+      }
+
+      const contractorIds = Array.from(
+        new Set([
+          ...rows.map((r) => r.contractor_id).filter(Boolean),
+          ...extraContractorIds,
+        ])
+      );
+      const contractorMap = {};
+      if (contractorIds.length > 0) {
+        const { data: contractorsData } = await supabase
+          .from('contractors')
+          .select('*')
+          .in('id', contractorIds);
+        if (Array.isArray(contractorsData)) {
+          contractorsData.forEach((c) => {
+            contractorMap[c.id] =
+              c.full_name || c.name || c.company_name || c.company || 'Assigned Technician';
+          });
+        }
+      }
+
+      setJobs(
+        rows.map((row) =>
+          mapQcRow({
+            ...row,
+            contractor_name:
+              reservationTechMap[row.reservation_id] ||
+              row.contractor_name ||
+              contractorMap[row.contractor_id] ||
+              'Assigned Technician',
+          })
+        )
+      );
     } catch (err) {
       addToast(err?.message || 'Failed to load QC installations', 'error');
     } finally {
@@ -114,18 +174,18 @@ export const InstallationsQcPage = () => {
       key: 'id',
       label: 'Job ID',
       sortable: true,
-      width: '13%',
+      width: '15%',
       render: (val) => (
-        <BadgePill variant="slate" className="font-mono">
+        <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white whitespace-nowrap">
           {val}
-        </BadgePill>
+        </span>
       ),
     },
     {
       key: 'customerName',
       label: 'Customer & Location',
       sortable: true,
-      width: '35%',
+      width: '28%',
       render: (val, row) => (
         <div className="flex items-center gap-2.5 min-w-0">
           <Avatar name={val} size="sm" />
@@ -144,7 +204,7 @@ export const InstallationsQcPage = () => {
       key: 'scheduledDate',
       label: 'Scheduled',
       sortable: true,
-      width: '17%',
+      width: '15%',
       render: (val, row) => (
         <div className="text-xs truncate">
           <div className="font-mono text-slate-800 dark:text-slate-200 font-semibold">{val}</div>
@@ -156,7 +216,7 @@ export const InstallationsQcPage = () => {
       key: 'contractorName',
       label: 'Technician',
       sortable: true,
-      width: '17%',
+      width: '16%',
       render: (val) => (
         <div className="flex items-center gap-2.5 min-w-0">
           <Avatar name={val} size="sm" />
@@ -165,6 +225,25 @@ export const InstallationsQcPage = () => {
           </span>
         </div>
       ),
+    },
+    {
+      key: 'completionData',
+      label: 'Readings & RFID',
+      sortable: false,
+      width: '15%',
+      render: (val) =>
+        val ? (
+          <div className="text-xs leading-tight">
+            <div className="font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
+              ΔT {val.tempDelta}°F · {val.airflowCfm} CFM
+            </div>
+            <div className="text-[10px] text-[#6D6E71] mt-0.5">
+              {val.rfidLogs?.length || 0} RFID verified
+            </div>
+          </div>
+        ) : (
+          <span className="text-[11px] text-slate-400">Awaiting readings</span>
+        ),
     },
     {
       key: 'status',
@@ -212,6 +291,7 @@ export const InstallationsQcPage = () => {
             production_stage: 'Installed',
             production_progress: 100,
             status: 'Completed',
+            system_activated: true,
           })
           .eq('id', targetJob.reservationId);
       }
@@ -340,30 +420,41 @@ export const InstallationsQcPage = () => {
       <SlideOverPanel
         isOpen={!!selectedJob}
         onClose={() => setSelectedJob(null)}
-        title={selectedJob ? `QC Job: ${selectedJob.id}` : ''}
-        subtitle={selectedJob ? `${selectedJob.customerName} · ${selectedJob.jobType}` : ''}
-        idChip={selectedJob?.qcCertId || selectedJob?.id}
+        title={selectedJob ? selectedJob.customerName : ''}
+        subtitle={selectedJob ? `${selectedJob.id} · ${selectedJob.jobType}` : ''}
         icon={ClipboardCheck}
         footer={
           <div className="flex items-center justify-between w-full flex-wrap gap-2.5">
-            <span className="text-xs font-mono text-[#6D6E71]">
-              Status: {selectedJob?.qcReviewStatus || 'Pending'}
-            </span>
+            <BadgePill
+              variant={
+                selectedJob?.status === 'Completed'
+                  ? 'emerald'
+                  : selectedJob?.status === 'Flagged'
+                    ? 'red'
+                    : 'amber'
+              }
+            >
+              {selectedJob?.qcReviewStatus || 'Pending Review'}
+            </BadgePill>
             <div className="flex items-center gap-2 flex-wrap">
-              <Button
-                variant="danger"
-                icon={Flag}
-                onClick={() => setFlagModalOpen(true)}
-              >
-                Flag Deficiency
-              </Button>
-              <Button
-                variant="primary"
-                icon={CheckCircle}
-                onClick={() => handleMarkReviewed(selectedJob)}
-              >
-                Mark QC Approved
-              </Button>
+              {selectedJob?.status !== 'Completed' && (
+                <>
+                  <Button
+                    variant="danger"
+                    icon={Flag}
+                    onClick={() => setFlagModalOpen(true)}
+                  >
+                    Flag Deficiency
+                  </Button>
+                  <Button
+                    variant="primary"
+                    icon={CheckCircle}
+                    onClick={() => handleMarkReviewed(selectedJob)}
+                  >
+                    Mark QC Approved
+                  </Button>
+                </>
+              )}
             </div>
           </div>
         }
@@ -371,38 +462,60 @@ export const InstallationsQcPage = () => {
         {selectedJob && (
           <div className="space-y-4 text-sm font-sans">
             {/* Hero Summary Card */}
-            <div className="p-5 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-[#F8FAF6]/70 dark:bg-[#1E2228] shadow-2xs">
-              <div className="flex items-center gap-4">
+            <div className="p-4 rounded-2xl border border-slate-200 dark:border-[#383E47] bg-[#F8FAF6]/80 dark:bg-[#1E2228] shadow-2xs space-y-3">
+              <div className="flex items-start gap-3.5">
                 <Avatar
                   name={selectedJob.customerName}
-                  size="xl"
+                  size="lg"
                   rounded="full"
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <h3 className="font-bold text-lg text-slate-900 dark:text-white leading-tight truncate">
+                    <h3 className="font-semibold text-base text-slate-900 dark:text-white leading-tight truncate">
                       {selectedJob.customerName}
                     </h3>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <BadgePill variant="olive" className="font-mono">
-                        {selectedJob.id}
-                      </BadgePill>
-                      <BadgePill
-                        variant={
-                          selectedJob.status === 'Completed'
-                            ? 'emerald'
-                            : selectedJob.status === 'Flagged'
-                              ? 'red'
-                              : 'amber'
-                        }
-                      >
-                        {selectedJob.status}
-                      </BadgePill>
-                    </div>
+                    <BadgePill
+                      variant={
+                        selectedJob.status === 'Completed'
+                          ? 'emerald'
+                          : selectedJob.status === 'Flagged'
+                            ? 'red'
+                            : 'amber'
+                      }
+                    >
+                      {selectedJob.status}
+                    </BadgePill>
                   </div>
-                  <p className="text-xs sm:text-sm text-[#6D6E71] dark:text-[#8D8E92] break-words mt-1">
+                  <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] break-words mt-1">
                     {selectedJob.address}
                   </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 pt-3 border-t border-slate-200/70 dark:border-white/10 text-xs">
+                <div className="min-w-0">
+                  <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
+                    Batch / Job
+                  </span>
+                  <span className="font-mono font-semibold text-slate-800 dark:text-slate-200 truncate block mt-0.5">
+                    {selectedJob.id}
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
+                    Technician
+                  </span>
+                  <span className="font-medium text-slate-800 dark:text-slate-200 truncate block mt-0.5">
+                    {selectedJob.contractorName || '—'}
+                  </span>
+                </div>
+                <div className="min-w-0 text-right">
+                  <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
+                    Scheduled
+                  </span>
+                  <span className="font-mono font-medium text-slate-800 dark:text-slate-200 truncate block mt-0.5">
+                    {selectedJob.scheduledDate}
+                  </span>
                 </div>
               </div>
             </div>
@@ -425,76 +538,37 @@ export const InstallationsQcPage = () => {
             )}
 
             {/* Installation & Assignment Details */}
-            <SectionCard title="Installation & Assignment Details">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="sm:col-span-2 p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-start gap-3 shadow-2xs">
-                  <div className="w-8 h-8 rounded-lg bg-[#A4A77E]/15 text-[#5E633C] dark:text-[#C5CAB0] flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <MapPin className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
-                      Installation Address
-                    </span>
-                    <span className="text-sm font-semibold text-slate-900 dark:text-white break-words leading-snug block mt-0.5">
-                      {selectedJob.address || '—'}
-                    </span>
-                  </div>
+            <SectionCard title="Installation & QC Summary">
+              <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] divide-y divide-slate-100 dark:divide-white/10">
+                <div className="px-4 py-3 flex items-start justify-between gap-4">
+                  <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">Installation Address</span>
+                  <span className="text-xs font-medium text-slate-900 dark:text-white text-right leading-snug">
+                    {selectedJob.address || '—'}
+                  </span>
                 </div>
-
-                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center gap-3 shadow-2xs">
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#2B3037] text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
-                    <UserCheck className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
-                      Assigned Technician
-                    </span>
-                    <span className="text-sm font-semibold text-slate-900 dark:text-white truncate block mt-0.5">
-                      {selectedJob.contractorName || '—'}
-                    </span>
-                  </div>
+                <div className="px-4 py-3 flex items-center justify-between gap-4">
+                  <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">Assigned Technician</span>
+                  <span className="text-xs font-medium text-slate-900 dark:text-white text-right">
+                    {selectedJob.contractorName || '—'}
+                  </span>
                 </div>
-
-                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center gap-3 shadow-2xs">
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#2B3037] text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
-                    <Calendar className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
-                      Scheduled Date & Slot
-                    </span>
-                    <span className="text-sm font-semibold text-slate-900 dark:text-white truncate block mt-0.5">
-                      {selectedJob.scheduledDate} · {selectedJob.timeSlot}
-                    </span>
-                  </div>
+                <div className="px-4 py-3 flex items-center justify-between gap-4">
+                  <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">Arrival Window</span>
+                  <span className="text-xs font-mono font-medium text-slate-900 dark:text-white text-right">
+                    {selectedJob.scheduledDate} · {selectedJob.timeSlot}
+                  </span>
                 </div>
-
-                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center gap-3 shadow-2xs">
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#2B3037] text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
-                    <ShieldCheck className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
-                      QC Review Status
-                    </span>
-                    <span className="text-sm font-semibold text-slate-900 dark:text-white truncate block mt-0.5">
-                      {selectedJob.qcReviewStatus || 'Pending Review'}
-                    </span>
-                  </div>
+                <div className="px-4 py-3 flex items-start justify-between gap-4">
+                  <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">QC Review Status</span>
+                  <span className="text-xs font-medium text-slate-900 dark:text-white text-right leading-snug">
+                    {selectedJob.qcReviewStatus || 'Pending Review'}
+                  </span>
                 </div>
-
-                <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#22262C] flex items-center gap-3 shadow-2xs">
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-[#2B3037] text-slate-500 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
-                    <Award className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
-                      Quality Certificate ID
-                    </span>
-                    <span className="text-sm font-semibold text-slate-900 dark:text-white truncate block mt-0.5 font-mono">
-                      {selectedJob.qcCertId || 'Pending Certification'}
-                    </span>
-                  </div>
+                <div className="px-4 py-3 flex items-center justify-between gap-4">
+                  <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">Quality Certificate ID</span>
+                  <span className="text-xs font-mono font-medium text-slate-900 dark:text-white text-right">
+                    {selectedJob.qcCertId || 'Pending Certification'}
+                  </span>
                 </div>
               </div>
             </SectionCard>
@@ -543,24 +617,30 @@ export const InstallationsQcPage = () => {
                   </div>
                 </SectionCard>
 
-                {selectedJob.completionData.rfidLog && (
-                  <SectionCard title="RFID Dual Scan Log">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 font-mono text-xs">
-                      <div className="p-3 rounded-xl bg-white dark:bg-[#22262C] border border-slate-200 dark:border-white/10 shadow-2xs">
-                        <span className="text-[10.5px] font-sans font-medium text-slate-500 dark:text-slate-400 block">Removed Tag</span>
-                        <span className="font-bold text-slate-800 dark:text-slate-200 mt-0.5 block">
-                          {selectedJob.completionData.rfidLog.oldTag}
-                        </span>
-                      </div>
-                      <div className="p-3 rounded-xl bg-[#EBF1E8] dark:bg-[#1E271E] border border-[#A4A77E]/40 shadow-2xs">
-                        <span className="text-[10.5px] font-sans font-medium text-[#465B43] dark:text-[#BFC399] block">Inserted Tag</span>
-                        <span className="font-bold text-[#3F4F3B] dark:text-[#BFC399] mt-0.5 block">
-                          {selectedJob.completionData.rfidLog.newTag}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
-                      Timestamp: {selectedJob.completionData.rfidLog.timestamp} by {selectedJob.completionData.rfidLog.scannedBy}
+                {Array.isArray(selectedJob.completionData.rfidLogs) && selectedJob.completionData.rfidLogs.length > 0 && (
+                  <SectionCard title={`RFID Verification Logs (${selectedJob.completionData.rfidLogs.length})`}>
+                    <div className="space-y-2">
+                      {selectedJob.completionData.rfidLogs.map((log, idx) => (
+                        <div
+                          key={idx}
+                          className="p-3 rounded-xl bg-white dark:bg-[#22262C] border border-slate-200 dark:border-white/10 shadow-2xs flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <span className="text-xs font-semibold text-slate-900 dark:text-white block truncate">
+                              {log.bay || `Compartment #${log.compartmentId || idx + 1}`}
+                            </span>
+                            <span className="text-[10.5px] text-[#6D6E71] dark:text-[#8D8E92] block mt-0.5">
+                              {log.oldTag && log.oldTag !== 'Initial Install'
+                                ? `Swapped from ${log.oldTag}`
+                                : 'Initial Install Verification'}
+                              {log.date ? ` · ${log.date}` : ''}
+                            </span>
+                          </div>
+                          <BadgePill variant="emerald" className="font-mono shrink-0">
+                            {log.newTag}
+                          </BadgePill>
+                        </div>
+                      ))}
                     </div>
                   </SectionCard>
                 )}
