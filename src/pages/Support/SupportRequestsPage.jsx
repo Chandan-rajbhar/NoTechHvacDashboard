@@ -1,27 +1,25 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Headphones,
-  Mail,
-  Trash2,
   CheckCircle2,
   Clock,
   AlertCircle,
   Eye,
-  RotateCcw,
+  MessageSquare,
+  Paperclip,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { KpiCard } from '../../components/common/KpiCard';
 import { DataTable } from '../../components/common/DataTable';
+import { Avatar } from '../../components/common/Avatar';
+import { BadgePill } from '../../components/common/BadgePill';
 import { useApp } from '../../context/AppContext';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
-import { sendSupportEmail } from '../../lib/emailService';
 import {
   STATUS_OPTIONS,
   ROLE_OPTIONS,
-  STATUS_BADGE_MAP,
   mapSupabaseRow,
 } from './supportUtils';
-import { InlineStatusSelect } from './SupportStatusSelect';
 import { SupportRequestDrawer } from './SupportRequestDrawer';
 
 export const SupportRequestsPage = () => {
@@ -32,8 +30,8 @@ export const SupportRequestsPage = () => {
   const [roleFilter, setRoleFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRequest, setSelectedRequest] = useState(null);
+  const [sheetMode, setSheetMode] = useState('detail'); // 'detail' | 'chat'
   const [replyText, setReplyText] = useState('');
-  const [replyMode, setReplyMode] = useState('chat'); // 'chat' | 'email'
 
   const fetchRequests = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) {
@@ -48,7 +46,33 @@ export const SupportRequestsPage = () => {
         .select('*')
         .order('created_at', { ascending: false });
       if (error) throw error;
-      setRequests((data || []).map(mapSupabaseRow));
+
+      const rows = (data || []).map(mapSupabaseRow);
+      const emails = Array.from(
+        new Set(rows.map((r) => String(r.email || '').trim().toLowerCase()).filter(Boolean))
+      );
+
+      let avatarByEmail = {};
+      if (emails.length > 0) {
+        const { data: userRows } = await supabase
+          .from('users')
+          .select('email, avatar_url')
+          .in('email', emails);
+        if (Array.isArray(userRows)) {
+          avatarByEmail = userRows.reduce((acc, u) => {
+            const key = String(u.email || '').trim().toLowerCase();
+            if (key && u.avatar_url) acc[key] = u.avatar_url;
+            return acc;
+          }, {});
+        }
+      }
+
+      setRequests(
+        rows.map((r) => ({
+          ...r,
+          avatar: avatarByEmail[String(r.email || '').trim().toLowerCase()] || '',
+        }))
+      );
     } catch (err) {
       addToast(err?.message || 'Failed to load support requests from Supabase', 'error');
     } finally {
@@ -77,10 +101,12 @@ export const SupportRequestsPage = () => {
           } else if (payload.eventType === 'UPDATE' && payload.new) {
             const mapped = mapSupabaseRow(payload.new);
             setRequests((prev) =>
-              prev.map((r) => (r.dbId === mapped.dbId ? mapped : r))
+              prev.map((r) =>
+                r.dbId === mapped.dbId ? { ...mapped, avatar: r.avatar || '' } : r
+              )
             );
             setSelectedRequest((prev) =>
-              prev && prev.dbId === mapped.dbId ? mapped : prev
+              prev && prev.dbId === mapped.dbId ? { ...mapped, avatar: prev.avatar || '' } : prev
             );
           } else if (payload.eventType === 'DELETE' && payload.old) {
             setRequests((prev) => prev.filter((r) => r.dbId !== payload.old.id));
@@ -129,7 +155,10 @@ export const SupportRequestsPage = () => {
       typeof rawStatus === 'string'
         ? rawStatus
         : (rawStatus?.target?.value ?? rawStatus?.value ?? '');
-    if (!newStatus) return;
+    if (!newStatus || !STATUS_OPTIONS.includes(newStatus)) {
+      addToast('Invalid support ticket status.', 'error');
+      return;
+    }
 
     const target = requests.find((r) => r.id === id);
     const dbId = explicitDbId || target?.dbId;
@@ -157,45 +186,68 @@ export const SupportRequestsPage = () => {
     addToast(`Request ${id} marked as ${newStatus}`, 'success');
   };
 
-  const handleDelete = async (id, explicitDbId = null) => {
-    const target = requests.find((r) => r.id === id);
-    const dbId = explicitDbId || target?.dbId;
-    if (!isSupabaseConfigured || !supabase || !dbId) {
-      addToast('Supabase is not configured.', 'error');
-      return;
-    }
-    const { error } = await supabase
-      .from('support_requests')
-      .delete()
-      .eq('id', dbId);
-    if (error) {
-      addToast(error.message || 'Failed to delete request', 'error');
-      return;
-    }
-    setRequests((prev) => prev.filter((r) => r.id !== id));
-    if (selectedRequest?.id === id) {
-      setSelectedRequest(null);
-    }
-    addToast(`Support request ${id} deleted`, 'info');
-  };
-
-  const handleSendReply = async (e) => {
-    e.preventDefault();
-    if (!selectedRequest || !replyText.trim()) return;
-    const sender = currentUser?.name || 'Admin Operations';
+  const handleSendReply = async (e, { files = [], replyTo = null } = {}) => {
+    e?.preventDefault?.();
     const body = replyText.trim();
+    const fileList = Array.from(files || []).filter(Boolean);
+    if (!selectedRequest || (!body && fileList.length === 0)) {
+      addToast('Please enter a message or attach a file.', 'warning');
+      return false;
+    }
+    if (body.length > 2000) {
+      addToast('Reply cannot exceed 2000 characters.', 'error');
+      return false;
+    }
+    if (fileList.length > 3) {
+      addToast('You can attach up to 3 files per message.', 'error');
+      return false;
+    }
+    const sender = currentUser?.name || 'Admin Operations';
 
     if (!isSupabaseConfigured || !supabase || !selectedRequest.dbId) {
       addToast('Supabase is not configured.', 'error');
-      return;
+      return false;
     }
 
+    const uploadedAttachments = [];
+    for (let i = 0; i < fileList.length; i += 1) {
+      const file = fileList[i];
+      const safeName = String(file.name || `attachment-${i + 1}`)
+        .replace(/[^a-zA-Z0-9._-]/g, '_')
+        .slice(-80);
+      const path = `${selectedRequest.id}/chat-${Date.now()}-${i}-${safeName}`;
+      const { error: uploadError } = await supabase.storage
+        .from('support-attachments')
+        .upload(path, file, {
+          upsert: false,
+          contentType: file.type || 'application/octet-stream',
+        });
+      if (uploadError) {
+        addToast(uploadError.message || `Failed to upload ${file.name}`, 'error');
+        return false;
+      }
+      const { data: publicUrlData } = supabase.storage
+        .from('support-attachments')
+        .getPublicUrl(path);
+      uploadedAttachments.push({
+        name: file.name,
+        path,
+        url: publicUrlData?.publicUrl || '',
+        type: file.type || 'application/octet-stream',
+        size: file.size || 0,
+      });
+    }
+
+    const now = new Date();
     const newReply = {
       id: `rep-${Date.now()}`,
       sender,
       body,
-      channel: replyMode,
-      sentAt: new Date().toLocaleString(),
+      attachments: uploadedAttachments,
+      replyTo: replyTo || null,
+      channel: 'chat',
+      sentAt: now.toLocaleString(),
+      created_at: now.toISOString(),
     };
     const nextReplies = [...(selectedRequest.replies || []), newReply];
     const nextStatus = selectedRequest.status === 'Open' ? 'In Progress' : selectedRequest.status;
@@ -205,95 +257,114 @@ export const SupportRequestsPage = () => {
       .eq('id', selectedRequest.dbId);
     if (error) {
       addToast(error.message || 'Failed to save reply', 'error');
-      return;
+      return false;
     }
     const updatedRow = { ...selectedRequest, replies: nextReplies, status: nextStatus };
     setRequests((prev) => prev.map((r) => (r.id === selectedRequest.id ? updatedRow : r)));
     setSelectedRequest(updatedRow);
 
-    if (replyMode === 'email') {
-      const emailResult = await sendSupportEmail({
-        to: selectedRequest.email,
-        subject: `Re: [${selectedRequest.id}] ${selectedRequest.supportTopic}`,
-        message: body,
-        customerName: selectedRequest.fullName,
-      });
-      if (!emailResult.ok) {
-        addToast(
-          `Reply saved, but SMTP email failed: ${emailResult.error || 'Deploy send-support-email function'}`,
-          'warning'
-        );
-        setReplyText('');
-        return;
-      }
-    }
     setReplyText('');
-    addToast(
-      replyMode === 'chat'
-        ? `Live chat message sent to ${selectedRequest.fullName}`
-        : `Email reply sent to ${selectedRequest.email}`,
-      'success'
-    );
+    return true;
   };
 
   const columns = [
     {
       key: 'id',
-      label: 'Request ID',
+      label: 'Ticket ID',
       sortable: true,
-      render: (val, row) => (
-        <div>
-          <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">{val}</span>
-          <div className="text-[11px] text-slate-400 font-mono mt-0.5">{row.createdAt}</div>
-        </div>
+      width: '11%',
+      render: (val) => (
+        <span className="font-mono text-xs font-bold text-slate-900 dark:text-white block truncate">
+          {val}
+        </span>
       ),
     },
     {
-      key: 'fullName',
-      label: 'Sender',
+      key: 'supportTopic',
+      label: 'Subject & Category',
       sortable: true,
+      width: '27%',
       render: (val, row) => {
-        const roleLabel = row.role || 'Customer';
+        const attachmentCount = Array.isArray(row.attachments) ? row.attachments.length : 0;
         return (
-          <div className="min-w-[140px]">
-            <div className="text-xs font-bold text-slate-900 dark:text-white">{val}</div>
-            <div className="text-[11px] font-mono text-slate-400 mt-0.5">{roleLabel}</div>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+              {row.subject || val}
+            </div>
+            <div className="flex items-center gap-2 mt-0.5 text-[11px] text-[#6D6E71] dark:text-[#8D8E92]">
+              <span className="truncate">{val}</span>
+              {attachmentCount > 0 && (
+                <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#5E633C] dark:text-[#C5CAB0] shrink-0">
+                  <Paperclip className="w-3 h-3" />
+                  {attachmentCount}
+                </span>
+              )}
+            </div>
           </div>
         );
       },
     },
     {
-      key: 'supportTopic',
-      label: 'Subject & Topic',
+      key: 'fullName',
+      label: 'Sender',
       sortable: true,
-      render: (val, row) => (
-        <div className="min-w-[180px]">
-          <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
-            {row.subject || val}
+      width: '28%',
+      render: (val, row) => {
+        const roleVariants = {
+          Customer: 'blue',
+          Contractor: 'amber',
+          Investor: 'purple',
+        };
+        const roleLabel = row.role || 'Customer';
+        return (
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Avatar src={row.avatar} name={val} size="sm" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                  {val}
+                </span>
+                <BadgePill
+                  variant={roleVariants[roleLabel] || 'slate'}
+                  dot={false}
+                  className="!text-[10px] !px-1.5 !py-0.5 shrink-0"
+                >
+                  {roleLabel}
+                </BadgePill>
+              </div>
+              <div className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] truncate">
+                {row.email}
+              </div>
+            </div>
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-1.5">
-            <span>{val}</span>
-            {row.priority && row.priority !== 'Normal' && (
-              <span className="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold text-[10px]">
-                {row.priority}
-              </span>
-            )}
-          </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: 'status',
       label: 'Status',
       sortable: true,
+      width: '11%',
+      render: (val) => {
+        const statusVariants = {
+          Open: 'amber',
+          'In Progress': 'blue',
+          Resolved: 'emerald',
+          Closed: 'slate',
+        };
+        return <BadgePill variant={statusVariants[val] || 'amber'}>{val || 'Open'}</BadgePill>;
+      },
+    },
+    {
+      key: 'createdAt',
+      label: 'Created At',
+      sortable: true,
+      width: '17%',
       render: (val) => (
-        <span
-          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold border ${
-            STATUS_BADGE_MAP[val] || STATUS_BADGE_MAP.Open
-          }`}
-        >
-          {val}
-        </span>
+        <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+          <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          <span className="truncate">{val || '—'}</span>
+        </div>
       ),
     },
   ];
@@ -304,78 +375,89 @@ export const SupportRequestsPage = () => {
       icon: Eye,
       onClick: () => {
         setSelectedRequest(row);
+        setSheetMode('detail');
         setReplyText('');
       },
     },
     {
-      label: 'Reply to Mail',
-      icon: Mail,
+      label: 'Live Chat',
+      icon: MessageSquare,
       onClick: () => {
         setSelectedRequest(row);
-        setReplyMode('email');
+        setSheetMode('chat');
         setReplyText('');
       },
-    },
-    { divider: true },
-    {
-      header: 'CHANGE STATUS',
-      icon: RotateCcw,
-    },
-    {
-      custom: (closeMenu) => (
-        <div className="px-2 py-1">
-          <InlineStatusSelect
-            value={row.status}
-            onChange={(val) => {
-              handleStatusChange(row.id, val, row.dbId);
-              closeMenu();
-            }}
-          />
-        </div>
-      ),
-    },
-    { divider: true },
-    {
-      label: 'Delete',
-      icon: Trash2,
-      variant: 'danger',
-      onClick: () => handleDelete(row.id, row.dbId),
     },
   ];
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        compact
         title="Support"
         subtitle="Website contact form submissions, status tracking, and direct email replies"
         icon={Headphones}
       />
 
       {/* KPI Summary */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiCard title="Total Requests" value={kpis.total} subtitle="All website submissions" icon={Headphones} />
-        <KpiCard title="Open" value={kpis.open} subtitle="Awaiting initial response" icon={AlertCircle} />
-        <KpiCard title="In Progress" value={kpis.inProgress} subtitle="Currently being handled" icon={Clock} />
-        <KpiCard title="Resolved" value={kpis.resolved} subtitle="Completed & closed" icon={CheckCircle2} />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 w-full">
+        <KpiCard
+          compact
+          accent="olive"
+          title="Total Requests"
+          value={kpis.total}
+          subtext="All support submissions"
+          icon={Headphones}
+        />
+        <KpiCard
+          compact
+          accent="amber"
+          title="Open"
+          value={kpis.open}
+          subtext="Awaiting initial response"
+          icon={AlertCircle}
+        />
+        <KpiCard
+          compact
+          accent="blue"
+          title="In Progress"
+          value={kpis.inProgress}
+          subtext="Currently being handled"
+          icon={Clock}
+        />
+        <KpiCard
+          compact
+          accent="emerald"
+          title="Resolved"
+          value={kpis.resolved}
+          subtext="Completed & closed"
+          icon={CheckCircle2}
+        />
       </div>
 
       {/* Data Table with integrated Status & Role Filters */}
       <DataTable
+        compact
         data={filteredRequests}
         columns={columns}
         loading={loading}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        searchPlaceholder="Search by name, email, batch ID, or message..."
+        searchPlaceholder="Search by ID, name, email, or message..."
+        searchMaxWidthClass="md:max-w-xs"
+        alignFiltersLeft
+        pageSize={10}
         filters={[
           {
             key: 'status',
-            label: 'Status',
+            label: 'All Statuses',
+            exact: true,
             options: STATUS_OPTIONS.map((s) => ({ label: s, value: s })),
           },
           {
             key: 'role',
-            label: 'Role',
+            label: 'All Roles',
+            exact: true,
             options: ROLE_OPTIONS.map((r) => ({ label: r, value: r })),
           },
         ]}
@@ -389,22 +471,22 @@ export const SupportRequestsPage = () => {
         }}
         onRowClick={(row) => {
           setSelectedRequest(row);
+          setSheetMode('detail');
           setReplyText('');
         }}
         rowActions={getSupportRowActions}
       />
 
-      {/* Detail, Live Chat & Email Reply Drawer */}
+      {/* Dedicated Detail Sheet & Live Chat Sheet */}
       <SupportRequestDrawer
         selectedRequest={selectedRequest}
+        sheetMode={sheetMode}
+        onSwitchMode={setSheetMode}
         onClose={() => setSelectedRequest(null)}
-        replyMode={replyMode}
-        setReplyMode={setReplyMode}
         replyText={replyText}
         setReplyText={setReplyText}
         onSendReply={handleSendReply}
         onStatusChange={handleStatusChange}
-        onDelete={handleDelete}
       />
     </div>
   );

@@ -17,7 +17,10 @@ export const SlideOverPanel = ({
   subtitle,
   idChip,
   icon: Icon,
+  headerAvatar = null,
+  headerActions = null,
   headerBottom,
+  bodyClassName = 'px-4 sm:px-6 py-5 sm:py-6 space-y-5 sm:space-y-6',
   children,
   footer,
   width = 'max-w-2xl', // default ~50% width
@@ -61,10 +64,14 @@ export const SlideOverPanel = ({
           {/* Header */}
           <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-200 dark:border-[#383E47] bg-[#F8FAF6]/90 dark:bg-[#1E2227]/90 backdrop-blur-md flex items-center justify-between gap-3 sm:gap-4 flex-shrink-0">
             <div className="flex items-center gap-3 min-w-0">
-              {Icon && (
-                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#A4A77E]/20 text-[#555D50] dark:text-[#BFC399] flex items-center justify-center flex-shrink-0 border border-[#A4A77E]/30">
-                  <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
-                </div>
+              {headerAvatar ? (
+                headerAvatar
+              ) : (
+                Icon && (
+                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#A4A77E]/20 text-[#555D50] dark:text-[#BFC399] flex items-center justify-center flex-shrink-0 border border-[#A4A77E]/30">
+                    <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
+                  </div>
+                )
               )}
               <div className="min-w-0">
                 <div className="flex items-center gap-2 mb-0.5">
@@ -85,14 +92,17 @@ export const SlideOverPanel = ({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 sm:p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#2B3037] transition-colors focus:outline-none focus:ring-2 focus:ring-[#A4A77E]"
-              aria-label="Close slide-in panel"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              {headerActions}
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 sm:p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#2B3037] transition-colors focus:outline-none focus:ring-2 focus:ring-[#A4A77E]"
+                aria-label="Close slide-in panel"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
 
           {headerBottom && (
@@ -102,7 +112,7 @@ export const SlideOverPanel = ({
           )}
 
           {/* Body */}
-          <div className="flex-1 overflow-y-auto [scrollbar-gutter:stable] px-4 sm:px-6 py-5 sm:py-6 space-y-5 sm:space-y-6 text-slate-700 dark:text-slate-200">
+          <div className={`flex-1 overflow-y-auto [scrollbar-gutter:stable] text-slate-700 dark:text-slate-200 ${bodyClassName}`}>
             {children}
           </div>
 

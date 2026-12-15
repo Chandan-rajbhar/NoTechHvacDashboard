@@ -1,5 +1,5 @@
 export const STATUS_OPTIONS = ['Open', 'In Progress', 'Resolved', 'Closed'];
-export const ROLE_OPTIONS = ['Customer', 'Contractor', 'Investor', 'Guest'];
+export const ROLE_OPTIONS = ['Customer', 'Contractor', 'Investor'];
 
 export const STATUS_BADGE_MAP = {
   Open: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
@@ -14,6 +14,7 @@ export const normalizeRole = (rawRole, fullName = '') => {
     if (lower.includes('contractor')) return 'Contractor';
     if (lower.includes('investor')) return 'Investor';
     if (lower.includes('customer')) return 'Customer';
+    if (lower.includes('super admin') || lower.includes('admin')) return 'Super Admin';
     if (lower.includes('guest')) return 'Guest';
     return rawRole.trim();
   }
@@ -34,8 +35,10 @@ export const mapSupabaseRow = (row) => ({
   priority: row.priority || 'Normal',
   batchOrderId: row.batch_order_id || '',
   message: row.message,
+  attachments: Array.isArray(row.attachments) ? row.attachments : [],
   status: row.status,
   replies: Array.isArray(row.replies) ? row.replies : [],
+  createdAtRaw: row.created_at || '',
   createdAt: row.created_at ? new Date(row.created_at).toLocaleString() : '',
 });
 
