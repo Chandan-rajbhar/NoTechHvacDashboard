@@ -27,6 +27,7 @@ const ROUTE_LABELS = {
   '/training-questionnaire': 'Training & Questionnaire',
   '/installations-qc': 'Installations & QC',
   '/customers': 'Customers',
+  '/support-requests': 'Support',
   '/scheduling': 'Scheduling & Time Slots',
   '/inquiries-chatbot': 'Inquiries & Chatbot',
   '/investor-overview': 'Investor Overview',

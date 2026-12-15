@@ -12,7 +12,6 @@ import {
 import { PageHeader } from '../../components/common/PageHeader';
 import { KpiCard } from '../../components/common/KpiCard';
 import { DataTable } from '../../components/common/DataTable';
-import { MockService } from '../../data/mockService';
 import { useApp } from '../../context/AppContext';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { sendSupportEmail } from '../../lib/emailService';
@@ -38,7 +37,7 @@ export const SupportRequestsPage = () => {
 
   const fetchRequests = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) {
-      setRequests(MockService.getSupportRequests());
+      setRequests([]);
       setLoading(false);
       return;
     }
@@ -109,6 +108,7 @@ export const SupportRequestsPage = () => {
         req.fullName.toLowerCase().includes(q) ||
         req.email.toLowerCase().includes(q) ||
         (req.role && req.role.toLowerCase().includes(q)) ||
+        (req.subject && req.subject.toLowerCase().includes(q)) ||
         req.supportTopic.toLowerCase().includes(q) ||
         (req.batchOrderId && req.batchOrderId.toLowerCase().includes(q)) ||
         req.message.toLowerCase().includes(q);
@@ -133,25 +133,24 @@ export const SupportRequestsPage = () => {
 
     const target = requests.find((r) => r.id === id);
     const dbId = explicitDbId || target?.dbId;
-    if (isSupabaseConfigured && supabase && dbId) {
-      const { data, error } = await supabase
-        .from('support_requests')
-        .update({ status: newStatus })
-        .eq('id', dbId)
-        .select();
-      if (error) {
-        addToast(error.message || 'Failed to update status', 'error');
-        return;
-      }
-      if (!data || data.length === 0) {
-        addToast('Status update blocked by database permissions (0 rows updated).', 'error');
-        return;
-      }
-      setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, status: newStatus } : r)));
-    } else {
-      const updated = MockService.updateSupportRequestStatus(id, newStatus);
-      setRequests(updated);
+    if (!isSupabaseConfigured || !supabase || !dbId) {
+      addToast('Supabase is not configured.', 'error');
+      return;
     }
+    const { data, error } = await supabase
+      .from('support_requests')
+      .update({ status: newStatus })
+      .eq('id', dbId)
+      .select();
+    if (error) {
+      addToast(error.message || 'Failed to update status', 'error');
+      return;
+    }
+    if (!data || data.length === 0) {
+      addToast('Status update blocked by database permissions (0 rows updated).', 'error');
+      return;
+    }
+    setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, status: newStatus } : r)));
     if (selectedRequest?.id === id) {
       setSelectedRequest((prev) => (prev ? { ...prev, status: newStatus } : null));
     }
@@ -161,20 +160,19 @@ export const SupportRequestsPage = () => {
   const handleDelete = async (id, explicitDbId = null) => {
     const target = requests.find((r) => r.id === id);
     const dbId = explicitDbId || target?.dbId;
-    if (isSupabaseConfigured && supabase && dbId) {
-      const { error } = await supabase
-        .from('support_requests')
-        .delete()
-        .eq('id', dbId);
-      if (error) {
-        addToast(error.message || 'Failed to delete request', 'error');
-        return;
-      }
-      setRequests((prev) => prev.filter((r) => r.id !== id));
-    } else {
-      const updated = MockService.deleteSupportRequest(id);
-      setRequests(updated);
+    if (!isSupabaseConfigured || !supabase || !dbId) {
+      addToast('Supabase is not configured.', 'error');
+      return;
     }
+    const { error } = await supabase
+      .from('support_requests')
+      .delete()
+      .eq('id', dbId);
+    if (error) {
+      addToast(error.message || 'Failed to delete request', 'error');
+      return;
+    }
+    setRequests((prev) => prev.filter((r) => r.id !== id));
     if (selectedRequest?.id === id) {
       setSelectedRequest(null);
     }
@@ -187,49 +185,47 @@ export const SupportRequestsPage = () => {
     const sender = currentUser?.name || 'Admin Operations';
     const body = replyText.trim();
 
-    if (isSupabaseConfigured && supabase && selectedRequest.dbId) {
-      const newReply = {
-        id: `rep-${Date.now()}`,
-        sender,
-        body,
-        channel: replyMode,
-        sentAt: new Date().toLocaleString(),
-      };
-      const nextReplies = [...(selectedRequest.replies || []), newReply];
-      const nextStatus = selectedRequest.status === 'Open' ? 'In Progress' : selectedRequest.status;
-      const { error } = await supabase
-        .from('support_requests')
-        .update({ replies: nextReplies, status: nextStatus })
-        .eq('id', selectedRequest.dbId);
-      if (error) {
-        addToast(error.message || 'Failed to save reply', 'error');
+    if (!isSupabaseConfigured || !supabase || !selectedRequest.dbId) {
+      addToast('Supabase is not configured.', 'error');
+      return;
+    }
+
+    const newReply = {
+      id: `rep-${Date.now()}`,
+      sender,
+      body,
+      channel: replyMode,
+      sentAt: new Date().toLocaleString(),
+    };
+    const nextReplies = [...(selectedRequest.replies || []), newReply];
+    const nextStatus = selectedRequest.status === 'Open' ? 'In Progress' : selectedRequest.status;
+    const { error } = await supabase
+      .from('support_requests')
+      .update({ replies: nextReplies, status: nextStatus })
+      .eq('id', selectedRequest.dbId);
+    if (error) {
+      addToast(error.message || 'Failed to save reply', 'error');
+      return;
+    }
+    const updatedRow = { ...selectedRequest, replies: nextReplies, status: nextStatus };
+    setRequests((prev) => prev.map((r) => (r.id === selectedRequest.id ? updatedRow : r)));
+    setSelectedRequest(updatedRow);
+
+    if (replyMode === 'email') {
+      const emailResult = await sendSupportEmail({
+        to: selectedRequest.email,
+        subject: `Re: [${selectedRequest.id}] ${selectedRequest.supportTopic}`,
+        message: body,
+        customerName: selectedRequest.fullName,
+      });
+      if (!emailResult.ok) {
+        addToast(
+          `Reply saved, but SMTP email failed: ${emailResult.error || 'Deploy send-support-email function'}`,
+          'warning'
+        );
+        setReplyText('');
         return;
       }
-      const updatedRow = { ...selectedRequest, replies: nextReplies, status: nextStatus };
-      setRequests((prev) => prev.map((r) => (r.id === selectedRequest.id ? updatedRow : r)));
-      setSelectedRequest(updatedRow);
-
-      if (replyMode === 'email') {
-        const emailResult = await sendSupportEmail({
-          to: selectedRequest.email,
-          subject: `Re: [${selectedRequest.id}] ${selectedRequest.supportTopic}`,
-          message: body,
-          customerName: selectedRequest.fullName,
-        });
-        if (!emailResult.ok) {
-          addToast(
-            `Reply saved, but SMTP email failed: ${emailResult.error || 'Deploy send-support-email function'}`,
-            'warning'
-          );
-          setReplyText('');
-          return;
-        }
-      }
-    } else {
-      const updated = MockService.replyToSupportRequest(selectedRequest.id, body, sender);
-      setRequests(updated);
-      const refreshed = updated.find((r) => r.id === selectedRequest.id);
-      if (refreshed) setSelectedRequest(refreshed);
     }
     setReplyText('');
     addToast(
@@ -268,11 +264,21 @@ export const SupportRequestsPage = () => {
     },
     {
       key: 'supportTopic',
-      label: 'Topic',
+      label: 'Subject & Topic',
       sortable: true,
-      render: (val) => (
-        <div className="min-w-[160px]">
-          <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">{val}</div>
+      render: (val, row) => (
+        <div className="min-w-[180px]">
+          <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
+            {row.subject || val}
+          </div>
+          <div className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-1.5">
+            <span>{val}</span>
+            {row.priority && row.priority !== 'Normal' && (
+              <span className="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold text-[10px]">
+                {row.priority}
+              </span>
+            )}
+          </div>
         </div>
       ),
     },
@@ -340,7 +346,7 @@ export const SupportRequestsPage = () => {
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
-        title="Support Requests"
+        title="Support"
         subtitle="Website contact form submissions, status tracking, and direct email replies"
         icon={Headphones}
       />

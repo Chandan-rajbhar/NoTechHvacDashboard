@@ -37,13 +37,31 @@ export const SupportRequestDrawer = ({
       {selectedRequest && (
         <div className="space-y-6">
           {/* Metadata */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-xl bg-slate-50 dark:bg-[#15181C] border border-slate-200/80 dark:border-white/10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 dark:bg-[#15181C] border border-slate-200/80 dark:border-white/10">
+            {selectedRequest.subject && (
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  Subject
+                </label>
+                <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                  {selectedRequest.subject}
+                </div>
+              </div>
+            )}
             <div>
               <label className="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Support Topic
+                Category
               </label>
               <div className="text-xs font-semibold text-slate-900 dark:text-white">
                 {selectedRequest.supportTopic}
+              </div>
+            </div>
+            <div>
+              <label className="block text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 mb-1">
+                Priority
+              </label>
+              <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                {selectedRequest.priority || 'Normal'}
               </div>
             </div>
             <div>
