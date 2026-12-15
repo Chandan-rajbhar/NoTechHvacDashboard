@@ -29,7 +29,6 @@ const ROUTE_LABELS = {
   '/customers': 'Customers',
   '/support-requests': 'Support',
   '/scheduling': 'Scheduling & Time Slots',
-  '/inquiries-chatbot': 'Inquiries & Chatbot',
   '/investor-overview': 'Investor Overview',
   '/investors': 'Investors',
   '/allocation-requests': 'Allocation Requests',
@@ -201,11 +200,11 @@ export const TopBar = () => {
 
                 <div className="px-4 py-2 border-t border-slate-100 dark:border-[#2B3037] text-center">
                   <Link
-                    to="/inquiries-chatbot"
+                    to="/support-requests"
                     onClick={() => setNotifMenuOpen(false)}
                     className="text-xs font-medium text-[#73784F] dark:text-[#A4A77E] hover:underline"
                   >
-                    View All Inquiries & Escalations →
+                    View All Support Requests →
                   </Link>
                 </div>
               </div>

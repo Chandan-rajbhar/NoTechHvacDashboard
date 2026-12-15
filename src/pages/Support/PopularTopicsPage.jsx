@@ -4,19 +4,19 @@ import {
   Plus,
   Edit2,
   Trash2,
-  CheckCircle2,
-  EyeOff,
-  ListChecks,
   Save,
-  X,
   ArrowUp,
   ArrowDown,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
-import { KpiCard } from '../../components/common/KpiCard';
 import { DataTable } from '../../components/common/DataTable';
 import { SlideOverPanel } from '../../components/common/SlideOverPanel';
 import { CustomSelect } from '../../components/common/CustomSelect';
+import { Button } from '../../components/common/Button';
+import { BadgePill } from '../../components/common/BadgePill';
+import { SectionCard } from '../../components/common/SectionCard';
+import { InputField } from '../../components/common/InputField';
+import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { useApp } from '../../context/AppContext';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 
@@ -120,6 +120,8 @@ export const PopularTopicsPage = () => {
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [editingTopic, setEditingTopic] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [formData, setFormData] = useState({
     title: '',
     summary: '',
@@ -202,14 +204,6 @@ export const PopularTopicsPage = () => {
       return matchesStatus && matchesSearch;
     });
   }, [topics, statusFilter, searchQuery]);
-
-  const kpis = useMemo(() => {
-    const total = topics.length;
-    const published = topics.filter((t) => t.status === 'Published').length;
-    const draft = topics.filter((t) => t.status === 'Draft').length;
-    const totalPoints = topics.reduce((acc, t) => acc + (t.points?.length || 0), 0);
-    return { total, published, draft, totalPoints };
-  }, [topics]);
 
   const openCreateDrawer = () => {
     setEditingTopic(null);
@@ -360,62 +354,55 @@ export const PopularTopicsPage = () => {
 
   const columns = [
     {
-      key: 'guideIcon',
-      label: 'Guide',
-      render: () => (
-        <div className="w-8 h-8 rounded-xl bg-[#9CB35F]/15 border border-[#9CB35F]/30 flex items-center justify-center text-[#4E5434] dark:text-[#D8E6AF]">
-          <BookOpen className="w-4 h-4" />
-        </div>
-      ),
-    },
-    {
       key: 'title',
       label: 'Topic',
       sortable: true,
-      render: (val) => (
-        <span className="text-xs font-bold text-slate-900 dark:text-white whitespace-nowrap">
-          {val}
-        </span>
+      width: '26%',
+      render: (val, row) => (
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-[#A4A77E]/15 border border-[#A4A77E]/30 flex items-center justify-center text-[#5E633C] dark:text-[#C5CAB0] shrink-0">
+            <BookOpen className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <span className="text-xs font-bold text-slate-900 dark:text-white block truncate">
+              {val}
+            </span>
+            <span className="text-[11px] font-mono text-[#6D6E71] dark:text-[#8D8E92]">
+              Order #{row.sortOrder ?? 1}
+            </span>
+          </div>
+        </div>
       ),
     },
     {
       key: 'summary',
       label: 'Summary',
+      width: '40%',
       render: (val) => (
-        <span className="text-xs text-slate-600 dark:text-slate-300 line-clamp-1 max-w-sm">
+        <span className="text-xs text-[#6D6E71] dark:text-slate-300 line-clamp-1 block">
           {val}
         </span>
       ),
     },
     {
       key: 'points',
-      label: 'Points',
+      label: 'Checklist',
+      width: '14%',
       render: (val) => (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/10 text-[11px] font-mono font-semibold text-slate-700 dark:text-slate-300">
-          <ListChecks className="w-3 h-3 text-[#9CB35F]" />
+        <BadgePill variant="olive" dot={false}>
           {val?.length || 0} points
-        </span>
+        </BadgePill>
       ),
     },
     {
       key: 'status',
       label: 'Status',
       sortable: true,
+      width: '14%',
       render: (val) => (
-        <span
-          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold border ${
-            val === 'Published'
-              ? 'bg-[#9CB35F]/20 text-[#3F4F3B] dark:text-[#D8E6AF] border-[#9CB35F]/40'
-              : 'bg-slate-200/80 text-slate-600 dark:bg-white/10 dark:text-slate-300 border-slate-300 dark:border-white/15'
-          }`}
-        >
-          <span
-            className={`w-1.5 h-1.5 rounded-full ${
-              val === 'Published' ? 'bg-[#9CB35F]' : 'bg-slate-400'
-            }`}
-          />
+        <BadgePill variant={val === 'Published' ? 'emerald' : 'slate'}>
           {val}
-        </span>
+        </BadgePill>
       ),
     },
   ];
@@ -431,38 +418,40 @@ export const PopularTopicsPage = () => {
       label: 'Delete',
       icon: Trash2,
       variant: 'danger',
-      onClick: () => handleDelete(row),
+      onClick: () => setDeleteTarget(row),
     },
   ];
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        compact
         title="Popular Topics / FAQ"
         subtitle="Manage technical guides and popular support topics shown on the website"
         icon={BookOpen}
         actions={
-          <button
-            onClick={openCreateDrawer}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-[#9CB35F] text-[#121417] hover:bg-[#889C55] transition-colors shadow-sm cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
+          <Button icon={Plus} onClick={openCreateDrawer}>
             Add Topic
-          </button>
+          </Button>
         }
       />
 
       <DataTable
+        compact
         data={filteredTopics}
         columns={columns}
         loading={loading}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        searchPlaceholder="Search topic title, summary, or checklist points..."
+        searchPlaceholder="Search topics..."
+        searchMaxWidthClass="md:max-w-xs"
+        alignFiltersLeft
+        pageSize={10}
         filters={[
           {
             key: 'status',
-            label: 'Status',
+            label: 'All Statuses',
+            exact: true,
             options: [
               { label: 'Published', value: 'Published' },
               { label: 'Draft', value: 'Draft' },
@@ -480,48 +469,43 @@ export const PopularTopicsPage = () => {
       <SlideOverPanel
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
-        title={editingTopic ? `Edit Topic: ${editingTopic.title}` : 'Add Popular Topic / FAQ'}
+        icon={editingTopic ? Edit2 : Plus}
+        title={editingTopic ? `Edit Topic · ${editingTopic.title}` : 'Add Popular Topic / FAQ'}
         subtitle="Configure the guide title, summary, and bullet points displayed on the website"
-        badge={formData.status}
+        footer={
+          <div className="flex items-center justify-end gap-2.5 w-full">
+            <Button variant="secondary" onClick={() => setIsDrawerOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="popular-topic-form" icon={Save}>
+              {editingTopic ? 'Save Changes' : 'Create Topic'}
+            </Button>
+          </div>
+        }
       >
-        <form onSubmit={handleSave} className="space-y-5">
-          <div>
-            <label className="block text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-              Topic Title *
-            </label>
-            <input
-              type="text"
+        <form id="popular-topic-form" onSubmit={handleSave} className="space-y-4">
+          <SectionCard title="Topic Details">
+            <InputField
+              label="Topic Title"
               required
               value={formData.title}
               onChange={(e) => setFormData((prev) => ({ ...prev, title: e.target.value }))}
               placeholder="e.g. System Installation"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#A4A77E]"
             />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-              Short Summary *
-            </label>
-            <input
-              type="text"
+            <InputField
+              label="Short Summary"
               required
               value={formData.summary}
               onChange={(e) => setFormData((prev) => ({ ...prev, summary: e.target.value }))}
               placeholder="e.g. 4-bay modular chassis with zero brazing..."
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#A4A77E]"
             />
-          </div>
+          </SectionCard>
 
-          <div>
-            <label className="block text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-              Checklist Points ({formData.points.length})
-            </label>
-
+          <SectionCard title={`Checklist Points (${formData.points.length})`}>
             {/* Add new point input + button */}
-            <div className="flex items-center gap-2 mb-3">
-              <input
-                type="text"
+            <div className="flex items-center gap-2">
+              <InputField
+                containerClassName="flex-1"
                 value={newPointText}
                 onChange={(e) => setNewPointText(e.target.value)}
                 onKeyDown={(e) => {
@@ -531,16 +515,10 @@ export const PopularTopicsPage = () => {
                   }
                 }}
                 placeholder="Write a checklist point and click Add..."
-                className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#A4A77E]"
               />
-              <button
-                type="button"
-                onClick={handleAddPoint}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#9CB35F] text-[#121417] hover:bg-[#889C55] transition-colors shadow-xs cursor-pointer flex-shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5" />
+              <Button type="button" size="sm" icon={Plus} onClick={handleAddPoint}>
                 Add
-              </button>
+              </Button>
             </div>
 
             {/* Added points list with Up/Down swap and Delete */}
@@ -553,9 +531,9 @@ export const PopularTopicsPage = () => {
                 {formData.points.map((pt, idx) => (
                   <div
                     key={idx}
-                    className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-[#15181C] border border-slate-200/80 dark:border-white/10"
+                    className="flex items-center gap-2 p-2.5 rounded-xl bg-white dark:bg-[#22262C] border border-slate-200/80 dark:border-white/10 shadow-2xs"
                   >
-                    <span className="w-5 h-5 rounded-full bg-[#9CB35F]/20 text-[#4E5434] dark:text-[#D8E6AF] text-[10px] font-mono font-bold flex items-center justify-center flex-shrink-0">
+                    <span className="w-5 h-5 rounded-full bg-[#A4A77E]/20 text-[#5E633C] dark:text-[#C5CAB0] text-[10px] font-mono font-bold flex items-center justify-center shrink-0">
                       {idx + 1}
                     </span>
                     <input
@@ -571,7 +549,7 @@ export const PopularTopicsPage = () => {
                       }}
                       className="flex-1 bg-transparent text-xs text-slate-800 dark:text-slate-200 focus:outline-none"
                     />
-                    <div className="flex items-center gap-1 flex-shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
                         onClick={() => handleMovePoint(idx, -1)}
@@ -603,57 +581,58 @@ export const PopularTopicsPage = () => {
                 ))}
               </div>
             )}
-          </div>
+          </SectionCard>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-                Status
-              </label>
-              <CustomSelect
-                value={formData.status}
-                onChange={(raw) => {
-                  const val = typeof raw === 'string' ? raw : (raw?.target?.value ?? raw?.value ?? 'Published');
-                  setFormData((prev) => ({ ...prev, status: val }));
-                }}
-                options={['Published', 'Draft']}
-                fullWidth
-              />
-            </div>
+          <SectionCard title="Visibility & Ordering">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Status
+                </label>
+                <CustomSelect
+                  value={formData.status}
+                  onChange={(raw) => {
+                    const val = typeof raw === 'string' ? raw : (raw?.target?.value ?? raw?.value ?? 'Published');
+                    setFormData((prev) => ({ ...prev, status: val }));
+                  }}
+                  options={['Published', 'Draft']}
+                  fullWidth
+                />
+              </div>
 
-            <div>
-              <label className="block text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-                Display Order
-              </label>
-              <input
+              <InputField
+                label="Display Order"
                 type="number"
                 min={1}
                 value={formData.sortOrder}
                 onChange={(e) => setFormData((prev) => ({ ...prev, sortOrder: e.target.value }))}
-                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#A4A77E]"
               />
             </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-white/10">
-            <button
-              type="button"
-              onClick={() => setIsDrawerOpen(false)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#9CB35F] text-[#121417] hover:bg-[#889C55] transition-colors shadow-sm cursor-pointer"
-            >
-              <Save className="w-3.5 h-3.5" />
-              {editingTopic ? 'Save Changes' : 'Create Topic'}
-            </button>
-          </div>
+          </SectionCard>
         </form>
       </SlideOverPanel>
+
+      <ConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => !isDeleting && setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          setIsDeleting(true);
+          await handleDelete(deleteTarget);
+          setIsDeleting(false);
+          setDeleteTarget(null);
+        }}
+        isLoading={isDeleting}
+        title="Delete Popular Topic"
+        message={
+          deleteTarget
+            ? `Are you sure you want to delete "${deleteTarget.title}"? This action cannot be undone.`
+            : 'Are you sure you want to delete this topic?'
+        }
+        confirmLabel="Delete Topic"
+        loadingLabel="Deleting..."
+        variant="danger"
+      />
     </div>
   );
 };

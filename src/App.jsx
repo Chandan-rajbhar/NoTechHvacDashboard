@@ -45,9 +45,6 @@ const CustomersPage = lazy(() =>
 const SchedulingPage = lazy(() =>
   import('./pages/Scheduling/SchedulingPage').then((m) => ({ default: m.SchedulingPage }))
 );
-const InquiriesChatbotPage = lazy(() =>
-  import('./pages/Chatbot/InquiriesChatbotPage').then((m) => ({ default: m.InquiriesChatbotPage }))
-);
 const SupportRequestsPage = lazy(() =>
   import('./pages/Support/SupportRequestsPage').then((m) => ({ default: m.SupportRequestsPage }))
 );
@@ -281,14 +278,6 @@ export default function App() {
               element={
                 <Suspense fallback={loaderFallback}>
                   <SchedulingPage />
-                </Suspense>
-              }
-            />
-            <Route
-              path="inquiries-chatbot"
-              element={
-                <Suspense fallback={loaderFallback}>
-                  <InquiriesChatbotPage />
                 </Suspense>
               }
             />
