@@ -35,9 +35,9 @@ const ROUTE_LABELS = {
   '/funding-round': 'Funding Round',
   '/data-room': 'Data Room',
   '/users-roles': 'User Management',
-  '/admin-profile': 'Admin Profile',
+  '/admin-profile': 'My Profile',
   '/payments': 'Transactions',
-  '/settings': 'Console Settings',
+  '/settings': 'System Settings',
 };
 
 const getRouteLabel = (pathname) => {
@@ -252,14 +252,7 @@ export const TopBar = () => {
                     className="w-full px-4 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#2B3037] flex items-center gap-2.5 font-medium"
                   >
                     <User className="w-3.5 h-3.5 text-[#9CB35F]" />
-                    <span>View Admin Profile</span>
-                  </Link>
-                  <Link
-                    to="/settings"
-                    onClick={() => setProfileMenuOpen(false)}
-                    className="w-full px-4 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#2B3037] flex items-center gap-2.5"
-                  >
-                    Console Settings
+                    <span>Profile</span>
                   </Link>
                   <button
                     onClick={() => {

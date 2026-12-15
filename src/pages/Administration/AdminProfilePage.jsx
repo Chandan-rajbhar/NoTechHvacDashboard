@@ -18,6 +18,12 @@ import {
   Eye,
   EyeOff,
 } from 'lucide-react';
+import { PageHeader } from '../../components/common/PageHeader';
+import { IconButton } from '../../components/common/IconButton';
+import { Button } from '../../components/common/Button';
+import { KpiCard } from '../../components/common/KpiCard';
+import { SectionCard } from '../../components/common/SectionCard';
+import { BadgePill } from '../../components/common/BadgePill';
 import { SlideOverPanel } from '../../components/common/SlideOverPanel';
 import { AvatarUploadField } from '../../components/common/AvatarUploadField';
 import { useApp } from '../../context/AppContext';
@@ -210,47 +216,35 @@ export const AdminProfilePage = () => {
 
   return (
     <div className="space-y-6 animate-fade-in w-full font-sans">
-      {/* Top Navigation & Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-1">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1A1D21] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#252A30] transition-colors shadow-2xs"
-          >
-            <ArrowLeft className="w-4 h-4 text-slate-500" />
-            <span>Back to Overview</span>
-          </button>
-          <div className="text-xs text-[#6D6E71] dark:text-[#8D8E92] hidden md:flex items-center gap-1.5">
-            <span>Admin Profile</span>
-            <span>/</span>
-            <span className="text-slate-900 dark:text-white font-semibold">{currentUser.name}</span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={handleOpenChangePassword}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#1A1D21] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#252A30] transition-colors"
-          >
-            <Lock className="w-3.5 h-3.5 text-[#73784F] dark:text-[#A4A77E]" />
-            <span>Change Password</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleOpenEdit}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold clean-pill-active shadow-sm"
-          >
-            <Edit2 className="w-3.5 h-3.5" />
-            <span>Edit Profile</span>
-          </button>
-        </div>
-      </div>
+      {/* Page Header with Back Arrow */}
+      <PageHeader
+        compact
+        title="My Profile"
+        subtitle="Account details, permissions, and security preferences."
+        leading={
+          <IconButton
+            icon={ArrowLeft}
+            variant="olive"
+            size="lg"
+            iconClassName="w-5 h-5"
+            onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}
+            title="Back"
+          />
+        }
+        actions={
+          <>
+            <Button variant="secondary" icon={Lock} onClick={handleOpenChangePassword}>
+              Change Password
+            </Button>
+            <Button icon={Edit2} onClick={handleOpenEdit}>
+              Edit Profile
+            </Button>
+          </>
+        }
+      />
 
       {/* Hero Profile Card */}
-      <div className="water-card rounded-2xl p-6 sm:p-7 border border-white/80 dark:border-white/10 shadow-water">
+      <div className="water-card rounded-2xl p-6 sm:p-7 border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#1A1D21] shadow-water">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
           <div className="flex items-start sm:items-center gap-4 sm:gap-5">
             <img
@@ -259,49 +253,54 @@ export const AdminProfilePage = () => {
                 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=160&auto=format&fit=crop&q=80'
               }
               alt={currentUser.name}
-              className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border-2 border-[#A4A77E]/70 shadow-sm flex-shrink-0"
+              className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border-2 border-[#A4A77E]/60 shadow-xs flex-shrink-0"
             />
 
             <div className="space-y-1.5 min-w-0">
-              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
-                {currentUser.name}
-              </h2>
-              <p className="text-sm font-medium text-[#555D50] dark:text-[#A4A77E]">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+                  {currentUser.name}
+                </h2>
+                <BadgePill variant="emerald">
+                  {currentUser.authorityStatus || 'Active'}
+                </BadgePill>
+              </div>
+              <p className="text-xs sm:text-sm font-medium text-[#5A633C] dark:text-[#A4A77E]">
                 {currentUser.role} · {currentUser.hub || 'NorCal Assembly Hub'}
               </p>
-              <div className="flex items-center gap-4 text-xs text-slate-600 dark:text-slate-300 flex-wrap pt-1">
-                <span className="flex items-center gap-1.5">
-                  <Mail className="w-3.5 h-3.5 text-[#A4A77E]" />
+              <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-300 flex-wrap pt-1">
+                <span className="inline-flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-[#73784F] dark:text-[#A4A77E]" />
                   <span>{currentUser.email}</span>
                 </span>
                 <span className="text-slate-300 dark:text-slate-600">•</span>
-                <span className="flex items-center gap-1.5">
-                  <Phone className="w-3.5 h-3.5 text-[#A4A77E]" />
+                <span className="inline-flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5 text-[#73784F] dark:text-[#A4A77E]" />
                   <span>{currentUser.phone || '(555) 019-4821'}</span>
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 sm:gap-4 lg:w-auto w-full pt-4 lg:pt-0 border-t lg:border-t-0 border-slate-100 dark:border-[#2B3037]">
-            <div className="px-4 py-3 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-white/60 dark:bg-[#1E2227]/60 text-center min-w-[110px]">
-              <span className="text-[11px] font-medium text-slate-500 block">Role</span>
-              <span className="text-sm font-bold text-slate-900 dark:text-white mt-0.5 block truncate">
+          <div className="grid grid-cols-3 gap-3 lg:w-auto w-full pt-4 lg:pt-0 border-t lg:border-t-0 border-slate-100 dark:border-[#2B3037]">
+            <div className="px-4 py-3 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-[#F8FAF6] dark:bg-[#22262C] text-center min-w-[110px]">
+              <span className="text-[11px] font-medium text-[#6D6E71] dark:text-[#8D8E92] block">Role</span>
+              <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white mt-0.5 block truncate">
                 {currentUser.role}
               </span>
             </div>
 
-            <div className="px-4 py-3 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-white/60 dark:bg-[#1E2227]/60 text-center min-w-[110px]">
-              <span className="text-[11px] font-medium text-slate-500 block">Permissions</span>
-              <span className="text-sm font-bold text-slate-900 dark:text-white mt-0.5 block">
+            <div className="px-4 py-3 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-[#F8FAF6] dark:bg-[#22262C] text-center min-w-[110px]">
+              <span className="text-[11px] font-medium text-[#6D6E71] dark:text-[#8D8E92] block">Permissions</span>
+              <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white mt-0.5 block">
                 {permissions.length} Enabled
               </span>
             </div>
 
-            <div className="px-4 py-3 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-white/60 dark:bg-[#1E2227]/60 text-center min-w-[110px]">
-              <span className="text-[11px] font-medium text-slate-500 block">Status</span>
-              <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 block">
-                {currentUser.authorityStatus || 'Active'}
+            <div className="px-4 py-3 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-[#F8FAF6] dark:bg-[#22262C] text-center min-w-[110px]">
+              <span className="text-[11px] font-medium text-[#6D6E71] dark:text-[#8D8E92] block">Access Tier</span>
+              <span className="text-xs sm:text-sm font-bold text-[#5A633C] dark:text-[#A4A77E] mt-0.5 block truncate">
+                {isSuper ? 'Tier 1' : isLM ? 'Tier 2' : 'Standard'}
               </span>
             </div>
           </div>
@@ -344,128 +343,88 @@ export const AdminProfilePage = () => {
       {profileTab === 'overview' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="water-card p-5 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-[#6D6E71] dark:text-[#8D8E92]">Assigned Permissions</span>
-                <div className="w-8 h-8 rounded-xl bg-[#A4A77E]/15 text-[#4E5637] dark:text-[#C5CAB0] flex items-center justify-center">
-                  <Key className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-bold text-slate-900 dark:text-white">
-                {permissions.length} Areas
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Sections this profile can view and manage
-              </p>
-            </div>
-
-            <div className="water-card p-5 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-[#6D6E71] dark:text-[#8D8E92]">Role &amp; Access</span>
-                <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center">
-                  <ShieldCheck className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-bold text-slate-900 dark:text-white">
-                {currentUser.role}
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {currentUser.securityTier || 'Standard Access'}
-              </p>
-            </div>
-
-            <div className="water-card p-5 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-[#6D6E71] dark:text-[#8D8E92]">Last Active</span>
-                <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center">
-                  <Clock className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-bold text-slate-900 dark:text-white">
-                {currentUser.lastActive || 'Active now'}
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {currentUser.hub || 'NorCal Assembly Hub'}
-              </p>
-            </div>
+            <KpiCard
+              title="Assigned Permissions"
+              value={`${permissions.length} Areas`}
+              icon={Key}
+              subtext="Sections this profile can view and manage"
+            />
+            <KpiCard
+              title="Role & Access"
+              value={currentUser.role}
+              icon={ShieldCheck}
+              subtext={currentUser.securityTier || 'Standard Access'}
+            />
+            <KpiCard
+              title="Last Active"
+              value={currentUser.lastActive || 'Active now'}
+              icon={Clock}
+              subtext={currentUser.hub || 'NorCal Assembly Hub'}
+            />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Card 1: Profile Details */}
-            <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water space-y-5">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <UserCheck className="w-4 h-4 text-[#A4A77E]" />
-                  <span>Profile Details</span>
-                </h3>
-              </div>
-
-              <div className="space-y-3.5 text-xs">
-                <div className="flex items-center justify-between py-1.5 border-b border-slate-50 dark:border-[#262A30]">
-                  <span className="text-slate-500 dark:text-slate-400">Full Name</span>
+            <SectionCard title="Profile Details" icon={UserCheck}>
+              <div className="divide-y divide-slate-100 dark:divide-[#2B3037] text-xs -my-1">
+                <div className="flex items-center justify-between py-2.5">
+                  <span className="text-[#6D6E71] dark:text-[#8D8E92]">Full Name</span>
                   <span className="font-semibold text-slate-900 dark:text-white">{currentUser.name}</span>
                 </div>
 
-                <div className="flex items-center justify-between py-1.5 border-b border-slate-50 dark:border-[#262A30]">
-                  <span className="text-slate-500 dark:text-slate-400">Email Address</span>
+                <div className="flex items-center justify-between py-2.5">
+                  <span className="text-[#6D6E71] dark:text-[#8D8E92]">Email Address</span>
                   <span className="font-medium text-slate-900 dark:text-white">{currentUser.email}</span>
                 </div>
 
-                <div className="flex items-center justify-between py-1.5 border-b border-slate-50 dark:border-[#262A30]">
-                  <span className="text-slate-500 dark:text-slate-400">Phone Number</span>
+                <div className="flex items-center justify-between py-2.5">
+                  <span className="text-[#6D6E71] dark:text-[#8D8E92]">Phone Number</span>
                   <span className="font-medium text-slate-900 dark:text-white">{currentUser.phone || '(555) 019-4821'}</span>
                 </div>
 
-                <div className="flex items-center justify-between py-1.5 border-b border-slate-50 dark:border-[#262A30]">
-                  <span className="text-slate-500 dark:text-slate-400">Role</span>
-                  <span className="font-semibold text-[#4E5637] dark:text-[#C5CAB0]">
+                <div className="flex items-center justify-between py-2.5">
+                  <span className="text-[#6D6E71] dark:text-[#8D8E92]">Role</span>
+                  <span className="font-semibold text-[#5A633C] dark:text-[#A4A77E]">
                     {currentUser.role}
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between py-1.5 border-b border-slate-50 dark:border-[#262A30]">
-                  <span className="text-slate-500 dark:text-slate-400">Access Level</span>
+                <div className="flex items-center justify-between py-2.5">
+                  <span className="text-[#6D6E71] dark:text-[#8D8E92]">Access Level</span>
                   <span className="font-medium text-slate-900 dark:text-white">
                     {currentUser.securityTier || 'Standard Access'}
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between py-1.5 border-b border-slate-50 dark:border-[#262A30]">
-                  <span className="text-slate-500 dark:text-slate-400">Location / Hub</span>
+                <div className="flex items-center justify-between py-2.5">
+                  <span className="text-[#6D6E71] dark:text-[#8D8E92]">Location / Hub</span>
                   <span className="font-medium text-slate-800 dark:text-slate-200">
                     {currentUser.hub || 'NorCal Assembly Hub'}
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between py-1.5 border-b border-slate-50 dark:border-[#262A30]">
-                  <span className="text-slate-500 dark:text-slate-400">Team</span>
+                <div className="flex items-center justify-between py-2.5">
+                  <span className="text-[#6D6E71] dark:text-[#8D8E92]">Team</span>
                   <span className="font-medium text-slate-800 dark:text-slate-200">
                     No-Tech HVAC Operations
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between py-1.5">
-                  <span className="text-slate-500 dark:text-slate-400">Member Since</span>
+                <div className="flex items-center justify-between py-2.5">
+                  <span className="text-[#6D6E71] dark:text-[#8D8E92]">Member Since</span>
                   <span className="font-medium text-slate-800 dark:text-slate-200">
                     {currentUser.joinedDate || 'January 14, 2024'}
                   </span>
                 </div>
               </div>
-            </div>
+            </SectionCard>
 
             {/* Card 2: Responsibilities & Access */}
-            <div className="water-card p-6 rounded-2xl border border-white/80 dark:border-white/10 shadow-water flex flex-col justify-between space-y-5">
+            <SectionCard title="Responsibilities & Access" icon={ShieldCheck}>
               <div className="space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-[#2B3037]">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                    <span>Responsibilities &amp; Access</span>
-                  </h3>
-                </div>
-
-                <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-[#1E2227]/70 border border-slate-100 dark:border-[#2B3037] text-xs">
+                <div className="p-4 rounded-xl bg-[#F8FAF6] dark:bg-[#22262C] border border-slate-200/70 dark:border-[#383E47] text-xs">
                   <div className="flex items-start gap-2.5">
-                    <Shield className="w-4 h-4 text-[#A4A77E] flex-shrink-0 mt-0.5" />
+                    <Shield className="w-4 h-4 text-[#5A633C] dark:text-[#A4A77E] flex-shrink-0 mt-0.5" />
                     <div>
                       <span className="font-bold text-slate-900 dark:text-white block">
                         {isLM
@@ -486,67 +445,48 @@ export const AdminProfilePage = () => {
                 </div>
 
                 <div className="space-y-2.5 text-xs">
-                  <div className="flex items-center justify-between p-3 rounded-xl border border-slate-100 dark:border-[#2B3037]">
+                  <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200/70 dark:border-[#2B3037] bg-white/70 dark:bg-[#1E2228]/70">
                     <div className="flex items-center gap-2.5">
                       <CheckCircle className="w-4 h-4 text-emerald-600" />
                       <span className="font-medium text-slate-800 dark:text-slate-200">Quality Inspections</span>
                     </div>
-                    <span className="text-xs font-semibold text-emerald-600">
+                    <BadgePill variant={isLM || isSuper ? 'emerald' : 'slate'}>
                       {isLM || isSuper ? 'Full Access' : 'View Only'}
-                    </span>
+                    </BadgePill>
                   </div>
 
-                  <div className="flex items-center justify-between p-3 rounded-xl border border-slate-100 dark:border-[#2B3037]">
+                  <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200/70 dark:border-[#2B3037] bg-white/70 dark:bg-[#1E2228]/70">
                     <div className="flex items-center gap-2.5">
                       <CheckCircle className="w-4 h-4 text-emerald-600" />
                       <span className="font-medium text-slate-800 dark:text-slate-200">Contractor Approvals &amp; Training</span>
                     </div>
-                    <span className="text-xs font-semibold text-emerald-600">
+                    <BadgePill variant={isLM || isSuper ? 'emerald' : 'slate'}>
                       {isLM || isSuper ? 'Full Access' : 'View Only'}
-                    </span>
+                    </BadgePill>
                   </div>
 
-                  <div className="flex items-center justify-between p-3 rounded-xl border border-slate-100 dark:border-[#2B3037]">
+                  <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200/70 dark:border-[#2B3037] bg-white/70 dark:bg-[#1E2228]/70">
                     <div className="flex items-center gap-2.5">
                       <CheckCircle className="w-4 h-4 text-emerald-600" />
                       <span className="font-medium text-slate-800 dark:text-slate-200">Pricing &amp; Catalog Management</span>
                     </div>
-                    <span className="text-xs font-semibold text-emerald-600">
+                    <BadgePill variant={isSuper ? 'emerald' : 'slate'}>
                       {isSuper ? 'Full Access' : 'Standard'}
-                    </span>
+                    </BadgePill>
                   </div>
 
-                  <div className="flex items-center justify-between p-3 rounded-xl border border-slate-100 dark:border-[#2B3037]">
+                  <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200/70 dark:border-[#2B3037] bg-white/70 dark:bg-[#1E2228]/70">
                     <div className="flex items-center gap-2.5">
                       <CheckCircle className="w-4 h-4 text-emerald-600" />
                       <span className="font-medium text-slate-800 dark:text-slate-200">Orders &amp; Scheduling</span>
                     </div>
-                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    <BadgePill variant={isSuper || (currentUser.role || '').includes('Operations') ? 'emerald' : 'slate'}>
                       {isSuper || (currentUser.role || '').includes('Operations') ? 'Full Access' : 'View Only'}
-                    </span>
+                    </BadgePill>
                   </div>
                 </div>
               </div>
-
-              <div className="pt-2 flex items-center justify-end gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={handleOpenChangePassword}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] text-xs font-semibold hover:bg-slate-100 dark:hover:bg-[#252A30] transition-colors"
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>Change Password</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleOpenEdit}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] text-xs font-semibold hover:bg-slate-100 dark:hover:bg-[#252A30] transition-colors"
-                >
-                  <Edit2 className="w-3.5 h-3.5" />
-                  <span>Edit Profile</span>
-                </button>
-              </div>
-            </div>
+            </SectionCard>
           </div>
         </div>
       )}

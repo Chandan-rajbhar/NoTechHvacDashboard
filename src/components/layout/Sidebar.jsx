@@ -112,7 +112,7 @@ export const Sidebar = () => {
     {
       group: 'SYSTEM',
       items: [
-        { path: '/settings', label: 'Console Settings', icon: Settings },
+        { path: '/settings', label: 'System Settings', icon: Settings },
       ],
     },
   ];
@@ -133,7 +133,7 @@ export const Sidebar = () => {
           }`}
       >
         {/* Top: Logo Header */}
-        <div className="py-6 flex items-center justify-center flex-shrink-0 transition-all duration-300 relative px-4">
+        <div className="py-4 flex items-center justify-center flex-shrink-0 transition-all duration-300 relative px-4">
           <NavLink
             to="/"
             onClick={() => {
@@ -254,14 +254,17 @@ export const Sidebar = () => {
         </div>
 
         {/* Middle: Navigation Links */}
-        <div className={`flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 transition-all duration-300 ease-in-out ${sidebarCollapsed ? 'space-y-0' : 'space-y-6'}`}>
+        <div className={`flex-1 overflow-y-auto overflow-x-hidden px-3 pt-3 pb-7 transition-all duration-300 ease-in-out ${sidebarCollapsed ? 'space-y-0.5' : 'space-y-3.5'}`}>
           {navSections.map((sec, secIdx) => (
-            <div key={sec.group || secIdx} className="space-y-1">
+            <div
+              key={sec.group || secIdx}
+              className={`space-y-0.5 ${secIdx > 0 && !sidebarCollapsed ? 'pt-3 border-t border-white/[0.06]' : ''}`}
+            >
               <div
-                className={`px-3 flex items-center justify-between overflow-hidden transition-all duration-300 ease-in-out ${sidebarCollapsed ? 'max-h-0 opacity-0 pb-0' : 'max-h-8 opacity-100 pb-1.5'
+                className={`px-3 flex items-center justify-between overflow-hidden transition-all duration-300 ease-in-out ${sidebarCollapsed ? 'max-h-0 opacity-0 pb-0' : 'max-h-8 opacity-100 pb-1'
                   }`}
               >
-                <span className="text-[10px] font-mono font-bold tracking-wider text-[#9CB35F]/85 uppercase whitespace-nowrap">
+                <span className="text-[10px] font-sans font-semibold tracking-wider text-slate-400/80 uppercase whitespace-nowrap">
                   {sec.group}
                 </span>
                 {sec.badge && (
@@ -293,13 +296,13 @@ export const Sidebar = () => {
                       });
                     }}
                     onMouseLeave={() => setHoveredTab(null)}
-                    className={`flex items-center py-2.5 rounded-xl text-xs font-medium transition-all duration-300 ease-in-out group relative overflow-hidden ${isActive
-                      ? 'sidebar-active-item'
-                      : 'sidebar-inactive-item'
+                    className={`flex items-center py-2 rounded-xl text-xs transition-all duration-200 ease-in-out group relative overflow-hidden ${isActive
+                      ? 'bg-[#5A633C] text-white font-semibold shadow-sm'
+                      : 'text-slate-300 font-medium hover:text-white hover:bg-white/[0.06]'
                       } ${sidebarCollapsed ? 'pl-[15px] pr-0 gap-0' : 'pl-3 pr-3 gap-3'}`}
                   >
                     <Icon
-                      className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-105 ${isActive ? 'text-white' : 'text-[#9CB35F]/75 group-hover:text-white'
+                      className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-105 ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-[#A4A77E]'
                         }`}
                     />
 
