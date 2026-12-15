@@ -68,14 +68,22 @@ Deno.serve(async (req) => {
     });
 
     const recentHistory = Array.isArray(history)
-      ? history.slice(-8).map((m) => ({
-          role: m.sender === 'user' ? 'user' : 'model',
-          parts: [{ text: String(m.text || '') }],
-        }))
+      ? history
+          .slice(-8)
+          .filter((m) => String(m?.text || '').trim())
+          .map((m) => ({
+            role: m.sender === 'user' ? 'user' : 'model',
+            parts: [{ text: String(m.text || '') }],
+          }))
       : [];
 
+    // Gemini contents must start with a 'user' turn (skip leading greeting/model messages)
+    while (recentHistory.length > 0 && recentHistory[0].role !== 'user') {
+      recentHistory.shift();
+    }
+
     const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
