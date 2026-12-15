@@ -23,6 +23,7 @@ import { Avatar } from '../../components/common/Avatar';
 import { BadgePill } from '../../components/common/BadgePill';
 import { SectionCard } from '../../components/common/SectionCard';
 import { InputField } from '../../components/common/InputField';
+import { DocumentPreviewModal } from '../../components/common/DocumentPreviewModal';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useApp } from '../../context/AppContext';
 
@@ -84,6 +85,7 @@ export const InstallationsQcPage = () => {
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedJob, setSelectedJob] = useState(null);
+  const [previewDoc, setPreviewDoc] = useState(null);
 
   const [flagModalOpen, setFlagModalOpen] = useState(false);
   const [flagReason, setFlagReason] = useState('');
@@ -174,7 +176,7 @@ export const InstallationsQcPage = () => {
       key: 'id',
       label: 'Job ID',
       sortable: true,
-      width: '15%',
+      width: '17%',
       render: (val) => (
         <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white whitespace-nowrap">
           {val}
@@ -185,7 +187,7 @@ export const InstallationsQcPage = () => {
       key: 'customerName',
       label: 'Customer & Location',
       sortable: true,
-      width: '28%',
+      width: '33%',
       render: (val, row) => (
         <div className="flex items-center gap-2.5 min-w-0">
           <Avatar name={val} size="sm" />
@@ -204,7 +206,7 @@ export const InstallationsQcPage = () => {
       key: 'scheduledDate',
       label: 'Scheduled',
       sortable: true,
-      width: '15%',
+      width: '17%',
       render: (val, row) => (
         <div className="text-xs truncate">
           <div className="font-mono text-slate-800 dark:text-slate-200 font-semibold">{val}</div>
@@ -216,7 +218,7 @@ export const InstallationsQcPage = () => {
       key: 'contractorName',
       label: 'Technician',
       sortable: true,
-      width: '16%',
+      width: '19%',
       render: (val) => (
         <div className="flex items-center gap-2.5 min-w-0">
           <Avatar name={val} size="sm" />
@@ -227,45 +229,25 @@ export const InstallationsQcPage = () => {
       ),
     },
     {
-      key: 'completionData',
-      label: 'Readings & RFID',
-      sortable: false,
-      width: '15%',
-      render: (val) =>
-        val ? (
-          <div className="text-xs leading-tight">
-            <div className="font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
-              ΔT {val.tempDelta}°F · {val.airflowCfm} CFM
-            </div>
-            <div className="text-[10px] text-[#6D6E71] mt-0.5">
-              {val.rfidLogs?.length || 0} RFID verified
-            </div>
-          </div>
-        ) : (
-          <span className="text-[11px] text-slate-400">Awaiting readings</span>
-        ),
-    },
-    {
       key: 'status',
       label: 'Status',
       sortable: true,
-      width: '11%',
+      width: '14%',
       isStatus: true,
     },
   ];
 
-  const qcFilterOptions = [
-    {
-      key: 'status',
-      label: 'All Statuses',
-      exact: true,
-      options: [
-        { label: 'Pending Review', value: 'Pending Review' },
-        { label: 'Completed', value: 'Completed' },
-        { label: 'Flagged', value: 'Flagged' },
-      ],
-    },
+  const [statusTab, setStatusTab] = useState('all');
+
+  const statusTabs = [
+    { key: 'all', label: 'All' },
+    { key: 'Pending Review', label: 'Pending' },
+    { key: 'Completed', label: 'Completed' },
+    { key: 'Flagged', label: 'Flagged' },
   ];
+
+  const filteredJobs =
+    statusTab === 'all' ? jobs : jobs.filter((job) => job.status === statusTab);
 
   const handleMarkReviewed = async (targetJob = selectedJob) => {
     if (!targetJob || !supabase) return;
@@ -382,38 +364,72 @@ export const InstallationsQcPage = () => {
       <DataTable
         compact
         columns={columns}
-        data={jobs}
+        data={filteredJobs}
         loading={loading}
         onRowClick={(row) => setSelectedJob(row)}
         searchPlaceholder="Search jobs..."
         searchMaxWidthClass="md:max-w-xs"
         alignFiltersLeft
-        filters={qcFilterOptions}
-        activeFilters={qcFilters}
-        onFilterChange={(k, v) => setQcFilters((prev) => ({ ...prev, [k]: v }))}
+        showViewToggle={false}
+        actions={
+          <div
+            role="tablist"
+            aria-label="Filter by status"
+            className="inline-flex items-center p-0.5 h-9 rounded-xl bg-white dark:bg-[#1E2228] border border-slate-300/90 dark:border-[#383E47] shadow-2xs overflow-x-auto max-w-full"
+          >
+            {statusTabs.map((tab) => {
+              const isActive = statusTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setStatusTab(tab.key)}
+                  className={`px-3 h-full rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-[#5A633C] dark:bg-[#A4A77E] text-white dark:text-[#121417] shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#2A2F37]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        }
         pageSize={8}
-        rowActions={(row) => [
-          {
-            label: 'View Validation Log',
-            icon: Eye,
-            onClick: () => setSelectedJob(row),
-          },
-          {
-            label: 'Mark QC Approved',
-            icon: CheckCircle,
-            onClick: () => handleMarkReviewed(row),
-          },
-          { divider: true },
-          {
-            label: 'Flag Deficiency',
-            icon: Flag,
-            variant: 'danger',
-            onClick: () => {
-              setSelectedJob(row);
-              setFlagModalOpen(true);
+        rowActions={(row) => {
+          const actions = [
+            {
+              label: 'View Details',
+              icon: Eye,
+              onClick: () => setSelectedJob(row),
             },
-          },
-        ]}
+          ];
+          if (row.status !== 'Completed') {
+            actions.push({
+              label: 'Mark QC Approved',
+              icon: CheckCircle,
+              onClick: () => handleMarkReviewed(row),
+            });
+            if (row.status !== 'Flagged') {
+              actions.push(
+                { divider: true },
+                {
+                  label: 'Flag Deficiency',
+                  icon: Flag,
+                  variant: 'danger',
+                  onClick: () => {
+                    setSelectedJob(row);
+                    setFlagModalOpen(true);
+                  },
+                }
+              );
+            }
+          }
+          return actions;
+        }}
       />
 
       {/* Slide-In QC Review Panel */}
@@ -649,12 +665,25 @@ export const InstallationsQcPage = () => {
                   <SectionCard title={`Installation Proof Photos (${selectedJob.completionData.photos.length})`}>
                     <div className="grid grid-cols-2 gap-2.5">
                       {selectedJob.completionData.photos.map((photo, i) => (
-                        <img
+                        <button
                           key={i}
-                          src={photo}
-                          alt="Jobsite validation photo"
-                          className="w-full h-32 rounded-xl object-cover border border-slate-200 dark:border-[#383E47]"
-                        />
+                          type="button"
+                          onClick={() =>
+                            setPreviewDoc({
+                              title: `Installation Proof Photo ${i + 1}`,
+                              file: `installation-proof-${i + 1}.jpg`,
+                              fileUrl: photo,
+                              mimeType: 'image/jpeg',
+                            })
+                          }
+                          className="group relative w-full h-32 rounded-xl overflow-hidden border border-slate-200 dark:border-[#383E47] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#5A633C]"
+                        >
+                          <img
+                            src={photo}
+                            alt={`Jobsite validation photo ${i + 1}`}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                          />
+                        </button>
                       ))}
                     </div>
                   </SectionCard>
@@ -712,6 +741,7 @@ export const InstallationsQcPage = () => {
           </div>
         </div>
       )}
+      <DocumentPreviewModal doc={previewDoc} onClose={() => setPreviewDoc(null)} />
     </div>
   );
 };
