@@ -94,7 +94,7 @@ export const DocumentUploadField = ({
     }
   };
 
-  const hasFile = Boolean(value?.storagePath || value?.fileUrl || (value?.file && !value.file.startsWith('Pending')));
+  const hasFile = Boolean(value?.storagePath || value?.fileUrl);
 
   return (
     <div className="p-3 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] flex flex-col sm:flex-row sm:items-center justify-between gap-3">

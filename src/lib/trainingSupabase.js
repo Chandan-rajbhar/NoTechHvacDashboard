@@ -16,21 +16,49 @@ const mapRowToAssessment = (row, resultsRows = []) => ({
   videoStatus: row.video_status || 'Active',
   sections: Array.isArray(row.sections) ? row.sections : [],
   questions: Array.isArray(row.questions) ? row.questions : [],
-  results: resultsRows
-    .filter((r) => r.assessment_id === row.id)
-    .map((r) => ({
-      contractorId: r.contractor_id,
-      contractorName: r.contractor_name,
-      company: r.company || '',
-      avatar: r.avatar || '',
-      videoCompleted: Boolean(r.video_completed),
-      videoProgress: r.video_progress ?? 0,
-      score: r.score ?? 0,
-      maxScore: r.max_score ?? (row.total_marks || 10),
-      passed: Boolean(r.passed),
-      completedAt: r.completed_at || 'In Progress',
-      breakdown: Array.isArray(r.breakdown) ? r.breakdown : [],
-    })),
+  results: (() => {
+    const grouped = new Map();
+    const filtered = resultsRows.filter((r) => r.assessment_id === row.id);
+    for (const r of filtered) {
+      const key = r.contractor_id || r.contractor_name;
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key).push(r);
+    }
+    return Array.from(grouped.values()).map((rowsForContractor) => {
+      const completedRows = rowsForContractor.filter(
+        (r) => r.completed_at && r.completed_at !== 'In Progress'
+      );
+      const orderedAttempts = completedRows.length > 0 ? completedRows : rowsForContractor;
+      const primary = orderedAttempts[0];
+      return {
+        contractorId: primary.contractor_id,
+        contractorName: primary.contractor_name,
+        company: primary.company || '',
+        avatar: primary.avatar || '',
+        videoCompleted: Boolean(
+          primary.video_completed || rowsForContractor.some((r) => r.video_completed)
+        ),
+        videoProgress: Math.max(
+          primary.video_progress ?? 0,
+          ...rowsForContractor.map((r) => r.video_progress ?? 0)
+        ),
+        score: primary.score ?? 0,
+        maxScore: primary.max_score ?? (row.total_marks || 10),
+        passed: Boolean(primary.passed),
+        completedAt: primary.completed_at || 'In Progress',
+        breakdown: Array.isArray(primary.breakdown) ? primary.breakdown : [],
+        attemptCount: completedRows.length,
+        attempts: orderedAttempts.map((a, idx) => ({
+          id: a.id || `${primary.contractor_id}-${idx}`,
+          score: a.score ?? 0,
+          maxScore: a.max_score ?? (row.total_marks || 10),
+          passed: Boolean(a.passed),
+          completedAt: a.completed_at || 'In Progress',
+          breakdown: Array.isArray(a.breakdown) ? a.breakdown : [],
+        })),
+      };
+    });
+  })(),
 });
 
 const mapAssessmentToRow = (asm) => ({
@@ -72,7 +100,8 @@ export async function fetchTrainingAssessments() {
 
     const { data: resultRows, error: resError } = await supabase
       .from('contractor_assessment_results')
-      .select('*');
+      .select('*')
+      .order('updated_at', { ascending: false });
 
     if (resError) {
       console.warn('[TrainingSupabase] Fetch results failed:', resError.message);

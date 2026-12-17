@@ -82,6 +82,7 @@ export const AssessmentDetailView = ({
 
   // Selected contractor result for scorecard drawer
   const [selectedResult, setSelectedResult] = useState(null);
+  const [selectedAttemptIdx, setSelectedAttemptIdx] = useState(0);
 
   // Add / Edit Question SlideOver State
   const [isQuestionModalOpen, setIsQuestionModalOpen] = useState(false);
@@ -116,10 +117,39 @@ export const AssessmentDetailView = ({
         ? 'Mixed'
         : 'No Sections';
   const activeQuestions = assessment?.questions || [];
+  const formatAttemptTimestamp = (val) => {
+    if (!val || val === 'In Progress' || val === 'Not attempted') return val || 'Not attempted';
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return val;
+    return d.toLocaleString([], {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  };
+
   const activeResults = useMemo(
     () =>
       (assessment?.results || []).map((r) => ({
         ...r,
+        attemptCount:
+          r.attemptCount ??
+          (r.completedAt && r.completedAt !== 'In Progress' ? 1 : 0),
+        attempts:
+          Array.isArray(r.attempts) && r.attempts.length > 0
+            ? r.attempts
+            : [
+                {
+                  id: `${r.contractorId || r.contractorName}-0`,
+                  score: r.score ?? 0,
+                  maxScore: r.maxScore || 10,
+                  passed: Boolean(r.passed),
+                  completedAt: r.completedAt || 'In Progress',
+                  breakdown: Array.isArray(r.breakdown) ? r.breakdown : [],
+                },
+              ],
         resultStatus: r.passed ? 'Passed' : r.score === 0 ? 'In Progress' : 'Failed',
       })),
     [assessment?.results]
@@ -829,7 +859,7 @@ export const AssessmentDetailView = ({
       key: 'contractorName',
       label: 'Contractor',
       sortable: true,
-      width: '30%',
+      width: '26%',
       render: (val, row) => (
         <div className="flex items-center gap-3">
           <Avatar src={row.avatar} name={val} size="sm" rounded="full" />
@@ -848,7 +878,7 @@ export const AssessmentDetailView = ({
       key: 'videoProgress',
       label: 'Video Progress',
       sortable: true,
-      width: '20%',
+      width: '18%',
       render: (val, row) => {
         const pct = row.videoCompleted ? 100 : val || 0;
         return (
@@ -870,7 +900,7 @@ export const AssessmentDetailView = ({
       key: 'score',
       label: 'Score',
       sortable: true,
-      width: '15%',
+      width: '13%',
       render: (val, row) => (
         <span className="font-sans text-xs font-bold text-slate-900 dark:text-white tabular-nums">
           {val} / {row.maxScore || activeQuestions.length || 10}
@@ -878,20 +908,34 @@ export const AssessmentDetailView = ({
       ),
     },
     {
+      key: 'attemptCount',
+      label: 'Attempts',
+      sortable: true,
+      width: '12%',
+      render: (val) => {
+        const count = Number(val) || 0;
+        return (
+          <BadgePill variant="slate" className="tabular-nums">
+            {count} {count === 1 ? 'Attempt' : 'Attempts'}
+          </BadgePill>
+        );
+      },
+    },
+    {
       key: 'resultStatus',
       label: 'Result',
       sortable: true,
-      width: '15%',
+      width: '13%',
       render: (val) => <StatusPill status={val} size="xs" />,
     },
     {
       key: 'completedAt',
       label: 'Last Attempt',
       sortable: true,
-      width: '20%',
+      width: '18%',
       render: (val) => (
         <span className="text-xs text-slate-600 dark:text-slate-400 font-sans">
-          {val || 'Not attempted'}
+          {formatAttemptTimestamp(val)}
         </span>
       ),
     },
@@ -1264,6 +1308,7 @@ export const AssessmentDetailView = ({
           ]}
           emptyTitle="No questions in this assessment"
           emptyMessage="Add your first assessment question based on the training video to evaluate contractors."
+          onRowClick={(row) => setSelectedQuestion(row)}
           rowActions={(row) => [
             {
               label: 'View Question',
@@ -1553,11 +1598,18 @@ export const AssessmentDetailView = ({
               ],
             },
           ]}
+          onRowClick={(row) => {
+            setSelectedAttemptIdx(0);
+            setSelectedResult(row);
+          }}
           rowActions={(row) => [
             {
               label: 'View Details',
               icon: Eye,
-              onClick: () => setSelectedResult(row),
+              onClick: () => {
+                setSelectedAttemptIdx(0);
+                setSelectedResult(row);
+              },
             },
             { divider: true },
             {
@@ -2116,96 +2168,171 @@ export const AssessmentDetailView = ({
         )}
 
       {/* SlideOver: Contractor Scorecard Details */}
-      <SlideOverPanel
-        isOpen={Boolean(selectedResult)}
-        onClose={() => setSelectedResult(null)}
-        title={selectedResult?.contractorName || 'Scorecard Details'}
-        subtitle={
-          selectedResult
-            ? `${selectedResult.company || 'Certified HVAC Technician'} · Completed: ${selectedResult.completedAt || 'Not attempted'}`
-            : ''
-        }
-        size="md"
-        footer={
-          <div className="flex items-center justify-between gap-3 w-full">
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={() => setSelectedResult(null)}
-            >
-              Close
-            </Button>
-            {selectedResult && (
-              <Button
-                variant="danger"
-                size="md"
-                icon={RotateCcw}
-                onClick={() => {
-                  const target = selectedResult;
-                  setSelectedResult(null);
-                  handleResetAttempt(target.contractorId, target.contractorName);
-                }}
-              >
-                Reset Attempt
-              </Button>
-            )}
-          </div>
-        }
-      >
-        {selectedResult && (
-          <div className="space-y-4">
-            <SectionCard title="Assessment Summary">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <Avatar
-                    src={selectedResult.avatar}
-                    name={selectedResult.contractorName}
-                    size="md"
-                    rounded="xl"
-                  />
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-sans text-slate-500 dark:text-slate-400 block">
-                      Final Assessment Score
-                    </span>
-                    <span
-                      className={`text-xl font-extrabold font-sans tabular-nums ${selectedResult.passed
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-red-600 dark:text-red-400'
-                        }`}
-                    >
-                      {selectedResult.score} / {selectedResult.maxScore || activeQuestions.length || 10}
-                    </span>
-                  </div>
-                </div>
-                <StatusPill status={selectedResult.passed ? 'Passed' : 'Failed'} size="md" />
-              </div>
-            </SectionCard>
+      {(() => {
+        const attemptsList = selectedResult?.attempts?.length
+          ? selectedResult.attempts
+          : selectedResult
+            ? [selectedResult]
+            : [];
+        const safeAttemptIdx =
+          selectedAttemptIdx >= 0 && selectedAttemptIdx < attemptsList.length
+            ? selectedAttemptIdx
+            : 0;
+        const activeAttempt = attemptsList[safeAttemptIdx] || selectedResult;
+        const totalAttemptCount =
+          selectedResult?.attemptCount ?? attemptsList.length;
 
-            <SectionCard title={`Question Responses (${(selectedResult.breakdown || []).length} Items)`}>
-              {(selectedResult.breakdown || []).length === 0 ? (
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  No question responses recorded yet.
-                </p>
-              ) : (
-                <div className="grid grid-cols-2 gap-2">
-                  {(selectedResult.breakdown || []).map((b) => (
-                    <div
-                      key={b.qId}
-                      className={`p-2.5 rounded-xl border text-xs flex items-center justify-between ${b.correct
-                        ? 'bg-[#F3F5EC] border-[#A4A77E]/60 text-[#3F4F3B] dark:bg-[#1E271E] dark:text-[#C5CAB0] dark:border-[#4E5E4B]'
-                        : 'bg-red-50 border-red-200 text-red-700 dark:bg-red-950/40 dark:text-red-400 dark:border-red-900/50'
-                        }`}
-                    >
-                      <span className="font-sans font-bold tabular-nums">Q{b.qId}</span>
-                      <span className="font-semibold">{b.correct ? '✓ Correct' : '✗ Incorrect'}</span>
+        return (
+          <SlideOverPanel
+            isOpen={Boolean(selectedResult)}
+            onClose={() => {
+              setSelectedResult(null);
+              setSelectedAttemptIdx(0);
+            }}
+            title={selectedResult?.contractorName || 'Scorecard Details'}
+            subtitle={
+              selectedResult
+                ? `${selectedResult.company || 'Certified HVAC Technician'} · Completed: ${formatAttemptTimestamp(activeAttempt?.completedAt || selectedResult.completedAt)}`
+                : ''
+            }
+            size="md"
+            footer={
+              <div className="flex items-center justify-between gap-3 w-full">
+                <Button
+                  variant="secondary"
+                  size="md"
+                  onClick={() => {
+                    setSelectedResult(null);
+                    setSelectedAttemptIdx(0);
+                  }}
+                >
+                  Close
+                </Button>
+                {selectedResult && (
+                  <Button
+                    variant="danger"
+                    size="md"
+                    icon={RotateCcw}
+                    onClick={() => {
+                      const target = selectedResult;
+                      setSelectedResult(null);
+                      setSelectedAttemptIdx(0);
+                      handleResetAttempt(target.contractorId, target.contractorName);
+                    }}
+                  >
+                    Reset Attempt
+                  </Button>
+                )}
+              </div>
+            }
+          >
+            {selectedResult && activeAttempt && (
+              <div className="space-y-4">
+                <SectionCard
+                  title="Assessment Summary"
+                  action={
+                    <BadgePill variant="slate" className="tabular-nums">
+                      {totalAttemptCount} {totalAttemptCount === 1 ? 'Attempt' : 'Attempts'}
+                    </BadgePill>
+                  }
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Avatar
+                        src={selectedResult.avatar}
+                        name={selectedResult.contractorName}
+                        size="md"
+                        rounded="xl"
+                      />
+                      <div className="min-w-0">
+                        <span className="text-[11px] font-sans text-slate-500 dark:text-slate-400 block">
+                          {attemptsList.length > 1
+                            ? `Attempt ${attemptsList.length - safeAttemptIdx} of ${attemptsList.length}`
+                            : 'Final Assessment Score'}
+                        </span>
+                        <span
+                          className={`text-xl font-extrabold font-sans tabular-nums ${activeAttempt.passed
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-red-600 dark:text-red-400'
+                            }`}
+                        >
+                          {activeAttempt.score} / {activeAttempt.maxScore || activeQuestions.length || 10}
+                        </span>
+                      </div>
                     </div>
-                  ))}
-                </div>
-              )}
-            </SectionCard>
-          </div>
-        )}
-      </SlideOverPanel>
+                    <StatusPill status={activeAttempt.passed ? 'Passed' : 'Failed'} size="md" />
+                  </div>
+                </SectionCard>
+
+                {attemptsList.length > 1 && (
+                  <SectionCard title={`Attempt History (${attemptsList.length})`}>
+                    <div className="space-y-2">
+                      {attemptsList.map((attempt, idx) => {
+                        const isSelected = idx === safeAttemptIdx;
+                        const attemptNum = attemptsList.length - idx;
+                        return (
+                          <button
+                            key={attempt.id || idx}
+                            type="button"
+                            onClick={() => setSelectedAttemptIdx(idx)}
+                            className={`w-full p-2.5 rounded-xl border text-left transition-all flex items-center justify-between gap-2 cursor-pointer ${isSelected
+                              ? 'bg-[#F3F5EC] border-[#A4A77E] dark:bg-[#1E271E] dark:border-[#A4A77E]/60'
+                              : 'bg-white border-slate-200/80 hover:bg-slate-50 dark:bg-[#22262C] dark:border-white/10 dark:hover:bg-white/5'
+                              }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-bold text-slate-900 dark:text-white">
+                                  Attempt #{attemptNum}
+                                </span>
+                                {idx === 0 && (
+                                  <BadgePill variant="slate">Latest</BadgePill>
+                                )}
+                              </div>
+                              <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                                {formatAttemptTimestamp(attempt.completedAt)}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2.5 shrink-0">
+                              <span className="text-xs font-bold tabular-nums text-slate-900 dark:text-white">
+                                {attempt.score} / {attempt.maxScore || activeQuestions.length || 10}
+                              </span>
+                              <StatusPill status={attempt.passed ? 'Passed' : 'Failed'} size="xs" />
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </SectionCard>
+                )}
+
+                <SectionCard title={`Question Responses (${(activeAttempt.breakdown || []).length} Items)`}>
+                  {(activeAttempt.breakdown || []).length === 0 ? (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      No question responses recorded yet.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2">
+                      {(activeAttempt.breakdown || []).map((b) => (
+                        <div
+                          key={b.qId}
+                          className={`p-2.5 rounded-xl border text-xs flex items-center justify-between ${b.correct
+                            ? 'bg-[#F3F5EC] border-[#A4A77E]/60 text-[#3F4F3B] dark:bg-[#1E271E] dark:text-[#C5CAB0] dark:border-[#4E5E4B]'
+                            : 'bg-red-50 border-red-200 text-red-700 dark:bg-red-950/40 dark:text-red-400 dark:border-red-900/50'
+                            }`}
+                        >
+                          <span className="font-sans font-bold tabular-nums">Q{b.qId}</span>
+                          <span className="font-semibold">{b.correct ? '✓ Correct' : '✗ Incorrect'}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </SectionCard>
+              </div>
+            )}
+          </SlideOverPanel>
+        );
+      })()}
 
       {/* SlideOver: Add / Edit Section */}
       <SlideOverPanel

@@ -109,6 +109,12 @@ const parseStructuredAddress = (raw) => {
   const countryObj = ALL_COUNTRIES.find((c) => c.name === country) || ALL_COUNTRIES.find((c) => c.isoCode === 'US');
   const statesList = countryObj ? State.getStatesOfCountry(countryObj.isoCode) : [];
 
+  // Handle comma-separated trailing ZIP (e.g. "1200 Congress Ave, Austin, Texas, 73301")
+  let trailingZip = '';
+  if (parts.length >= 4 && /^\d{4,10}(?:-\d{4})?$/.test(parts[parts.length - 1])) {
+    trailingZip = parts.pop();
+  }
+
   if (parts.length >= 3) {
     const stateZip = parts[parts.length - 1];
     const city = parts[parts.length - 2];
@@ -124,7 +130,7 @@ const parseStructuredAddress = (raw) => {
       street,
       city,
       state: matchedState ? matchedState.name : rawState,
-      zip: match ? match[2].trim() : '',
+      zip: trailingZip || (match ? match[2].trim() : ''),
       country,
     };
   }

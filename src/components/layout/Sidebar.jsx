@@ -93,8 +93,8 @@ export const Sidebar = () => {
     {
       group: 'CONTRACTOR NETWORK',
       items: [
-        { path: '/contractor-approvals', label: 'Contractor Approvals', icon: UserCheck },
         { path: '/contractors', label: 'Contractor Management', icon: HardHat },
+        { path: '/contractor-approvals', label: 'Contractor Approvals', icon: UserCheck },
         { path: '/training-questionnaire', label: 'Training & Assessments', icon: GraduationCap },
       ],
     },

@@ -105,9 +105,19 @@ const isDocumentReadyForVerification = (doc) => {
 const mapContractorToApproval = (row, assessmentResult = null) => {
   const defaults = buildDefaultDocuments(row);
   const uploaded = Array.isArray(row.documents) ? row.documents : [];
+  const isApprovedRow = row.approval_status === 'Approved';
   const docs = defaults.map((def) => {
     const match = uploaded.find((u) => u && u.id === def.id);
-    const merged = match ? { ...def, ...match } : def;
+    const merged = match
+      ? {
+          ...def,
+          ...match,
+          verified: Boolean(match.verified || def.verified || isApprovedRow),
+        }
+      : {
+          ...def,
+          verified: Boolean(def.verified || isApprovedRow),
+        };
     return isDocumentReadyForVerification(merged)
       ? merged
       : { ...merged, verified: false };
@@ -368,12 +378,19 @@ export const ContractorApprovalsPage = () => {
     }
     setIsApprovingId(target.id);
     try {
+      const todayIsoDate = new Date().toISOString().split('T')[0];
+      const verifiedDocs = (Array.isArray(target.documents) ? target.documents : []).map((doc) => ({
+        ...doc,
+        verified: true,
+        verifiedAt: doc.verifiedAt || todayIsoDate,
+      }));
       const { data, error } = await supabase
         .from('contractors')
         .update({
           approval_status: 'Approved',
           epa_certified: true,
           coi_verified: true,
+          documents: verifiedDocs,
           rejection_reason: null,
         })
         .eq('id', target.id)

@@ -42,9 +42,14 @@ create table if not exists public.contractor_assessment_results (
   completed_at text not null default 'In Progress',
   breakdown jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  unique (assessment_id, contractor_id)
+  updated_at timestamptz not null default now()
 );
+
+alter table public.contractor_assessment_results
+  drop constraint if exists contractor_assessment_results_assessment_id_contractor_id_key;
+
+create index if not exists idx_contractor_assessment_results_lookup
+  on public.contractor_assessment_results(assessment_id, contractor_id, updated_at desc);
 
 -- 3. RLS Policies
 alter table public.training_assessments enable row level security;
