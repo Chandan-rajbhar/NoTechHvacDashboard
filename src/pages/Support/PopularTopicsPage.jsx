@@ -426,7 +426,7 @@ export const PopularTopicsPage = () => {
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
         compact
-        title="Popular Topics / FAQ"
+        title="Help & FAQs"
         subtitle="Manage technical guides and popular support topics shown on the website"
         icon={BookOpen}
         actions={

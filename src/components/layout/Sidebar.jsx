@@ -87,7 +87,7 @@ export const Sidebar = () => {
       items: [
         { path: '/customers', label: 'Customer Management', icon: Users },
         { path: '/support-requests', label: 'Support', icon: Headphones },
-        { path: '/popular-topics', label: 'Popular Topics / FAQ', icon: BookOpen },
+        { path: '/popular-topics', label: 'Help & FAQs', icon: BookOpen },
       ],
     },
     {
