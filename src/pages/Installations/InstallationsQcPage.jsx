@@ -25,6 +25,7 @@ import { SectionCard } from '../../components/common/SectionCard';
 import { InputField } from '../../components/common/InputField';
 import { DocumentPreviewModal } from '../../components/common/DocumentPreviewModal';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { syncInstalledUnitFromQcApproval } from '../../lib/unitsSupabase';
 import { useApp } from '../../context/AppContext';
 
 const mapQcRow = (row) => {
@@ -279,6 +280,16 @@ export const InstallationsQcPage = () => {
       }
 
       const mapped = mapQcRow(data);
+      try {
+        await syncInstalledUnitFromQcApproval({
+          ...targetJob,
+          ...mapped,
+          rfidLogs: mapped.rfidLogs || targetJob.rfidLogs,
+        });
+      } catch (unitSyncErr) {
+        console.warn('Installed unit sync notice:', unitSyncErr?.message || unitSyncErr);
+      }
+
       setJobs((prev) => prev.map((j) => (j.dbId === mapped.dbId ? mapped : j)));
       if (selectedJob?.dbId === mapped.dbId) setSelectedJob(mapped);
       addToast(`Installation certified under No-Tech HVAC Compliance Team QC #${certId}!`, 'success');
@@ -305,6 +316,16 @@ export const InstallationsQcPage = () => {
       if (error) throw error;
 
       const mapped = mapQcRow(data);
+      try {
+        await syncInstalledUnitFromQcApproval({
+          ...targetJob,
+          ...mapped,
+          rfidLogs: mapped.rfidLogs || targetJob.rfidLogs,
+        });
+      } catch (unitSyncErr) {
+        console.warn('Installed unit sync notice:', unitSyncErr?.message || unitSyncErr);
+      }
+
       setJobs((prev) => prev.map((j) => (j.dbId === mapped.dbId ? mapped : j)));
       setSelectedJob(mapped);
       setFlagModalOpen(false);

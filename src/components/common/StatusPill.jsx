@@ -22,6 +22,7 @@ export const StatusPill = ({ status, size = 'sm', className = '' }) => {
     normalized.includes('approved') ||
     normalized.includes('verified') ||
     normalized.includes('completed') ||
+    normalized.includes('installed') ||
     normalized.includes('paid') ||
     normalized.includes('ready') ||
     normalized.includes('passed') ||
