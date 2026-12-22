@@ -1373,7 +1373,7 @@ export const CHATBOT_RESPONSES = {
   },
   'modular-swap': {
     reply: "No-Tech HVAC features 4 independent slide-out compartments: Blower Compartment, Heating Compartment, Evaporator Coil Compartment, and Filtration Compartment. Technicians inspect the male/female conductors and scan RFID tags on both old and new modules to log a new swap cycle without tearing down the chassis.",
-    navAction: { label: 'View Units & Compartments', path: '/units' },
+    navAction: { label: 'View Compartments & Inventory', path: '/units' },
   },
   'local-mech': {
     reply: "No-Tech HVAC Contractor Authorization Team serves as the official certification, regulatory compliance, and quality control authority for No-Tech HVAC. They verify contractor EPA licenses, state certifications, insurance, and audit every RFID compartment installation log.",
@@ -1389,7 +1389,7 @@ export const CHATBOT_RESPONSES = {
   },
   'rfid-scanning': {
     reply: "In the contractor app: Go to Profile > Select Customer > Select Compartment (1, 2, 3, or 4) > Tap 'Scan RFID'. Point your camera to scan the removed unit tag, then the newly inserted compartment tag. Once confirmed, submit the installation to No-Tech HVAC Contractor Authorization Team.",
-    navAction: { label: 'View Installations & QC', path: '/installations-qc' },
+    navAction: { label: 'View QC Inspections', path: '/installations-qc' },
   },
   'contractor-reschedule': {
     reply: "Contractors can select from the 8 designated 3-hour time slots. Please note: Rescheduling must be done in-app if a technician cannot fulfill a slot, with the risk of losing the assignment to another certified contractor.",

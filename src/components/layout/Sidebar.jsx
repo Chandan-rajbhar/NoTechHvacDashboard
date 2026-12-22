@@ -63,14 +63,15 @@ export const Sidebar = () => {
       items: [
         { path: '/', label: 'Overview', icon: LayoutDashboard },
         { path: '/reservations', label: 'Reservations', icon: Layers },
-        { path: '/installations-qc', label: 'Installations & QC', icon: ClipboardCheck },
+        { path: '/unit-lifecycle', label: 'Unit Management', icon: Box },
+        { path: '/installations-qc', label: 'QC Inspections', icon: ClipboardCheck },
       ],
     },
     {
       group: 'CATALOG & AVAILABILITY',
       items: [
-        { path: '/units', label: 'Units & Compartments', icon: Box },
-        { path: '/pricing', label: 'Pricing & Options', icon: Tags },
+        { path: '/units', label: 'Compartments & Inventory', icon: Box },
+        { path: '/pricing', label: 'System Configurator', icon: Tags },
         { path: '/regions', label: 'Service Regions', icon: MapPin },
         { path: '/scheduling', label: 'Time Slots', icon: Calendar },
       ],

@@ -210,10 +210,18 @@ export default function App() {
               }
             />
             <Route
+              path="unit-lifecycle"
+              element={
+                <Suspense fallback={loaderFallback}>
+                  <UnitsPage mode="operations" />
+                </Suspense>
+              }
+            />
+            <Route
               path="units"
               element={
                 <Suspense fallback={loaderFallback}>
-                  <UnitsPage />
+                  <UnitsPage mode="compartments" />
                 </Suspense>
               }
             />

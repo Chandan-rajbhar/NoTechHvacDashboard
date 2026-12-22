@@ -758,8 +758,11 @@ export const ReservationDetailsPage = () => {
               />
             )}
 
-            {(['Ready', 'Installed'].includes(reservation.productionStage) ||
-              reservation.status === 'Scheduled') && (
+            {(reservation.productionStage === 'Ready' ||
+              reservation.status === 'Scheduled') &&
+              reservation.status !== 'Completed' &&
+              reservation.status !== 'Cancelled' &&
+              reservation.productionStage !== 'Installed' && (
                 <CustomSelect
                   variant="button"
                   size="sm"

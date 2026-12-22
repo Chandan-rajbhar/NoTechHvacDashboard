@@ -74,29 +74,21 @@ export const ReservationsPage = () => {
   const columns = [
     {
       key: 'reservationCode',
-      label: 'Reservation ID',
+      label: 'Reservation / Batch',
       sortable: true,
-      width: '13%',
-      render: (val) => (
-        <span className="text-xs font-semibold text-slate-900 dark:text-white whitespace-nowrap">
-          {val || '—'}
-        </span>
-      ),
-    },
-    {
-      key: 'batchNumber',
-      label: 'Batch',
-      sortable: true,
-      width: '15%',
+      width: '21%',
       render: (val, row) => (
-        <div className="truncate">
-          {isEarlyStage(row) && !val ? (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-slate-100 text-slate-500 dark:bg-white/5 dark:text-slate-400 border border-slate-200/80 dark:border-white/10">
+        <div className="min-w-0">
+          <span className="font-semibold text-slate-900 dark:text-white text-xs block whitespace-nowrap">
+            {val || '—'}
+          </span>
+          {isEarlyStage(row) && !row.batchNumber ? (
+            <span className="inline-flex items-center px-2 py-0.5 mt-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-500 dark:bg-white/5 dark:text-slate-400 border border-slate-200/80 dark:border-white/10">
               Not Batched
             </span>
           ) : (
-            <span className="font-semibold text-slate-900 dark:text-white text-xs block truncate">
-              {val || 'Not Batched'}
+            <span className="text-[11px] font-mono text-[#6D6E71] dark:text-[#8D8E92] block whitespace-nowrap mt-0.5">
+              {row.batchNumber || 'Not Batched'}
             </span>
           )}
         </div>
@@ -106,7 +98,7 @@ export const ReservationsPage = () => {
       key: 'customerName',
       label: 'Customer',
       sortable: true,
-      width: '20%',
+      width: '22%',
       render: (val, row) => (
         <div className="flex items-center gap-2.5 min-w-0">
           <Avatar src={row.customerAvatar} name={val} size="sm" />
@@ -123,20 +115,25 @@ export const ReservationsPage = () => {
     },
     {
       key: 'tonnage',
-      label: 'Tonnage',
+      label: 'System',
       sortable: true,
-      width: '8%',
-      render: (val) => (
-        <span className="font-semibold text-xs text-slate-800 dark:text-slate-200">
-          {val}
-        </span>
+      width: '13%',
+      render: (val, row) => (
+        <div className="min-w-0">
+          <div className="font-semibold text-xs text-slate-900 dark:text-white truncate">
+            {val}
+          </div>
+          <div className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] truncate">
+            {String(row.configuration || '').replace(/\s*Configuration$/i, '') || 'Upflow'}
+          </div>
+        </div>
       ),
     },
     {
       key: 'reservationFee',
-      label: 'Payment Status',
+      label: 'Payment',
       sortable: true,
-      width: '12%',
+      width: '13%',
       render: (val, row) => (
         <div className="text-xs truncate">
           {row.feeStatus === 'Paid' ? (
@@ -156,12 +153,12 @@ export const ReservationsPage = () => {
     },
     {
       key: 'productionProgressPercent',
-      label: 'Production Stage',
+      label: 'Stage',
       sortable: true,
-      width: '16%',
+      width: '18%',
       render: (val, row) => (
-        <div className="w-full max-w-[160px]">
-          <div className="flex items-center justify-between text-[10.5px] font-sans text-[#6D6E71] mb-1">
+        <div className="w-full max-w-[170px]">
+          <div className="flex items-center justify-between text-[10.5px] font-sans text-[#6D6E71] dark:text-[#8D8E92] mb-1">
             <span className="truncate">{row.productionStage}</span>
           </div>
           <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
@@ -174,23 +171,11 @@ export const ReservationsPage = () => {
       ),
     },
     {
-      key: 'estimatedFulfillment',
-      label: 'Est. Fulfillment',
-      sortable: true,
-      width: '12%',
-      hideBelowXl: true,
-      render: (val, row) => (
-        <span className="text-xs text-slate-700 dark:text-slate-300 truncate block">
-          {isMilestoneReady(row) && val ? val : 'Pending Milestone'}
-        </span>
-      ),
-    },
-    {
       key: 'status',
       label: 'Status',
       sortable: true,
-      width: '10%',
-      isStatus: true,
+      width: '14%',
+      render: (val) => <StatusPill status={val} size="xs" />,
     },
   ];
 

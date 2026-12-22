@@ -3,9 +3,7 @@ import { supabase, isSupabaseConfigured } from './supabase';
 const mapCompartmentRow = (row) => ({
   id: row.id,
   name: row.name,
-  shortName: row.short_name || row.name,
   category: row.category || 'Mechanical Subsystem',
-  rfidTag: row.rfid_tag || '',
   replacementCycle: row.replacement_cycle || '5-7 Years',
   health: Number(row.health ?? 100),
   stockCount: Number(row.stock_count ?? 0),
@@ -83,9 +81,7 @@ export async function createCompartmentInSupabase(comp) {
   const payload = {
     id,
     name: comp.name.trim(),
-    short_name: (comp.shortName || comp.name).trim(),
     category: comp.category || 'Mechanical Subsystem',
-    rfid_tag: comp.rfidTag.trim(),
     replacement_cycle: comp.replacementCycle || '5-7 Years',
     health: Number(comp.health ?? 100),
     stock_count: stockCount,
@@ -108,9 +104,7 @@ export async function updateCompartmentInSupabase(id, updates) {
   if (!supabase) throw new Error('Supabase is not configured');
   const payload = { updated_at: new Date().toISOString() };
   if (updates.name !== undefined) payload.name = updates.name;
-  if (updates.shortName !== undefined) payload.short_name = updates.shortName;
   if (updates.category !== undefined) payload.category = updates.category;
-  if (updates.rfidTag !== undefined) payload.rfid_tag = updates.rfidTag;
   if (updates.replacementCycle !== undefined) payload.replacement_cycle = updates.replacementCycle;
   if (updates.health !== undefined) payload.health = Number(updates.health);
   if (updates.stockCount !== undefined) {

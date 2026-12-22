@@ -17,7 +17,6 @@ import {
 import { PageHeader } from '../../components/common/PageHeader';
 import { DataTable } from '../../components/common/DataTable';
 import { SlideOverPanel } from '../../components/common/SlideOverPanel';
-import { KpiCard } from '../../components/common/KpiCard';
 import { Button } from '../../components/common/Button';
 import { Avatar } from '../../components/common/Avatar';
 import { BadgePill } from '../../components/common/BadgePill';
@@ -177,7 +176,7 @@ export const InstallationsQcPage = () => {
       key: 'id',
       label: 'Job ID',
       sortable: true,
-      width: '17%',
+      width: '16%',
       render: (val) => (
         <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white whitespace-nowrap">
           {val}
@@ -188,7 +187,7 @@ export const InstallationsQcPage = () => {
       key: 'customerName',
       label: 'Customer & Location',
       sortable: true,
-      width: '33%',
+      width: '26%',
       render: (val, row) => (
         <div className="flex items-center gap-2.5 min-w-0">
           <Avatar name={val} size="sm" />
@@ -207,7 +206,7 @@ export const InstallationsQcPage = () => {
       key: 'scheduledDate',
       label: 'Scheduled',
       sortable: true,
-      width: '17%',
+      width: '15%',
       render: (val, row) => (
         <div className="text-xs truncate">
           <div className="font-mono text-slate-800 dark:text-slate-200 font-semibold">{val}</div>
@@ -219,9 +218,9 @@ export const InstallationsQcPage = () => {
       key: 'contractorName',
       label: 'Technician',
       sortable: true,
-      width: '19%',
+      width: '16%',
       render: (val) => (
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
           <Avatar name={val} size="sm" />
           <span className="font-medium text-xs text-slate-800 dark:text-slate-200 truncate">
             {val}
@@ -230,10 +229,33 @@ export const InstallationsQcPage = () => {
       ),
     },
     {
+      key: 'completionData',
+      label: 'QC Evidence',
+      sortable: false,
+      width: '15%',
+      render: (val) => {
+        if (!val) {
+          return <span className="text-xs text-slate-500 dark:text-slate-400">Awaiting Scan</span>;
+        }
+        const rfidCount = Array.isArray(val.rfidLogs) ? val.rfidLogs.length : 0;
+        const photoCount = Number(val.photosUploaded || 0);
+        return (
+          <div className="text-xs min-w-0">
+            <div className="font-semibold text-slate-900 dark:text-white font-mono">
+              ΔT {val.tempDelta ?? '—'}°F
+            </div>
+            <div className="text-[11px] text-[#6D6E71] dark:text-[#8D8E92] truncate">
+              {rfidCount}/4 RFIDs · {photoCount} {photoCount === 1 ? 'Photo' : 'Photos'}
+            </div>
+          </div>
+        );
+      },
+    },
+    {
       key: 'status',
       label: 'Status',
       sortable: true,
-      width: '14%',
+      width: '12%',
       isStatus: true,
     },
   ];
@@ -341,45 +363,9 @@ export const InstallationsQcPage = () => {
       <PageHeader
         compact
         icon={ClipboardCheck}
-        title="Installations & Quality Control"
+        title="QC Inspections"
         subtitle="RFID validation logs, temperature differentials, and quality inspection sign-offs."
       />
-
-      {/* 4 Standard KPI Overview Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 w-full">
-        <KpiCard
-          compact
-          accent="olive"
-          title="Total QC Jobs"
-          value={jobs.length}
-          icon={ClipboardCheck}
-          subtext="All installation inspections"
-        />
-        <KpiCard
-          compact
-          accent="amber"
-          title="Pending Review"
-          value={jobs.filter((j) => j.status === 'Pending Review').length}
-          icon={Clock}
-          subtext="Awaiting QC sign-off"
-        />
-        <KpiCard
-          compact
-          accent="emerald"
-          title="QC Approved"
-          value={jobs.filter((j) => j.status === 'Completed').length}
-          icon={CheckCircle}
-          subtext="Certified installations"
-        />
-        <KpiCard
-          compact
-          accent="blue"
-          title="Flagged"
-          value={jobs.filter((j) => j.status === 'Flagged').length}
-          icon={Flag}
-          subtext="Correction required"
-        />
-      </div>
 
       {/* Installations Table (Fluid full width) */}
       <DataTable

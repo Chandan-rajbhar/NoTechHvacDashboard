@@ -22,6 +22,13 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { DataTable } from '../../components/common/DataTable';
+import { InputField } from '../../components/common/InputField';
+import { Button } from '../../components/common/Button';
+import { SegmentedTabs } from '../../components/common/SegmentedTabs';
+import { SectionCard } from '../../components/common/SectionCard';
+import { DetailField } from '../../components/common/DetailField';
+import { CustomSelect } from '../../components/common/CustomSelect';
+import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { SlideOverPanel } from '../../components/common/SlideOverPanel';
 import { StatusPill } from '../../components/common/StatusPill';
 import { SwatchPicker } from '../../components/common/SwatchPicker';
@@ -39,7 +46,8 @@ import {
 
 export const PricingPage = () => {
   const { addToast } = useApp();
-  const [activeTab, setActiveTab] = useState('tonnage');
+  const [activeTab, setActiveTab] = useState('models');
+  const [tabSearch, setTabSearch] = useState('');
   const tabsScrollRef = useRef(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
@@ -110,22 +118,30 @@ export const PricingPage = () => {
   const [newQuestionForm, setNewQuestionForm] = useState({
     stepLabel: '',
     question: '',
-    optionsText: '',
+    options: [],
     optional: false,
     active: true,
   });
+  const [optionDraft, setOptionDraft] = useState('');
 
   // Slide-In Panel & Edit State for Pricing Tiers
   const [selectedTier, setSelectedTier] = useState(null);
   const [isEditingTier, setIsEditingTier] = useState(false);
+  const [editTierFromDetails, setEditTierFromDetails] = useState(false);
   const [tierEditForm, setTierEditForm] = useState(null);
+  const [modelErrors, setModelErrors] = useState({});
+  const [questionErrors, setQuestionErrors] = useState({});
+  const [isSavingModel, setIsSavingModel] = useState(false);
+  const [isSavingQuestion, setIsSavingQuestion] = useState(false);
+  const [isSavingColor, setIsSavingColor] = useState(false);
+  const [deleteModelTarget, setDeleteModelTarget] = useState(null);
+  const [deleteQuestionTarget, setDeleteQuestionTarget] = useState(null);
 
   // Add New Pricing Tier Modal
   const [isAddTierModalOpen, setIsAddTierModalOpen] = useState(false);
   const [newTierForm, setNewTierForm] = useState({
     tonnage: '',
     basePrice: '',
-    monthlyPrice: '',
     coverage: '',
     idealFor: '',
     isPopular: false,
@@ -196,7 +212,7 @@ export const PricingPage = () => {
       key: 'label',
       label: 'Tonnage Model',
       sortable: true,
-      width: '18%',
+      width: '16%',
       render: (val) => (
         <div className="flex items-center gap-2 truncate">
           <span className="font-sans text-sm font-extrabold text-slate-900 dark:text-white">
@@ -207,7 +223,7 @@ export const PricingPage = () => {
     },
     {
       key: 'basePrice',
-      label: 'Base System Price',
+      label: 'Base Price',
       sortable: true,
       width: '18%',
       render: (val) => (
@@ -217,21 +233,10 @@ export const PricingPage = () => {
       )
     },
     {
-      key: 'monthlyPrice',
-      label: '0% APR Financing',
-      sortable: true,
-      width: '18%',
-      render: (val) => (
-        <span className="font-sans text-xs font-semibold text-[#555D50] dark:text-[#A4A77E] tabular-nums">
-          ${val} / mo <span className="text-[10px] text-slate-500 font-normal">(24 Mo)</span>
-        </span>
-      )
-    },
-    {
       key: 'coverage',
-      label: 'Home Coverage',
+      label: 'Coverage',
       sortable: true,
-      width: '16%',
+      width: '22%',
       render: (val) => (
         <span className="text-xs text-slate-700 dark:text-slate-300 font-medium truncate block">
           {val}
@@ -240,8 +245,8 @@ export const PricingPage = () => {
     },
     {
       key: 'idealFor',
-      label: 'Application',
-      width: '20%',
+      label: 'Description',
+      width: '28%',
       hideBelowXl: true,
       render: (val) => (
         <span className="text-xs text-slate-600 dark:text-slate-400 truncate block">
@@ -252,104 +257,214 @@ export const PricingPage = () => {
     {
       key: 'status',
       label: 'Status',
-      width: '10%',
+      width: '14%',
       render: (val, row) => (
         <StatusPill status={row.status || 'Active'} size="xs" />
       )
     }
   ];
 
-  const handleOpenTierEdit = (tier) => {
+  const validateModelForm = (form, isEditMode, excludeId = null) => {
+    const errors = {};
+
+    const tonNum = Number(form.tonnage);
+    if (form.tonnage === '' || form.tonnage === null || form.tonnage === undefined) {
+      errors.tonnage = 'Tonnage is required.';
+    } else if (Number.isNaN(tonNum) || tonNum < 0.5 || tonNum > 10) {
+      errors.tonnage = 'Tonnage must be between 0.5 and 10.0.';
+    } else {
+      const candidateLabel = `${String(form.tonnage).trim()} Ton`.toLowerCase();
+      const isDuplicate = tonnageList.some(
+        (t) =>
+          t.id !== excludeId &&
+          (String(t.label || '').trim().toLowerCase() === candidateLabel ||
+            Number(t.tonnage ?? String(t.label || '').replace(/\s*ton/i, '')) === tonNum)
+      );
+      if (isDuplicate) {
+        errors.tonnage = 'A model with this tonnage already exists.';
+      }
+    }
+
+    const priceNum = Number(form.basePrice);
+    if (form.basePrice === '' || form.basePrice === null || form.basePrice === undefined) {
+      errors.basePrice = 'Base system price is required.';
+    } else if (Number.isNaN(priceNum) || priceNum <= 0) {
+      errors.basePrice = 'Price must be greater than $0.';
+    } else if (priceNum > 1000000) {
+      errors.basePrice = 'Price cannot exceed $1,000,000.';
+    }
+
+    const trimmedCoverage = String(form.coverage || '').trim();
+    if (!trimmedCoverage) {
+      errors.coverage = 'Home coverage range is required.';
+    } else if (trimmedCoverage.length < 3) {
+      errors.coverage = 'Coverage must be at least 3 characters.';
+    } else if (trimmedCoverage.length > 50) {
+      errors.coverage = 'Coverage cannot exceed 50 characters.';
+    }
+
+    const trimmedIdeal = String(form.idealFor || '').trim();
+    if (!trimmedIdeal) {
+      errors.idealFor = 'Description is required.';
+    } else if (trimmedIdeal.length < 3) {
+      errors.idealFor = 'Description must be at least 3 characters.';
+    } else if (trimmedIdeal.length > 120) {
+      errors.idealFor = 'Description cannot exceed 120 characters.';
+    }
+
+    return errors;
+  };
+
+  const handleOpenTierEdit = (tier, fromDetails = false) => {
+    const parsedTonnage =
+      tier.tonnage !== undefined && tier.tonnage !== null && tier.tonnage !== ''
+        ? String(tier.tonnage)
+        : String(tier.label || tier.id || '').replace(/\s*ton/i, '').trim();
     setSelectedTier(tier);
     setTierEditForm({
+      tonnage: parsedTonnage,
       label: tier.label,
       basePrice: tier.basePrice,
-      monthlyPrice: tier.monthlyPrice,
       coverage: tier.coverage,
       idealFor: tier.idealFor,
       isPopular: !!tier.isPopular,
       status: tier.status || 'Active',
     });
+    setModelErrors({});
+    setEditTierFromDetails(fromDetails);
     setIsEditingTier(true);
   };
 
-  const handleSaveTierEdit = (e) => {
+  const handleSaveTierEdit = async (e) => {
     e.preventDefault();
-    if (!selectedTier || !tierEditForm) return;
+    if (!selectedTier || !tierEditForm || isSavingModel) return;
+    const errors = validateModelForm(tierEditForm, true, selectedTier.id);
+    if (Object.keys(errors).length > 0) {
+      setModelErrors(errors);
+      return;
+    }
 
-    MockService.updateTonnageOption(selectedTier.id, tierEditForm);
-    const updated = MockService.getTonnageOptions();
-    setTonnageList(updated);
-    syncKey(PRICING_KEYS.TONNAGE, updated);
-    setSelectedTier(prev => ({ ...prev, ...tierEditForm }));
-    setIsEditingTier(false);
-    addToast(`Pricing for ${selectedTier.label} updated to $${Number(tierEditForm.basePrice).toLocaleString()}!`, 'success');
+    const cleanedTonnage = String(tierEditForm.tonnage).trim();
+    const cleanedForm = {
+      ...tierEditForm,
+      tonnage: cleanedTonnage,
+      label: `${cleanedTonnage} Ton`,
+      coverage: tierEditForm.coverage.trim(),
+      idealFor: tierEditForm.idealFor.trim(),
+      basePrice: Number(tierEditForm.basePrice),
+    };
+
+    setIsSavingModel(true);
+    try {
+      MockService.updateTonnageOption(selectedTier.id, cleanedForm);
+      const updated = MockService.getTonnageOptions();
+      setTonnageList(updated);
+      await syncKey(PRICING_KEYS.TONNAGE, updated);
+      setSelectedTier(editTierFromDetails ? { ...selectedTier, ...cleanedForm } : null);
+      setIsEditingTier(false);
+      setEditTierFromDetails(false);
+      setModelErrors({});
+      addToast(`Pricing for ${cleanedForm.label} updated to $${Number(cleanedForm.basePrice).toLocaleString()}!`, 'success');
+    } finally {
+      setIsSavingModel(false);
+    }
   };
 
-  const handleDeleteTier = (id) => {
-    if (!window.confirm(`Are you sure you want to remove pricing tier ${id}?`)) return;
-
+  const confirmDeleteModel = async () => {
+    if (!deleteModelTarget) return;
+    const id = deleteModelTarget.id;
     MockService.deleteTonnageOption(id);
     const updated = MockService.getTonnageOptions();
     setTonnageList(updated);
-    syncKey(PRICING_KEYS.TONNAGE, updated);
+    await syncKey(PRICING_KEYS.TONNAGE, updated);
     if (selectedTier?.id === id) {
       setSelectedTier(null);
       setIsEditingTier(false);
     }
-    addToast(`Pricing tier removed from catalog`, 'info');
+    setDeleteModelTarget(null);
+    addToast(`Model "${deleteModelTarget.label || id}" removed from catalog`, 'info');
   };
 
-  const handleAddTierSubmit = (e) => {
-    e.preventDefault();
-    const created = MockService.createTonnageOption({
-      tonnage: newTierForm.tonnage,
-      label: `${newTierForm.tonnage} Ton`,
-      basePrice: Number(newTierForm.basePrice),
-      monthlyPrice: Number(newTierForm.monthlyPrice),
-      coverage: newTierForm.coverage,
-      idealFor: newTierForm.idealFor,
-      isPopular: newTierForm.isPopular,
-      status: newTierForm.status,
-    });
-
-    const updated = MockService.getTonnageOptions();
-    setTonnageList(updated);
-    syncKey(PRICING_KEYS.TONNAGE, updated);
-    setIsAddTierModalOpen(false);
-    setNewTierForm({
-      tonnage: '',
-      basePrice: '',
-      monthlyPrice: '',
-      coverage: '',
-      idealFor: '',
-      isPopular: false,
-      status: 'Active',
-    });
-    addToast(`New pricing tier ${created.label} added to matrix!`, 'success');
+  const confirmDeleteQuestion = async () => {
+    if (!deleteQuestionTarget) return;
+    const updated = compatibilityQuestions.filter((q) => q.id !== deleteQuestionTarget.id);
+    setCompatibilityQuestions(updated);
+    MockService.saveCompatibilityQuestions(updated);
+    await syncKey(PRICING_KEYS.COMPATIBILITY, updated);
+    if (editingQuestionId === deleteQuestionTarget.id) {
+      setEditingQuestionId(null);
+      setQuestionEditForm(null);
+    }
+    setDeleteQuestionTarget(null);
+    addToast(`Removed question ${deleteQuestionTarget.qNumber || ''}`, 'info');
   };
 
-  const handleAddColor = (e) => {
+  const handleAddTierSubmit = async (e) => {
     e.preventDefault();
-    if (!newColorName.trim()) return;
+    if (isSavingModel) return;
+    const errors = validateModelForm(newTierForm, false);
+    if (Object.keys(errors).length > 0) {
+      setModelErrors(errors);
+      return;
+    }
 
-    const newEntry = {
-      id: newColorName.toLowerCase().replace(/\s+/g, '-'),
-      name: newColorName.trim(),
-      hex: newColorHex.toUpperCase(),
-      text: '#FFFFFF',
-      code: `RAL-${Math.floor(1000 + Math.random() * 8000)}`,
-      palette: newColorPalette,
-    };
+    setIsSavingModel(true);
+    try {
+      const created = MockService.createTonnageOption({
+        tonnage: newTierForm.tonnage,
+        label: `${newTierForm.tonnage} Ton`,
+        basePrice: Number(newTierForm.basePrice),
+        coverage: newTierForm.coverage.trim(),
+        idealFor: newTierForm.idealFor.trim(),
+        isPopular: newTierForm.isPopular,
+        status: newTierForm.status,
+      });
 
-    const updated = [...colors, newEntry];
-    setColors(updated);
-    MockService.saveColors(updated);
-    syncKey(PRICING_KEYS.COLORS, updated);
-    setIsAddColorModalOpen(false);
-    setNewColorName('');
-    setNewColorPalette('Tactical');
-    addToast(`Added ${newEntry.name} (${newEntry.hex}) to ${newColorPalette} palette!`, 'success');
+      const updated = MockService.getTonnageOptions();
+      setTonnageList(updated);
+      await syncKey(PRICING_KEYS.TONNAGE, updated);
+      setIsAddTierModalOpen(false);
+      setModelErrors({});
+      setNewTierForm({
+        tonnage: '',
+        basePrice: '',
+        coverage: '',
+        idealFor: '',
+        isPopular: false,
+        status: 'Active',
+      });
+      addToast(`New model ${created.label} added!`, 'success');
+    } finally {
+      setIsSavingModel(false);
+    }
+  };
+
+  const handleAddColor = async (e) => {
+    e.preventDefault();
+    if (!newColorName.trim() || isSavingColor) return;
+
+    setIsSavingColor(true);
+    try {
+      const newEntry = {
+        id: newColorName.toLowerCase().replace(/\s+/g, '-'),
+        name: newColorName.trim(),
+        hex: newColorHex.toUpperCase(),
+        text: '#FFFFFF',
+        code: `RAL-${Math.floor(1000 + Math.random() * 8000)}`,
+        palette: newColorPalette,
+      };
+
+      const updated = [...colors, newEntry];
+      setColors(updated);
+      MockService.saveColors(updated);
+      await syncKey(PRICING_KEYS.COLORS, updated);
+      setIsAddColorModalOpen(false);
+      setNewColorName('');
+      setNewColorPalette('Tactical');
+      addToast(`Added ${newEntry.name} (${newEntry.hex}) to ${newColorPalette} palette!`, 'success');
+    } finally {
+      setIsSavingColor(false);
+    }
   };
 
   const handleDeleteColor = (id) => {
@@ -373,105 +488,97 @@ export const PricingPage = () => {
     addToast(`Compartment price updated to $${newPrice}`, 'success');
   };
 
+  const segmentedTabs = (
+    <SegmentedTabs
+      activeTab={activeTab}
+      onChange={(id) => {
+        setActiveTab(id);
+        setTabSearch('');
+      }}
+      tabs={[
+        {
+          id: 'models',
+          label: 'Models',
+          badge: `${tonnageList.length}`,
+        },
+        {
+          id: 'airflow',
+          label: 'Airflow',
+          badge: `${configOptions?.length || 3}`,
+        },
+        {
+          id: 'selection',
+          label: 'Site Info',
+          badge: `${infoSources.length + installEnvs.length}`,
+        },
+        {
+          id: 'colors',
+          label: 'Appearance',
+          badge: `${colors.length}`,
+        },
+        {
+          id: 'compatibility',
+          label: 'Compatibility',
+          badge: `${compatibilityQuestions.length}`,
+        },
+      ]}
+    />
+  );
+
+  const renderSubToolbar = (placeholder) => (
+    <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 sm:gap-3.5">
+      <InputField
+        isSearch
+        type="text"
+        value={tabSearch}
+        onChange={(e) => setTabSearch(e.target.value)}
+        onClear={() => setTabSearch('')}
+        placeholder={placeholder}
+        size="sm"
+        containerClassName="flex-1 max-w-full md:max-w-xs"
+      />
+      <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+        {segmentedTabs}
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-6 animate-fade-in w-full">
       <PageHeader
+        compact
         icon={Tags}
-        title="Pricing & Options"
-        subtitle="Manage system pricing matrices, financing terms, and airflow configurations."
+        title="System Configurator"
+        subtitle="Configure system models, base pricing, appearance options, site lists, and compatibility rules."
         actions={
-          activeTab === 'tonnage' ? (
-            <div className="flex items-center gap-2.5">
-              <button
-                onClick={() => setIsAddTierModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold clean-pill-active transition-all shadow-water"
-              >
-                <span>Add Pricing Tier</span>
-              </button>
-            </div>
+          activeTab === 'models' ? (
+            <Button size="md" icon={Plus} onClick={() => setIsAddTierModalOpen(true)}>
+              Add Model
+            </Button>
+          ) : activeTab === 'compatibility' ? (
+            <Button size="md" icon={Plus} onClick={() => setIsAddQuestionOpen(true)}>
+              Add Question
+            </Button>
           ) : null
         }
       />
 
-      {/* Segmented Sub-Tabs Navigation Bar */}
-      <div className="p-1 bg-white dark:bg-[#1A1D21] border border-slate-200/90 dark:border-white/10 rounded-xl inline-flex items-center gap-1 overflow-x-auto scrollbar-none max-w-full shadow-2xs">
-        {[
-          {
-            id: 'tonnage',
-            title: 'Tonnage & Base Pricing',
-            badge: `${tonnageList.length} Tiers`,
-            icon: Layers,
-          },
-          {
-            id: 'config',
-            title: 'Airflow Configurations',
-            badge: `${configOptions?.length || 3} Modes`,
-            icon: Wind,
-          },
-          {
-            id: 'colors',
-            title: 'Color Spectrum',
-            badge: `${colors.length} Colors`,
-            icon: Palette,
-          },
-          {
-            id: 'compatibility',
-            title: 'Check Compatibility',
-            badge: `${compatibilityQuestions.length} Questions`,
-            icon: ShieldCheck,
-          },
-          {
-            id: 'selection',
-            title: 'Selection Options',
-            badge: 'Website Lists',
-            icon: Box,
-          },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`group relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold tracking-tight whitespace-nowrap border transition-colors duration-150 cursor-pointer ${isActive
-                ? 'bg-[#5A633C] dark:bg-[#A4A77E] text-white dark:text-[#121417] border-[#5A633C] dark:border-[#A4A77E] shadow-xs'
-                : 'bg-transparent text-slate-600 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-white hover:bg-[#F3F5F0] dark:hover:bg-[#232721]'
-                }`}
-            >
-              <Icon
-                className={`w-3.5 h-3.5 flex-shrink-0 transition-colors ${isActive
-                  ? 'text-white dark:text-[#121417]'
-                  : 'text-slate-400 dark:text-slate-500 group-hover:text-[#5A633C] dark:group-hover:text-[#A4A77E]'
-                  }`}
-              />
-              <span className="font-sans">{tab.title}</span>
-              {tab.badge && (
-                <span
-                  className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border border-transparent leading-none transition-colors ${isActive
-                    ? 'bg-white/20 text-white dark:bg-black/15 dark:text-[#121417]'
-                    : 'bg-slate-200/70 text-slate-600 dark:bg-white/10 dark:text-slate-300'
-                    }`}
-                >
-                  {tab.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* TAB 1: Tonnage & Pricing Data Table Form */}
-      {activeTab === 'tonnage' && (
+      {/* TAB 1: Models & Pricing (Tonnage + Airflow) */}
+      {activeTab === 'models' && (
         <div className="space-y-4 w-full">
           <DataTable
+            compact
+            showViewToggle={false}
             columns={tonnageColumns}
             data={tonnageList}
             onRowClick={(row) => {
               setSelectedTier(row);
               setIsEditingTier(false);
             }}
-            searchPlaceholder="Search tonnage model, coverage, ideal building type..."
+            searchPlaceholder="Search tonnage model, coverage, building..."
+            searchMaxWidthClass="md:max-w-xs"
+            alignFiltersLeft
+            actions={segmentedTabs}
             pageSize={10}
             rowActions={(row) => [
               {
@@ -483,342 +590,266 @@ export const PricingPage = () => {
                 },
               },
               {
-                label: 'Edit Pricing',
+                label: 'Edit',
                 icon: Edit2,
                 onClick: () => handleOpenTierEdit(row),
               },
               { divider: true },
               {
-                label: 'Delete Tier',
+                label: 'Delete',
                 icon: Trash2,
                 variant: 'danger',
-                onClick: () => handleDeleteTier(row.id),
-                confirmMessage: `Are you sure you want to delete ${row.label}?`,
+                onClick: () => setDeleteModelTarget(row),
               },
             ]}
           />
         </div>
       )}
 
-      {/* Slide-In Details & Edit Drawer for Tonnage Pricing */}
+      {/* Slide-In Details Drawer for Model */}
       <SlideOverPanel
-        isOpen={!!selectedTier}
+        isOpen={Boolean(selectedTier) && !isEditingTier}
         onClose={() => {
           setSelectedTier(null);
           setIsEditingTier(false);
+          setEditTierFromDetails(false);
         }}
-        title={selectedTier ? `${selectedTier.label} HVAC System` : ''}
-        subtitle={selectedTier ? `Catalog Tier · Base Price: $${Number(selectedTier.basePrice).toLocaleString()}` : ''}
-        idChip={selectedTier ? `TON-${selectedTier.id}` : ''}
+        title="Model Details"
+        subtitle={selectedTier ? `${selectedTier.label} · Base Price: $${Number(selectedTier.basePrice).toLocaleString()}` : ''}
         icon={Tags}
         footer={
-          <div className="flex items-center justify-between w-full flex-wrap gap-2">
-            {!isEditingTier ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteTier(selectedTier.id)}
-                  className="text-xs font-sans text-red-600 dark:text-red-400 hover:underline font-semibold"
+          selectedTier && (
+            <div className="flex items-center justify-between w-full flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => setSelectedTier(null)}>
+                Close
+              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="danger"
+                  size="sm"
+                  icon={Trash2}
+                  onClick={() => setDeleteModelTarget(selectedTier)}
                 >
-                  Delete Tier
-                </button>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenTierEdit(selectedTier)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold clean-pill-active transition-all"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                    <span>Edit Pricing & Terms</span>
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <span className="text-xs font-sans text-amber-600 font-semibold">Editing Pricing Tier</span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingTier(false)}
-                    className="px-4 py-2 rounded-xl water-pill text-xs font-semibold text-slate-700 dark:text-slate-300"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSaveTierEdit}
-                    className="px-5 py-2 rounded-xl bg-[#A4A77E] text-[#121417] text-xs font-bold font-sans shadow-sm hover:brightness-105"
-                  >
-                    Save Changes
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
+                  Delete Model
+                </Button>
+                <Button
+                  variant="primary"
+                  icon={Edit2}
+                  onClick={() => handleOpenTierEdit(selectedTier, true)}
+                >
+                  Edit Model
+                </Button>
+              </div>
+            </div>
+          )
         }
       >
-        {selectedTier && !isEditingTier && (
-          <div className="space-y-6">
-            {/* Key Pricing Figures */}
+        {selectedTier && (
+          <div className="space-y-4">
+            {/* Key Model & Pricing Summary */}
             <div className="grid grid-cols-2 gap-3">
-              <div className="p-4 rounded-xl water-card">
-                <span className="text-[10px] font-sans uppercase text-[#6D6E71]">Base System Price</span>
-                <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums font-sans">
+              <DetailField label="Tonnage Model">
+                <div className="text-xl font-extrabold text-slate-900 dark:text-white font-sans">
+                  {selectedTier.label}
+                </div>
+                <span className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium block mt-0.5">
+                  No-Tech Modular System
+                </span>
+              </DetailField>
+              <DetailField label="Base System Price">
+                <div className="text-xl font-extrabold text-slate-900 dark:text-white tabular-nums font-sans">
                   ${Number(selectedTier.basePrice).toLocaleString()}.00
                 </div>
-                <span className="text-[10.5px] text-emerald-600 font-semibold block mt-0.5">Includes full chassis assembly</span>
-              </div>
-              <div className="p-4 rounded-xl water-card">
-                <span className="text-[10px] font-sans uppercase text-[#6D6E71]">0% APR Financing</span>
-                <div className="text-2xl font-extrabold text-[#555D50] dark:text-[#A4A77E] mt-1 tabular-nums font-sans">
-                  ${selectedTier.monthlyPrice} / mo
-                </div>
-                <span className="text-[10.5px] text-slate-500 block mt-0.5">24 monthly installments</span>
-              </div>
+                <span className="text-[10.5px] text-emerald-600 font-semibold block mt-0.5">
+                  Includes full chassis assembly
+                </span>
+              </DetailField>
             </div>
 
             {/* Coverage & Architectural Spec */}
-            <div className="p-4.5 rounded-2xl water-card space-y-3">
-              <span className="text-xs font-sans uppercase text-[#6D6E71] font-bold block">
-                Engineering Sizing & Application
-              </span>
-              <div className="grid grid-cols-2 gap-4 text-xs">
-                <div>
-                  <span className="text-[10.5px] font-sans text-[#6D6E71]">Floor Coverage</span>
-                  <div className="font-bold text-slate-900 dark:text-white mt-0.5">{selectedTier.coverage}</div>
-                </div>
-                <div>
-                  <span className="text-[10.5px] font-sans text-[#6D6E71]">Recommended Building</span>
-                  <div className="font-bold text-slate-900 dark:text-white mt-0.5">{selectedTier.idealFor}</div>
-                </div>
+            <SectionCard title="Engineering Sizing & Application">
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <DetailField label="Floor Coverage" value={selectedTier.coverage} />
+                <DetailField label="Description" value={selectedTier.idealFor} />
               </div>
-            </div>
+            </SectionCard>
 
-            {/* Compartment Cost Breakdown */}
-            <div className="p-4.5 rounded-2xl water-card space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-sans uppercase text-[#6D6E71] font-bold">
-                  Modular Component Share (4 Modules)
-                </span>
-                <span className="text-[10.5px] font-sans text-[#A4A77E] font-bold">Factory Calibrated</span>
+            {/* Catalog & Visibility */}
+            <SectionCard title="Catalog & Visibility">
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <DetailField label="Catalog Status">
+                  <StatusPill status={selectedTier.status || 'Active'} size="xs" />
+                </DetailField>
+                <DetailField
+                  label="Catalog Highlight"
+                  value={selectedTier.isPopular ? 'Popular Tier' : 'Standard'}
+                />
               </div>
-              <div className="space-y-2 text-xs">
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-[#22262C]">
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">1. Blower Compartment</span>
-                  <span className="font-sans font-bold">$1,250</span>
-                </div>
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-[#22262C]">
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">2. Heating Compartment</span>
-                  <span className="font-sans font-bold">$1,400</span>
-                </div>
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-[#22262C]">
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">3. Evaporator Coil Compartment</span>
-                  <span className="font-sans font-bold">$1,650</span>
-                </div>
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-[#22262C]">
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">4. Filtration Compartment</span>
-                  <span className="font-sans font-bold">$650</span>
-                </div>
-              </div>
-            </div>
+            </SectionCard>
           </div>
-        )}
-
-        {/* Edit Tier Form Mode */}
-        {selectedTier && isEditingTier && tierEditForm && (
-          <form onSubmit={handleSaveTierEdit} className="space-y-4 text-xs">
-            <div className="p-4 rounded-xl water-card space-y-3">
-              <h4 className="font-sans font-bold uppercase text-[#6D6E71] text-[11px]">Pricing Figures</h4>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Base System Price ($)
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    value={tierEditForm.basePrice}
-                    onChange={(e) => {
-                      const base = Number(e.target.value);
-                      setTierEditForm(prev => ({
-                        ...prev,
-                        basePrice: e.target.value,
-                        monthlyPrice: Math.round(base / 24)
-                      }));
-                    }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-sans text-slate-900 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    0% APR Monthly ($/mo)
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    value={tierEditForm.monthlyPrice}
-                    onChange={(e) => setTierEditForm(prev => ({ ...prev, monthlyPrice: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-sans text-slate-900 dark:text-white"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-xl water-card space-y-3">
-              <h4 className="font-sans font-bold uppercase text-[#6D6E71] text-[11px]">Specifications</h4>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Model Label
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={tierEditForm.label}
-                  onChange={(e) => setTierEditForm(prev => ({ ...prev, label: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Floor Coverage Range (sq ft)
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={tierEditForm.coverage}
-                  onChange={(e) => setTierEditForm(prev => ({ ...prev, coverage: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Recommended Application / Ideal For
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={tierEditForm.idealFor}
-                  onChange={(e) => setTierEditForm(prev => ({ ...prev, idealFor: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div className="flex items-center gap-2 pt-2">
-                <input
-                  type="checkbox"
-                  id="isPopularCheck"
-                  checked={tierEditForm.isPopular}
-                  onChange={(e) => setTierEditForm(prev => ({ ...prev, isPopular: e.target.checked }))}
-                  className="w-4 h-4 rounded text-[#A4A77E] focus:ring-[#A4A77E]"
-                />
-                <label htmlFor="isPopularCheck" className="font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
-                  Highlight as Popular Tier (Badge)
-                </label>
-              </div>
-            </div>
-          </form>
         )}
       </SlideOverPanel>
 
-      {/* Add New Pricing Tier SlideOverPanel */}
-      <SlideOverPanel
-        isOpen={isAddTierModalOpen}
-        onClose={() => setIsAddTierModalOpen(false)}
-        title="Add New Pricing Tier"
-        subtitle="Expand the No-Tech HVAC catalog with a new residential tonnage capacity."
-        footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setIsAddTierModalOpen(false)}
-              className="px-4 py-2 rounded-xl water-pill font-semibold text-slate-600 dark:text-slate-300"
+      {/* Unified Add / Edit Model SlideOverPanel */}
+      {(() => {
+        const isEdit = Boolean(isEditingTier && tierEditForm);
+        const modelForm = isEdit ? tierEditForm : newTierForm;
+        const setModelForm = isEdit ? setTierEditForm : setNewTierForm;
+        const closeModelSheet = () => {
+          setIsAddTierModalOpen(false);
+          setIsEditingTier(false);
+          if (!editTierFromDetails) {
+            setSelectedTier(null);
+          }
+          setEditTierFromDetails(false);
+          setNewTierForm({
+            tonnage: '',
+            basePrice: '',
+            coverage: '',
+            idealFor: '',
+            isPopular: false,
+            status: 'Active',
+          });
+          setModelErrors({});
+        };
+        const updateModelField = (field, value) => {
+          setModelForm((prev) => ({ ...prev, [field]: value }));
+          if (modelErrors[field]) {
+            setModelErrors((prev) => ({ ...prev, [field]: undefined }));
+          }
+        };
+
+        return (
+          <SlideOverPanel
+            isOpen={isAddTierModalOpen || isEdit}
+            onClose={closeModelSheet}
+            title={isEdit ? 'Edit Model' : 'New Model'}
+            subtitle={
+              isEdit
+                ? 'Update tonnage model pricing, coverage, and catalog options.'
+                : 'Expand the No-Tech HVAC catalog with a new residential tonnage capacity.'
+            }
+            icon={isEdit ? Edit2 : Plus}
+            footer={
+              <div className="flex items-center justify-end gap-2.5 w-full">
+                <Button variant="secondary" onClick={closeModelSheet} disabled={isSavingModel}>
+                  Cancel
+                </Button>
+                <Button type="submit" form="model-form" variant="primary" disabled={isSavingModel}>
+                  {isSavingModel ? 'Saving...' : isEdit ? 'Save Changes' : 'Create Model'}
+                </Button>
+              </div>
+            }
+          >
+            <form
+              id="model-form"
+              noValidate
+              onSubmit={isEdit ? handleSaveTierEdit : handleAddTierSubmit}
+              className="space-y-4 text-xs"
             >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              form="add-tier-form"
-              className="px-5 py-2 rounded-xl clean-pill-active font-semibold shadow-sm"
-            >
-              Create Pricing Tier
-            </button>
-          </>
-        }
-      >
-        <form id="add-tier-form" onSubmit={handleAddTierSubmit} className="space-y-4 text-xs">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Tonnage (e.g. 3.5)
-              </label>
-              <input
-                type="number"
-                step="0.5"
-                required
-                placeholder="e.g. 3.5"
-                value={newTierForm.tonnage}
-                onChange={(e) => setNewTierForm(prev => ({ ...prev, tonnage: e.target.value }))}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-sans text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Base Price ($)
-              </label>
-              <input
-                type="number"
-                required
-                placeholder="e.g. 6750"
-                value={newTierForm.basePrice}
-                onChange={(e) => {
-                  const base = Number(e.target.value);
-                  setNewTierForm(prev => ({
-                    ...prev,
-                    basePrice: e.target.value,
-                    monthlyPrice: Math.round(base / 24)
-                  }));
-                }}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-sans text-slate-900 dark:text-white"
-              />
-            </div>
-          </div>
+              <SectionCard title="Pricing Figures">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <InputField
+                    label="Tonnage (Ton)"
+                    type="number"
+                    step="0.5"
+                    min="0.5"
+                    max="10"
+                    required
+                    placeholder="e.g. 3.5"
+                    value={modelForm.tonnage ?? ''}
+                    error={modelErrors.tonnage}
+                    onChange={(e) => updateModelField('tonnage', e.target.value)}
+                  />
+                  <InputField
+                    label="Base System Price ($)"
+                    type="number"
+                    min="1"
+                    required
+                    placeholder="e.g. 6750"
+                    value={modelForm.basePrice ?? ''}
+                    error={modelErrors.basePrice}
+                    onChange={(e) => updateModelField('basePrice', e.target.value)}
+                  />
+                </div>
+              </SectionCard>
 
-          <div>
-            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Coverage Range (sq ft)
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. 1,600 – 2,100 sq ft"
-              value={newTierForm.coverage}
-              onChange={(e) => setNewTierForm(prev => ({ ...prev, coverage: e.target.value }))}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-            />
-          </div>
+              <SectionCard title="Specifications">
+                <InputField
+                  label="Home Coverage (sq ft)"
+                  required
+                  maxLength={50}
+                  placeholder="e.g. 1,600 – 2,100 sq ft"
+                  value={modelForm.coverage || ''}
+                  error={modelErrors.coverage}
+                  onChange={(e) => updateModelField('coverage', e.target.value)}
+                />
 
-          <div>
-            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Recommended For
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. Multi-level Townhomes, Open Floorplans"
-              value={newTierForm.idealFor}
-              onChange={(e) => setNewTierForm(prev => ({ ...prev, idealFor: e.target.value }))}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-            />
-          </div>
-        </form>
-      </SlideOverPanel>
+                <InputField
+                  label="Description"
+                  multiline
+                  rows={2}
+                  required
+                  maxLength={120}
+                  placeholder="e.g. Multi-level Townhomes, Open Floorplans"
+                  value={modelForm.idealFor || ''}
+                  error={modelErrors.idealFor}
+                  onChange={(e) => updateModelField('idealFor', e.target.value)}
+                />
 
-      {/* TAB 2: Airflow Configurations */}
-      {activeTab === 'config' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full">
-          {configOptions.map((cfg) => {
+                {isEdit && (
+                  <div>
+                    <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                      Catalog Status
+                    </label>
+                    <CustomSelect
+                      className="w-full"
+                      value={modelForm.status || 'Active'}
+                      onChange={(e, val) =>
+                        setModelForm((prev) => ({ ...prev, status: val ?? e?.target?.value }))
+                      }
+                      options={[
+                        { value: 'Active', label: 'Active' },
+                        { value: 'Inactive', label: 'Inactive' },
+                      ]}
+                    />
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2 pt-1">
+                  <input
+                    type="checkbox"
+                    id="isPopularCheck"
+                    checked={Boolean(modelForm.isPopular)}
+                    onChange={(e) => setModelForm((prev) => ({ ...prev, isPopular: e.target.checked }))}
+                    className="w-4 h-4 rounded text-[#A4A77E] focus:ring-[#A4A77E]"
+                  />
+                  <label htmlFor="isPopularCheck" className="font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
+                    Highlight as Popular Tier (Badge)
+                  </label>
+                </div>
+              </SectionCard>
+            </form>
+          </SlideOverPanel>
+        );
+      })()}
+
+      {/* TAB 2: Airflow Modes */}
+      {activeTab === 'airflow' && (
+        <div className="space-y-4 w-full">
+          {renderSubToolbar('Search airflow modes...')}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full">
+            {configOptions
+              .filter((cfg) => {
+                const q = tabSearch.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  String(cfg.label || '').toLowerCase().includes(q) ||
+                  String(cfg.desc || '').toLowerCase().includes(q) ||
+                  String(cfg.clearance || '').toLowerCase().includes(q)
+                );
+              })
+              .map((cfg) => {
             const isEditingCfg = editingConfigId === cfg.id;
             const isActiveCfg = cfg.active !== false;
             const surchargeVal = Number(cfg.surcharge || 0);
@@ -983,6 +1014,7 @@ export const PricingPage = () => {
               </div>
             );
           })}
+          </div>
         </div>
       )}
 
@@ -1029,7 +1061,8 @@ export const PricingPage = () => {
             : (compartmentColors[activeZone] || previewColor);
 
         return (
-          <div className="space-y-6 w-full">
+          <div className="space-y-4 w-full">
+            {renderSubToolbar('Search colors, hex, palette...')}
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 w-full items-start">
               {/* Left: Sticky Interactive System Visualizer (7 cols — stays visible while customizing) */}
               <div className="xl:col-span-7 xl:sticky xl:top-6 water-card rounded-2xl p-6 border border-white/80 dark:border-white/10 flex flex-col justify-between">
@@ -1445,7 +1478,18 @@ export const PricingPage = () => {
                     </div>
 
                     <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
-                      {colors.map((c) => (
+                      {colors
+                        .filter((c) => {
+                          const q = tabSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          return (
+                            String(c.name || '').toLowerCase().includes(q) ||
+                            String(c.hex || '').toLowerCase().includes(q) ||
+                            String(c.palette || '').toLowerCase().includes(q) ||
+                            String(c.code || '').toLowerCase().includes(q)
+                          );
+                        })
+                        .map((c) => (
                         <div
                           key={c.id}
                           onMouseEnter={() => applyColorSelection(c)}
@@ -1505,135 +1549,30 @@ export const PricingPage = () => {
 
       {/* TAB 4: Check Compatibility */}
       {activeTab === 'compatibility' && (
-        <div className="space-y-6 w-full font-sans">
+        <div className="space-y-4 w-full font-sans">
+          {renderSubToolbar('Search compatibility questions...')}
           <div className="water-card rounded-2xl p-6 border border-white/80 dark:border-white/10 w-full space-y-5">
-            <div className="flex items-start justify-between gap-4 flex-wrap">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight mb-1">
-                  Check Compatibility
-                </h3>
-                <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
-                  Manage the preliminary compatibility questions and answer options shown on the website before checkout.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsAddQuestionOpen((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold clean-pill-active shadow-xs"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Question</span>
-              </button>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight mb-1">
+                Check Compatibility
+              </h3>
+              <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92]">
+                Manage the preliminary compatibility questions and answer options shown on the website before checkout.
+              </p>
             </div>
-
-            {/* Inline Create Question Form */}
-            {isAddQuestionOpen && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const qText = newQuestionForm.question.trim();
-                  if (!qText) return;
-                  const parsedOptions = newQuestionForm.optionsText
-                    .split(',')
-                    .map((o) => o.trim())
-                    .filter(Boolean);
-                  const created = {
-                    id: `compat-${Date.now().toString(36)}`,
-                    stepLabel: newQuestionForm.stepLabel.trim() || `Step ${compatibilityQuestions.length + 1}`,
-                    question: qText,
-                    options: parsedOptions.length > 0 ? parsedOptions : ['Yes', 'No', 'Not sure'],
-                    optional: !!newQuestionForm.optional,
-                    active: newQuestionForm.active !== false,
-                  };
-                  const updated = [...compatibilityQuestions, created];
-                  setCompatibilityQuestions(updated);
-                  MockService.saveCompatibilityQuestions(updated);
-                  syncKey(PRICING_KEYS.COMPATIBILITY, updated);
-                  setIsAddQuestionOpen(false);
-                  setNewQuestionForm({
-                    stepLabel: '',
-                    question: '',
-                    optionsText: '',
-                    optional: false,
-                    active: true,
-                  });
-                  addToast('Added compatibility question', 'success');
-                }}
-                className="p-4 rounded-xl border border-[#A4A77E]/60 bg-white/80 dark:bg-[#1A1D21] space-y-3 text-xs"
-              >
-                <div className="font-semibold text-xs text-[#73784F] dark:text-[#A4A77E]">
-                  New Compatibility Question
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <input
-                    type="text"
-                    required
-                    placeholder="Step Label (e.g. Space & Clearance)"
-                    value={newQuestionForm.stepLabel}
-                    onChange={(e) => setNewQuestionForm((p) => ({ ...p, stepLabel: e.target.value }))}
-                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white"
-                  />
-                  <input
-                    type="text"
-                    required
-                    placeholder="Question text..."
-                    value={newQuestionForm.question}
-                    onChange={(e) => setNewQuestionForm((p) => ({ ...p, question: e.target.value }))}
-                    className="md:col-span-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white"
-                  />
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-center">
-                  <input
-                    type="text"
-                    required
-                    placeholder="Options separated by comma (e.g. Yes, No, Not sure)"
-                    value={newQuestionForm.optionsText}
-                    onChange={(e) => setNewQuestionForm((p) => ({ ...p, optionsText: e.target.value }))}
-                    className="md:col-span-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white"
-                  />
-                  <div className="flex items-center gap-4">
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer text-xs text-slate-700 dark:text-slate-300">
-                      <input
-                        type="checkbox"
-                        checked={newQuestionForm.optional}
-                        onChange={(e) => setNewQuestionForm((p) => ({ ...p, optional: e.target.checked }))}
-                        className="rounded accent-[#73784F]"
-                      />
-                      <span>Optional</span>
-                    </label>
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer text-xs text-slate-700 dark:text-slate-300">
-                      <input
-                        type="checkbox"
-                        checked={newQuestionForm.active}
-                        onChange={(e) => setNewQuestionForm((p) => ({ ...p, active: e.target.checked }))}
-                        className="rounded accent-[#73784F]"
-                      />
-                      <span>Active</span>
-                    </label>
-                  </div>
-                </div>
-                <div className="flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsAddQuestionOpen(false)}
-                    className="px-3 py-1.5 rounded-lg water-pill font-semibold"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-1.5 rounded-lg clean-pill-active font-semibold"
-                  >
-                    Save Question
-                  </button>
-                </div>
-              </form>
-            )}
 
             {/* Questions List */}
             <div className="space-y-3">
-              {compatibilityQuestions.map((item, idx) => {
-                const isEditingQ = editingQuestionId === item.id;
+              {compatibilityQuestions
+                .filter((item) => {
+                  const q = tabSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    String(item.question || '').toLowerCase().includes(q) ||
+                    String(item.stepLabel || '').toLowerCase().includes(q)
+                  );
+                })
+                .map((item, idx) => {
                 const isActiveQ = item.active !== false;
                 const qNumber = String(idx + 1).padStart(2, '0');
 
@@ -1642,111 +1581,6 @@ export const PricingPage = () => {
                     key={item.id}
                     className={`p-4 rounded-xl border border-slate-200/80 dark:border-[#383E47] bg-white/70 dark:bg-[#1E2227]/70 transition-all ${!isActiveQ ? 'opacity-60' : ''}`}
                   >
-                    {isEditingQ && questionEditForm ? (
-                      <div className="space-y-3 text-xs">
-                        <div className="flex items-center justify-between flex-wrap gap-2">
-                          <span className="font-semibold text-[#73784F] dark:text-[#A4A77E]">
-                            Edit Question {qNumber}
-                          </span>
-                          <div className="flex items-center gap-4">
-                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={questionEditForm.optional}
-                                onChange={(e) => setQuestionEditForm((p) => ({ ...p, optional: e.target.checked }))}
-                                className="rounded accent-[#73784F]"
-                              />
-                              <span>Optional</span>
-                            </label>
-                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={questionEditForm.active}
-                                onChange={(e) => setQuestionEditForm((p) => ({ ...p, active: e.target.checked }))}
-                                className="rounded accent-[#73784F]"
-                              />
-                              <span>Active</span>
-                            </label>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                          <div>
-                            <label className="block text-[11px] text-[#6D6E71] mb-1">Step Label</label>
-                            <input
-                              type="text"
-                              value={questionEditForm.stepLabel}
-                              onChange={(e) => setQuestionEditForm((p) => ({ ...p, stepLabel: e.target.value }))}
-                              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white"
-                            />
-                          </div>
-                          <div className="md:col-span-2">
-                            <label className="block text-[11px] text-[#6D6E71] mb-1">Question</label>
-                            <input
-                              type="text"
-                              value={questionEditForm.question}
-                              onChange={(e) => setQuestionEditForm((p) => ({ ...p, question: e.target.value }))}
-                              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white"
-                            />
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-[11px] text-[#6D6E71] mb-1">
-                            Answer Options (comma separated)
-                          </label>
-                          <input
-                            type="text"
-                            value={questionEditForm.optionsText}
-                            onChange={(e) => setQuestionEditForm((p) => ({ ...p, optionsText: e.target.value }))}
-                            className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white dark:bg-[#22262C] text-slate-900 dark:text-white"
-                          />
-                        </div>
-
-                        <div className="flex items-center justify-end gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingQuestionId(null);
-                              setQuestionEditForm(null);
-                            }}
-                            className="px-3 py-1.5 rounded-lg water-pill font-semibold"
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const parsedOptions = questionEditForm.optionsText
-                                .split(',')
-                                .map((o) => o.trim())
-                                .filter(Boolean);
-                              const updated = compatibilityQuestions.map((q) =>
-                                q.id === item.id
-                                  ? {
-                                    ...q,
-                                    stepLabel: questionEditForm.stepLabel.trim() || q.stepLabel,
-                                    question: questionEditForm.question.trim() || q.question,
-                                    options: parsedOptions.length > 0 ? parsedOptions : q.options,
-                                    optional: !!questionEditForm.optional,
-                                    active: questionEditForm.active,
-                                  }
-                                  : q
-                              );
-                              setCompatibilityQuestions(updated);
-                              MockService.saveCompatibilityQuestions(updated);
-                              syncKey(PRICING_KEYS.COMPATIBILITY, updated);
-                              setEditingQuestionId(null);
-                              setQuestionEditForm(null);
-                              addToast(`Updated question ${qNumber}`, 'success');
-                            }}
-                            className="px-3.5 py-1.5 rounded-lg clean-pill-active font-semibold"
-                          >
-                            Save
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
                       <div className="space-y-3">
                         <div className="flex items-start justify-between gap-3">
                           <div className="space-y-1 min-w-0">
@@ -1775,10 +1609,12 @@ export const PricingPage = () => {
                                 setQuestionEditForm({
                                   stepLabel: item.stepLabel,
                                   question: item.question,
-                                  optionsText: (item.options || []).join(', '),
+                                  options: [...(item.options || [])],
                                   optional: !!item.optional,
                                   active: item.active !== false,
                                 });
+                                setOptionDraft('');
+                                setQuestionErrors({});
                               }}
                               className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5"
                               title="Edit Question"
@@ -1787,13 +1623,7 @@ export const PricingPage = () => {
                             </button>
                             <button
                               type="button"
-                              onClick={() => {
-                                const updated = compatibilityQuestions.filter((q) => q.id !== item.id);
-                                setCompatibilityQuestions(updated);
-                                MockService.saveCompatibilityQuestions(updated);
-                                syncKey(PRICING_KEYS.COMPATIBILITY, updated);
-                                addToast(`Removed question ${qNumber}`, 'info');
-                              }}
+                              onClick={() => setDeleteQuestionTarget({ ...item, qNumber })}
                               className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30"
                               title="Delete Question"
                             >
@@ -1814,7 +1644,6 @@ export const PricingPage = () => {
                           ))}
                         </div>
                       </div>
-                    )}
                   </div>
                 );
               })}
@@ -1825,7 +1654,9 @@ export const PricingPage = () => {
 
       {/* TAB 5: Website Selection Options (Information Source, Installation Environment, Swappable Modules) */}
       {activeTab === 'selection' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 w-full">
+        <div className="space-y-4 w-full">
+          {renderSubToolbar('Search sources, environments, modules...')}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 w-full">
           {/* Information Sources */}
           <div className="water-card rounded-2xl p-6 border border-white/80 dark:border-white/10 flex flex-col justify-between space-y-4">
             <div>
@@ -1840,7 +1671,12 @@ export const PricingPage = () => {
               </p>
 
               <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
-                {infoSources.map((item) => (
+                {infoSources
+                  .filter((item) => {
+                    const q = tabSearch.trim().toLowerCase();
+                    return !q || String(item.label || '').toLowerCase().includes(q);
+                  })
+                  .map((item) => (
                   <div
                     key={item.id}
                     className="p-2.5 rounded-xl border border-slate-100 dark:border-white/5 bg-white/60 dark:bg-[#1A1D21] flex items-center justify-between gap-2"
@@ -1921,7 +1757,12 @@ export const PricingPage = () => {
               </p>
 
               <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
-                {installEnvs.map((item) => (
+                {installEnvs
+                  .filter((item) => {
+                    const q = tabSearch.trim().toLowerCase();
+                    return !q || String(item.label || '').toLowerCase().includes(q);
+                  })
+                  .map((item) => (
                   <div
                     key={item.id}
                     className="p-2.5 rounded-xl border border-slate-100 dark:border-white/5 bg-white/60 dark:bg-[#1A1D21] flex items-center justify-between gap-2"
@@ -2004,7 +1845,12 @@ export const PricingPage = () => {
               </p>
 
               <div className="space-y-2.5">
-                {compartments.map((comp) => {
+                {compartments
+                  .filter((comp) => {
+                    const q = tabSearch.trim().toLowerCase();
+                    return !q || String(comp.name || '').toLowerCase().includes(q);
+                  })
+                  .map((comp) => {
                   const isEnabled = comp.swappableActive !== false;
                   return (
                     <div
@@ -2042,85 +1888,364 @@ export const PricingPage = () => {
               Synced with Modular Compartment Replacement Pricing.
             </div>
           </div>
-        </div>
-      )}
-
-      {/* Add Custom Color Modal */}
-      {isAddColorModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 drawer-backdrop">
-          <div className="water-card rounded-2xl w-full max-w-sm p-6 bg-white dark:bg-[#1A1D21] border border-white/20 shadow-2xl animate-scale-up">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase font-sans mb-2">
-              Add Spectrum Color
-            </h3>
-            <form onSubmit={handleAddColor} className="space-y-4 text-xs">
-              <div>
-                <label className="block font-sans font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Color Display Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Tactical Bronze"
-                  value={newColorName}
-                  onChange={(e) => setNewColorName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block font-sans font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Palette Group
-                </label>
-                <select
-                  value={newColorPalette}
-                  onChange={(e) => setNewColorPalette(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                >
-                  <option value="Tactical">Tactical palette</option>
-                  <option value="Architectural">Architectural palette</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-sans font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Hex Color Code
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={newColorHex}
-                    onChange={(e) => setNewColorHex(e.target.value)}
-                    className="w-10 h-10 rounded-lg cursor-pointer border-0 p-0"
-                  />
-                  <input
-                    type="text"
-                    required
-                    value={newColorHex}
-                    onChange={(e) => setNewColorHex(e.target.value)}
-                    className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] font-sans text-slate-900 dark:text-white"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsAddColorModalOpen(false)}
-                  className="px-4 py-2 rounded-xl water-pill font-semibold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl clean-pill-active font-semibold shadow-sm"
-                >
-                  Save to Spectrum
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}
+
+      {/* SlideOver: Unified Add / Edit Compatibility Question */}
+      {(() => {
+        const isEditQ = Boolean(editingQuestionId && questionEditForm);
+        const qForm = isEditQ ? questionEditForm : newQuestionForm;
+        const setQForm = isEditQ ? setQuestionEditForm : setNewQuestionForm;
+        const closeQuestionSheet = () => {
+          setIsAddQuestionOpen(false);
+          setEditingQuestionId(null);
+          setQuestionEditForm(null);
+          setNewQuestionForm({
+            stepLabel: '',
+            question: '',
+            options: [],
+            optional: false,
+            active: true,
+          });
+          setOptionDraft('');
+          setQuestionErrors({});
+        };
+        const updateQuestionField = (field, value) => {
+          setQForm((p) => ({ ...p, [field]: value }));
+          if (questionErrors[field]) {
+            setQuestionErrors((prev) => ({ ...prev, [field]: undefined }));
+          }
+        };
+        const handleAddOption = () => {
+          const trimmedOpt = optionDraft.trim();
+          if (!trimmedOpt) return;
+          const currentOpts = qForm.options || [];
+          if (currentOpts.length >= 8) {
+            setQuestionErrors((prev) => ({ ...prev, options: 'Maximum 8 answer options allowed.' }));
+            return;
+          }
+          if (trimmedOpt.length > 60) {
+            setQuestionErrors((prev) => ({ ...prev, options: 'Option cannot exceed 60 characters.' }));
+            return;
+          }
+          const isDup = currentOpts.some(
+            (o) => String(o).trim().toLowerCase() === trimmedOpt.toLowerCase()
+          );
+          if (isDup) {
+            setQuestionErrors((prev) => ({ ...prev, options: 'This option already exists.' }));
+            return;
+          }
+          setQForm((p) => ({ ...p, options: [...(p.options || []), trimmedOpt] }));
+          setOptionDraft('');
+          if (questionErrors.options) {
+            setQuestionErrors((prev) => ({ ...prev, options: undefined }));
+          }
+        };
+        const handleRemoveOption = (idxToRemove) => {
+          setQForm((p) => ({
+            ...p,
+            options: (p.options || []).filter((_, i) => i !== idxToRemove),
+          }));
+        };
+        const validateQuestionForm = (form, excludeId = null) => {
+          const errors = {};
+          const trimmedStep = String(form.stepLabel || '').trim();
+          const trimmedQ = String(form.question || '').trim();
+          const opts = Array.isArray(form.options) ? form.options : [];
+
+          if (!trimmedStep) {
+            errors.stepLabel = 'Step label is required.';
+          } else if (trimmedStep.length < 2) {
+            errors.stepLabel = 'Step label must be at least 2 characters.';
+          } else if (trimmedStep.length > 40) {
+            errors.stepLabel = 'Step label cannot exceed 40 characters.';
+          }
+
+          if (!trimmedQ) {
+            errors.question = 'Question text is required.';
+          } else if (trimmedQ.length < 5) {
+            errors.question = 'Question must be at least 5 characters.';
+          } else if (trimmedQ.length > 200) {
+            errors.question = 'Question cannot exceed 200 characters.';
+          } else {
+            const isDuplicate = compatibilityQuestions.some(
+              (q) =>
+                q.id !== excludeId &&
+                String(q.question || '').trim().toLowerCase() === trimmedQ.toLowerCase()
+            );
+            if (isDuplicate) {
+              errors.question = 'This compatibility question already exists.';
+            }
+          }
+
+          if (opts.length < 2) {
+            errors.options = 'Add at least 2 answer options.';
+          } else if (opts.length > 8) {
+            errors.options = 'Maximum 8 answer options allowed.';
+          }
+
+          return errors;
+        };
+
+        return (
+          <SlideOverPanel
+            isOpen={isAddQuestionOpen || isEditQ}
+            onClose={closeQuestionSheet}
+            title={isEditQ ? 'Edit Question' : 'New Question'}
+            subtitle={
+              isEditQ
+                ? 'Update compatibility question, answer options, and visibility.'
+                : 'Add a preliminary compatibility question shown to customers before checkout.'
+            }
+            icon={isEditQ ? Edit2 : ShieldCheck}
+            footer={
+              <div className="flex items-center justify-end gap-2.5 w-full">
+                <Button variant="secondary" onClick={closeQuestionSheet} disabled={isSavingQuestion}>
+                  Cancel
+                </Button>
+                <Button type="submit" form="question-form" variant="primary" disabled={isSavingQuestion}>
+                  {isSavingQuestion ? 'Saving...' : isEditQ ? 'Save Changes' : 'Save Question'}
+                </Button>
+              </div>
+            }
+          >
+            <form
+              id="question-form"
+              noValidate
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (isSavingQuestion) return;
+                const errors = validateQuestionForm(qForm, isEditQ ? editingQuestionId : null);
+                if (Object.keys(errors).length > 0) {
+                  setQuestionErrors(errors);
+                  return;
+                }
+                const qText = (qForm.question || '').trim();
+
+                setIsSavingQuestion(true);
+                try {
+                  if (isEditQ) {
+                    const updated = compatibilityQuestions.map((q) =>
+                      q.id === editingQuestionId
+                        ? {
+                            ...q,
+                            stepLabel: (qForm.stepLabel || '').trim(),
+                            question: qText,
+                            options: qForm.options || q.options || [],
+                            optional: !!qForm.optional,
+                            active: qForm.active !== false,
+                          }
+                        : q
+                    );
+                    setCompatibilityQuestions(updated);
+                    MockService.saveCompatibilityQuestions(updated);
+                    await syncKey(PRICING_KEYS.COMPATIBILITY, updated);
+                    closeQuestionSheet();
+                    addToast('Updated compatibility question', 'success');
+                  } else {
+                    const created = {
+                      id: `compat-${Date.now().toString(36)}`,
+                      stepLabel: (qForm.stepLabel || '').trim(),
+                      question: qText,
+                      options: qForm.options || [],
+                      optional: !!qForm.optional,
+                      active: qForm.active !== false,
+                    };
+                    const updated = [...compatibilityQuestions, created];
+                    setCompatibilityQuestions(updated);
+                    MockService.saveCompatibilityQuestions(updated);
+                    await syncKey(PRICING_KEYS.COMPATIBILITY, updated);
+                    closeQuestionSheet();
+                    addToast('Added compatibility question', 'success');
+                  }
+                } finally {
+                  setIsSavingQuestion(false);
+                }
+              }}
+              className="space-y-4 text-xs"
+            >
+              <SectionCard title="Question Details">
+                <InputField
+                  label="Step Label"
+                  required
+                  maxLength={40}
+                  placeholder="e.g. Space & Clearance"
+                  value={qForm.stepLabel || ''}
+                  error={questionErrors.stepLabel}
+                  onChange={(e) => updateQuestionField('stepLabel', e.target.value)}
+                />
+
+                <InputField
+                  label="Question Text"
+                  multiline
+                  rows={2}
+                  required
+                  maxLength={200}
+                  placeholder="e.g. Is there enough room around the unit to install and service it later?"
+                  value={qForm.question || ''}
+                  error={questionErrors.question}
+                  onChange={(e) => updateQuestionField('question', e.target.value)}
+                />
+
+                <div className="flex items-center gap-6 pt-1">
+                  <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(qForm.optional)}
+                      onChange={(e) => setQForm((p) => ({ ...p, optional: e.target.checked }))}
+                      className="w-4 h-4 rounded accent-[#73784F]"
+                    />
+                    <span>Optional Question</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={qForm.active !== false}
+                      onChange={(e) => setQForm((p) => ({ ...p, active: e.target.checked }))}
+                      className="w-4 h-4 rounded accent-[#73784F]"
+                    />
+                    <span>Active on Website</span>
+                  </label>
+                </div>
+              </SectionCard>
+
+              <SectionCard title="Answer Options">
+                <div className="flex items-start gap-2">
+                  <InputField
+                    containerClassName="flex-1"
+                    maxLength={60}
+                    placeholder="Type an option (e.g. Yes, Natural Gas)..."
+                    value={optionDraft}
+                    error={questionErrors.options}
+                    onChange={(e) => {
+                      setOptionDraft(e.target.value);
+                      if (questionErrors.options) {
+                        setQuestionErrors((prev) => ({ ...prev, options: undefined }));
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddOption();
+                      }
+                    }}
+                  />
+                  <Button type="button" variant="secondary" icon={Plus} onClick={handleAddOption}>
+                    Add
+                  </Button>
+                </div>
+
+                {(qForm.options || []).length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {(qForm.options || []).map((opt, idx) => (
+                      <span
+                        key={`${opt}-${idx}`}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-[#22262C] border border-slate-200 dark:border-white/10 text-xs font-medium text-slate-800 dark:text-slate-200"
+                      >
+                        <span>{opt}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveOption(idx)}
+                          className="text-slate-400 hover:text-red-500 transition-colors leading-none cursor-pointer"
+                          title="Remove option"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </SectionCard>
+            </form>
+          </SlideOverPanel>
+        );
+      })()}
+
+      {/* SlideOver: Add Custom Color */}
+      <SlideOverPanel
+        isOpen={isAddColorModalOpen}
+        onClose={() => setIsAddColorModalOpen(false)}
+        title="Add Spectrum Color"
+        subtitle="Add a new finish swatch to the customer appearance configurator."
+        icon={Palette}
+        footer={
+          <div className="flex items-center justify-end gap-2.5 w-full">
+            <Button variant="secondary" onClick={() => setIsAddColorModalOpen(false)} disabled={isSavingColor}>
+              Cancel
+            </Button>
+            <Button type="submit" form="add-color-form" variant="primary" disabled={isSavingColor}>
+              {isSavingColor ? 'Saving...' : 'Save to Spectrum'}
+            </Button>
+          </div>
+        }
+      >
+        <form id="add-color-form" onSubmit={handleAddColor} className="space-y-4 text-xs">
+          <SectionCard title="Color Details">
+            <InputField
+              label="Color Display Name"
+              required
+              placeholder="e.g. Tactical Bronze"
+              value={newColorName}
+              onChange={(e) => setNewColorName(e.target.value)}
+            />
+
+            <div>
+              <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                Palette Group
+              </label>
+              <CustomSelect
+                className="w-full"
+                value={newColorPalette}
+                onChange={(e, val) => setNewColorPalette(val ?? e?.target?.value)}
+                options={[
+                  { value: 'Tactical', label: 'Tactical palette' },
+                  { value: 'Architectural', label: 'Architectural palette' },
+                ]}
+              />
+            </div>
+
+            <div>
+              <label className="block font-sans text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                Hex Color Code <span className="text-red-500">*</span>
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={newColorHex}
+                  onChange={(e) => setNewColorHex(e.target.value)}
+                  className="w-10 h-10 rounded-xl cursor-pointer border border-slate-200 dark:border-white/10 p-0.5 bg-white dark:bg-[#22262C]"
+                />
+                <InputField
+                  required
+                  containerClassName="flex-1"
+                  value={newColorHex}
+                  onChange={(e) => setNewColorHex(e.target.value)}
+                />
+              </div>
+            </div>
+          </SectionCard>
+        </form>
+      </SlideOverPanel>
+      {/* Confirm Delete Model Modal */}
+      <ConfirmModal
+        isOpen={Boolean(deleteModelTarget)}
+        onClose={() => setDeleteModelTarget(null)}
+        onConfirm={confirmDeleteModel}
+        title="Delete Model"
+        message={`Are you sure you want to remove "${deleteModelTarget?.label || ''}" from the catalog?`}
+        confirmText="Delete Model"
+      />
+
+      {/* Confirm Delete Question Modal */}
+      <ConfirmModal
+        isOpen={Boolean(deleteQuestionTarget)}
+        onClose={() => setDeleteQuestionTarget(null)}
+        onConfirm={confirmDeleteQuestion}
+        title="Delete Question"
+        message={`Are you sure you want to remove question "${deleteQuestionTarget?.question || ''}"?`}
+        confirmText="Delete Question"
+      />
     </div>
   );
 };

@@ -9,9 +9,7 @@ create extension if not exists "pgcrypto";
 create table if not exists public.compartments (
   id text primary key,
   name text not null,
-  short_name text not null default '',
   category text not null default 'Mechanical Subsystem',
-  rfid_tag text not null default '',
   replacement_cycle text not null default '5-7 Years',
   health integer not null default 100,
   stock_count integer not null default 20,
@@ -24,6 +22,9 @@ create table if not exists public.compartments (
   updated_at timestamptz not null default now()
 );
 
+alter table public.compartments drop column if exists rfid_tag;
+alter table public.compartments drop column if exists short_name;
+
 drop trigger if exists trg_compartments_updated_at on public.compartments;
 create trigger trg_compartments_updated_at
   before update on public.compartments
@@ -31,14 +32,12 @@ create trigger trg_compartments_updated_at
 
 -- Seed standard 4 modular compartments (idempotent)
 insert into public.compartments (
-  id, name, short_name, category, rfid_tag, replacement_cycle, health, stock_count, price, status, icon_name, description, specs
+  id, name, category, replacement_cycle, health, stock_count, price, status, icon_name, description, specs
 ) values
   (
     'comp-blower',
     'Blower Compartment',
-    'Blower Compartment',
     'Mechanical Subsystem',
-    'RFID-NT-BLW-001',
     '7-10 Years',
     100,
     42,
@@ -51,9 +50,7 @@ insert into public.compartments (
   (
     'comp-heating',
     'Heating Compartment',
-    'Heating Compartment',
     'Combustion & Thermal',
-    'RFID-NT-HEAT-002',
     '8-10 Years',
     100,
     31,
@@ -66,9 +63,7 @@ insert into public.compartments (
   (
     'comp-coil',
     'Evaporator Coil Compartment',
-    'Evaporator Coil Compartment',
     'Thermal & Refrigerant',
-    'RFID-NT-COIL-003',
     '10-12 Years',
     100,
     28,
@@ -81,9 +76,7 @@ insert into public.compartments (
   (
     'comp-filter',
     'Filtration Compartment',
-    'Filtration Compartment',
     'Filtration & Airflow',
-    'RFID-NT-FILT-004',
     '3-6 Months',
     100,
     120,
@@ -94,9 +87,7 @@ insert into public.compartments (
     'MERV-13 · Low Static Drop · 2 min swap'
   )
 on conflict (id) do update set
-  name = excluded.name,
-  short_name = excluded.short_name,
-  rfid_tag = excluded.rfid_tag;
+  name = excluded.name;
 
 -- 2. Installed & Assembled Units (Step 2 Assembly -> Step 5 Installed Registry)
 create table if not exists public.installed_units (
@@ -225,10 +216,10 @@ begin
   v_suffix := upper(substr(replace(new.id::text, '-', ''), 1, 6));
   v_serial := 'NT-' || v_suffix;
   v_rfids := jsonb_build_array(
-    jsonb_build_object('bay', 'Blower Compartment', 'rfidTag', 'RFID-NT-BLW-' || substr(v_suffix, 1, 4), 'verified', v_stage = 'Installed'),
-    jsonb_build_object('bay', 'Heating Compartment', 'rfidTag', 'RFID-NT-HEAT-' || substr(v_suffix, 1, 4), 'verified', v_stage = 'Installed'),
-    jsonb_build_object('bay', 'Evaporator Coil Compartment', 'rfidTag', 'RFID-NT-COIL-' || substr(v_suffix, 1, 4), 'verified', v_stage = 'Installed'),
-    jsonb_build_object('bay', 'Filtration Compartment', 'rfidTag', 'RFID-NT-FILT-' || substr(v_suffix, 1, 4), 'verified', v_stage = 'Installed')
+    jsonb_build_object('bay', 'Blower Compartment', 'rfidTag', case when v_stage = 'Assembling' then 'Pending' else 'RFID-NT-BLW-' || substr(v_suffix, 1, 4) end, 'verified', v_stage = 'Installed'),
+    jsonb_build_object('bay', 'Heating Compartment', 'rfidTag', case when v_stage = 'Assembling' then 'Pending' else 'RFID-NT-HEAT-' || substr(v_suffix, 1, 4) end, 'verified', v_stage = 'Installed'),
+    jsonb_build_object('bay', 'Evaporator Coil Compartment', 'rfidTag', case when v_stage = 'Assembling' then 'Pending' else 'RFID-NT-COIL-' || substr(v_suffix, 1, 4) end, 'verified', v_stage = 'Installed'),
+    jsonb_build_object('bay', 'Filtration Compartment', 'rfidTag', case when v_stage = 'Assembling' then 'Pending' else 'RFID-NT-FILT-' || substr(v_suffix, 1, 4) end, 'verified', v_stage = 'Installed')
   );
 
   insert into public.installed_units (
@@ -349,3 +340,61 @@ select
 from public.reservations r
 where r.production_stage <> 'Reservation' or r.status in ('In Production', 'Scheduled', 'Completed')
 on conflict (reservation_id) do nothing;
+
+-- 7. Auto-deduct warehouse stock (-1) when a unit enters Assembly or completes a Bay Swap
+create or replace function public.deduct_compartment_stock_on_unit_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.compartments
+  set stock_count = greatest(0, stock_count - 1),
+      updated_at = now()
+  where id in ('comp-blower', 'comp-heating', 'comp-coil', 'comp-filter');
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_deduct_compartment_stock_on_unit_insert on public.installed_units;
+create trigger trg_deduct_compartment_stock_on_unit_insert
+  after insert on public.installed_units
+  for each row execute function public.deduct_compartment_stock_on_unit_insert();
+
+create or replace function public.deduct_compartment_stock_on_bay_swap()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_bay text := lower(coalesce(new.bay_type, ''));
+  v_comp_id text;
+begin
+  if new.request_type = 'Bay Swap'
+     and new.status = 'Completed'
+     and old.status is distinct from 'Completed' then
+    v_comp_id := case
+      when v_bay like '%blower%' then 'comp-blower'
+      when v_bay like '%heat%' then 'comp-heating'
+      when v_bay like '%coil%' or v_bay like '%evap%' then 'comp-coil'
+      when v_bay like '%filt%' or v_bay like '%merv%' then 'comp-filter'
+      else null
+    end;
+
+    if v_comp_id is not null then
+      update public.compartments
+      set stock_count = greatest(0, stock_count - 1),
+          updated_at = now()
+      where id = v_comp_id;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_deduct_compartment_stock_on_bay_swap on public.maintenance_requests;
+create trigger trg_deduct_compartment_stock_on_bay_swap
+  after update on public.maintenance_requests
+  for each row execute function public.deduct_compartment_stock_on_bay_swap();
