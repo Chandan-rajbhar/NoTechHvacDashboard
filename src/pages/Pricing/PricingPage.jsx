@@ -19,6 +19,7 @@ import {
   CreditCard,
   ChevronLeft,
   ChevronRight,
+  MoreVertical,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { DataTable } from '../../components/common/DataTable';
@@ -102,6 +103,28 @@ export const PricingPage = () => {
   const [configOptions, setConfigOptions] = useState(() => MockService.getConfigOptions());
   const [editingConfigId, setEditingConfigId] = useState(null);
   const [configEditForm, setConfigEditForm] = useState(null);
+  const [isAddConfigOpen, setIsAddConfigOpen] = useState(false);
+  const [newConfigForm, setNewConfigForm] = useState({
+    label: '',
+    desc: '',
+    clearance: '',
+    refrigerantSpec: '',
+    leadTime: '',
+    surcharge: '0',
+    active: true,
+  });
+  const [configErrors, setConfigErrors] = useState({});
+  const [isSavingConfig, setIsSavingConfig] = useState(false);
+  const [deleteConfigTarget, setDeleteConfigTarget] = useState(null);
+  const [selectedConfigDetails, setSelectedConfigDetails] = useState(null);
+  const [openConfigMenuId, setOpenConfigMenuId] = useState(null);
+
+  useEffect(() => {
+    if (!openConfigMenuId) return;
+    const handleOutside = () => setOpenConfigMenuId(null);
+    document.addEventListener('click', handleOutside);
+    return () => document.removeEventListener('click', handleOutside);
+  }, [openConfigMenuId]);
   const [colors, setColors] = useState(() => MockService.getColors());
   const [surfaceFinishes, setSurfaceFinishes] = useState(() => MockService.getSurfaceFinishes());
   const [panelTextures, setPanelTextures] = useState(() => MockService.getPanelTextures());
@@ -370,6 +393,75 @@ export const PricingPage = () => {
     }
   };
 
+  const validateConfigForm = (form, excludeId = null) => {
+    const errors = {};
+    const label = String(form.label || '').trim();
+    const desc = String(form.desc || '').trim();
+    const clearance = String(form.clearance || '').trim();
+    const refrigerantSpec = String(form.refrigerantSpec || '').trim();
+    const leadTime = String(form.leadTime || '').trim();
+    const surchargeRaw = String(form.surcharge ?? '').trim();
+    const surchargeNum = Number(surchargeRaw);
+
+    if (!label) {
+      errors.label = 'Airflow name is required.';
+    } else if (label.length < 2 || label.length > 50) {
+      errors.label = 'Airflow name must be 2–50 characters.';
+    } else {
+      const duplicate = configOptions.some(
+        (c) => c.id !== excludeId && String(c.label || '').trim().toLowerCase() === label.toLowerCase()
+      );
+      if (duplicate) errors.label = `Airflow "${label}" already exists.`;
+    }
+
+    if (!desc) {
+      errors.desc = 'Description is required.';
+    } else if (desc.length < 10 || desc.length > 250) {
+      errors.desc = 'Description must be 10–250 characters.';
+    }
+
+    if (!clearance) {
+      errors.clearance = 'Service clearance is required.';
+    } else if (clearance.length < 3 || clearance.length > 120) {
+      errors.clearance = 'Service clearance must be 3–120 characters.';
+    }
+
+    if (!refrigerantSpec) {
+      errors.refrigerantSpec = 'Refrigerant line size is required.';
+    } else if (refrigerantSpec.length < 3 || refrigerantSpec.length > 120) {
+      errors.refrigerantSpec = 'Refrigerant line size must be 3–120 characters.';
+    }
+
+    if (!leadTime) {
+      errors.leadTime = 'Lead time is required.';
+    } else if (leadTime.length < 2 || leadTime.length > 60) {
+      errors.leadTime = 'Lead time must be 2–60 characters.';
+    }
+
+    if (surchargeRaw === '' || !Number.isFinite(surchargeNum) || surchargeNum < 0 || surchargeNum > 100) {
+      errors.surcharge = 'Price surcharge must be between 0% and 100%.';
+    }
+
+    return errors;
+  };
+
+  const confirmDeleteConfig = async () => {
+    if (!deleteConfigTarget) return;
+    if (configOptions.length <= 1) {
+      addToast('At least one airflow mode must remain in the catalog.', 'error');
+      setDeleteConfigTarget(null);
+      return;
+    }
+    const target = deleteConfigTarget;
+    const updated = configOptions.filter((c) => c.id !== target.id);
+    setConfigOptions(updated);
+    MockService.saveConfigOptions(updated);
+    await syncKey(PRICING_KEYS.CONFIG, updated);
+    if (selectedConfigDetails?.id === target.id) setSelectedConfigDetails(null);
+    setDeleteConfigTarget(null);
+    addToast(`Removed airflow mode "${target.label}"`, 'info');
+  };
+
   const confirmDeleteModel = async () => {
     if (!deleteModelTarget) return;
     const id = deleteModelTarget.id;
@@ -554,6 +646,19 @@ export const PricingPage = () => {
           activeTab === 'models' ? (
             <Button size="md" icon={Plus} onClick={() => setIsAddTierModalOpen(true)}>
               Add Model
+            </Button>
+          ) : activeTab === 'airflow' ? (
+            <Button
+              size="md"
+              icon={Plus}
+              onClick={() => {
+                setEditingConfigId(null);
+                setConfigEditForm(null);
+                setConfigErrors({});
+                setIsAddConfigOpen(true);
+              }}
+            >
+              Add Airflow
             </Button>
           ) : activeTab === 'compatibility' ? (
             <Button size="md" icon={Plus} onClick={() => setIsAddQuestionOpen(true)}>
@@ -850,167 +955,125 @@ export const PricingPage = () => {
                 );
               })
               .map((cfg) => {
-            const isEditingCfg = editingConfigId === cfg.id;
             const isActiveCfg = cfg.active !== false;
             const surchargeVal = Number(cfg.surcharge || 0);
 
             return (
               <div
                 key={cfg.id}
-                className={`water-card water-shine rounded-2xl p-6 border border-white/80 dark:border-white/10 flex flex-col justify-between ${!isActiveCfg ? 'opacity-65' : ''}`}
+                onClick={() => setSelectedConfigDetails(cfg)}
+                className={`water-card water-shine rounded-2xl p-5 border border-white/80 dark:border-white/10 flex flex-col justify-between cursor-pointer transition-all hover:border-[#A4A77E]/60 dark:hover:border-[#A4A77E]/40 ${!isActiveCfg ? 'opacity-65' : ''}`}
               >
-                {isEditingCfg && configEditForm ? (
-                  <div className="space-y-3 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-sans font-bold uppercase text-[11px] text-[#73784F] dark:text-[#A4A77E]">
-                        Edit Configuration
-                      </span>
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer font-sans text-[11px]">
-                        <input
-                          type="checkbox"
-                          checked={configEditForm.active}
-                          onChange={(e) => setConfigEditForm((p) => ({ ...p, active: e.target.checked }))}
-                          className="rounded accent-[#73784F]"
-                        />
-                        <span>Active</span>
-                      </label>
-                    </div>
-                    <div>
-                      <label className="block font-sans text-[10px] uppercase text-[#6D6E71] mb-1">Display Label</label>
-                      <input
-                        type="text"
-                        value={configEditForm.label}
-                        onChange={(e) => setConfigEditForm((p) => ({ ...p, label: e.target.value }))}
-                        className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-sans text-[10px] uppercase text-[#6D6E71] mb-1">Description</label>
-                      <textarea
-                        rows={2}
-                        value={configEditForm.desc}
-                        onChange={(e) => setConfigEditForm((p) => ({ ...p, desc: e.target.value }))}
-                        className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                      />
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="block font-sans text-[10px] uppercase text-[#6D6E71] mb-1">Lead-Time</label>
-                        <input
-                          type="text"
-                          value={configEditForm.leadTime}
-                          onChange={(e) => setConfigEditForm((p) => ({ ...p, leadTime: e.target.value }))}
-                          className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block font-sans text-[10px] uppercase text-[#6D6E71] mb-1">Surcharge (%)</label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="1"
-                          value={configEditForm.surcharge}
-                          onChange={(e) => setConfigEditForm((p) => ({ ...p, surcharge: e.target.value }))}
-                          className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#383E47] bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white font-sans"
-                        />
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-end gap-2 pt-2">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <StatusPill status={isActiveCfg ? 'Active' : 'Inactive'} size="xs" />
+                    <div className="relative">
                       <button
                         type="button"
-                        onClick={() => {
-                          setEditingConfigId(null);
-                          setConfigEditForm(null);
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setOpenConfigMenuId((prev) => (prev === cfg.id ? null : cfg.id));
                         }}
-                        className="px-3 py-1.5 rounded-lg water-pill font-semibold"
+                        className="p-1.5 rounded-lg water-pill text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-white/10 transition-colors"
+                        title="Actions"
                       >
-                        Cancel
+                        <MoreVertical className="w-4 h-4" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const updated = configOptions.map((item) =>
-                            item.id === cfg.id
-                              ? {
-                                ...item,
-                                label: configEditForm.label.trim() || item.label,
-                                desc: configEditForm.desc.trim() || item.desc,
-                                leadTime: configEditForm.leadTime.trim() || item.leadTime,
-                                surcharge: Number(configEditForm.surcharge) || 0,
-                                active: configEditForm.active,
+
+                      {openConfigMenuId === cfg.id && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute right-0 mt-1.5 w-36 rounded-xl bg-white dark:bg-[#1E2228] border border-slate-200/80 dark:border-white/10 shadow-lg py-1.5 z-20"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenConfigMenuId(null);
+                              setSelectedConfigDetails(cfg);
+                            }}
+                            className="w-full px-3 py-2 text-left text-xs font-sans font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 flex items-center gap-2"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-slate-400" />
+                            <span>View Details</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenConfigMenuId(null);
+                              setSelectedConfigDetails(null);
+                              setIsAddConfigOpen(false);
+                              setEditingConfigId(cfg.id);
+                              setConfigEditForm({
+                                label: cfg.label || '',
+                                desc: cfg.desc || '',
+                                clearance: cfg.clearance || '',
+                                refrigerantSpec: cfg.refrigerantSpec || '',
+                                leadTime: cfg.leadTime || '',
+                                surcharge: String(cfg.surcharge ?? 0),
+                                active: cfg.active !== false,
+                              });
+                              setConfigErrors({});
+                            }}
+                            className="w-full px-3 py-2 text-left text-xs font-sans font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 flex items-center gap-2"
+                          >
+                            <Edit2 className="w-3.5 h-3.5 text-slate-400" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenConfigMenuId(null);
+                              if (configOptions.length <= 1) {
+                                addToast('At least one airflow mode must remain in the catalog.', 'error');
+                                return;
                               }
-                              : item
-                          );
-                          setConfigOptions(updated);
-                          MockService.saveConfigOptions(updated);
-                          syncKey(PRICING_KEYS.CONFIG, updated);
-                          setEditingConfigId(null);
-                          setConfigEditForm(null);
-                          addToast(`${cfg.label} configuration updated`, 'success');
-                        }}
-                        className="px-3.5 py-1.5 rounded-lg clean-pill-active font-semibold"
-                      >
-                        Save
-                      </button>
+                              setDeleteConfigTarget(cfg);
+                            }}
+                            className="w-full px-3 py-2 text-left text-xs font-sans font-medium text-red-600 dark:text-red-400 hover:bg-red-50/70 dark:hover:bg-red-950/30 flex items-center gap-2"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
-                ) : (
-                  <>
-                    <div>
-                      <div className="flex items-center justify-between mb-4">
-                        <div className="w-10 h-10 rounded-xl water-pill flex items-center justify-center text-[#555D50] dark:text-[#A4A77E]">
-                          <Layers className="w-5 h-5" />
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingConfigId(cfg.id);
-                            setConfigEditForm({
-                              label: cfg.label,
-                              desc: cfg.desc,
-                              leadTime: cfg.leadTime,
-                              surcharge: cfg.surcharge || 0,
-                              active: cfg.active !== false,
-                            });
-                          }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg water-pill text-[11px] font-sans font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-white/10"
-                        >
-                          <Edit2 className="w-3 h-3" />
-                          <span>Edit</span>
-                        </button>
-                      </div>
 
-                      <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                        {cfg.label}
-                      </h3>
-                      <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] mt-1.5 leading-relaxed">
-                        {cfg.desc}
-                      </p>
+                  <h3 className="text-[15px] font-bold text-slate-900 dark:text-white leading-snug">
+                    {cfg.label}
+                  </h3>
+                  <p className="text-xs text-[#6D6E71] dark:text-[#8D8E92] mt-1.5 leading-relaxed line-clamp-2">
+                    {cfg.desc}
+                  </p>
 
-                      <div className="mt-5 space-y-2.5 pt-4 border-t border-slate-100/90 dark:border-white/5 text-xs font-sans">
-                        <div>
-                          <span className="text-[10px] text-[#6D6E71] uppercase block">Clearance Requirement</span>
-                          <span className="text-slate-800 dark:text-slate-200 font-medium">{cfg.clearance}</span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-[#6D6E71] uppercase block">Line Sizing Standard</span>
-                          <span className="text-[#73784F] dark:text-[#A4A77E] font-bold">{cfg.refrigerantSpec}</span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-[#6D6E71] uppercase block">Assembly Lead-Time</span>
-                          <span className="text-slate-700 dark:text-slate-300">{cfg.leadTime}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="mt-5 pt-3 border-t border-slate-100/90 dark:border-white/5 flex items-center justify-between text-xs font-sans">
-                      <span className={isActiveCfg ? 'text-emerald-600 font-bold' : 'text-slate-400 font-bold'}>
-                        {isActiveCfg ? 'Standard Offering' : 'Hidden on Website'}
+                  <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs font-sans">
+                    <div className="rounded-xl bg-slate-50/80 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/5 p-3">
+                      <span className="text-[10px] font-semibold tracking-wider text-[#6D6E71] dark:text-[#8D8E92] uppercase block">
+                        Lead-Time
                       </span>
-                      <span className="text-[#6D6E71]">{surchargeVal}% Surcharge</span>
+                      <span className="text-slate-800 dark:text-slate-200 font-semibold block mt-1 truncate" title={cfg.leadTime}>
+                        {cfg.leadTime}
+                      </span>
                     </div>
-                  </>
-                )}
+                    <div className="rounded-xl bg-slate-50/80 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/5 p-3">
+                      <span className="text-[10px] font-semibold tracking-wider text-[#6D6E71] dark:text-[#8D8E92] uppercase block">
+                        Surcharge
+                      </span>
+                      <span className={`font-bold block mt-1 ${surchargeVal > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-800 dark:text-slate-200'}`}>
+                        {surchargeVal > 0 ? `+${surchargeVal}%` : '0%'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 pt-3 border-t border-slate-100/90 dark:border-white/5 flex items-center justify-between text-[11px] font-sans">
+                  <span className={isActiveCfg ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-slate-400 font-semibold'}>
+                    {isActiveCfg ? 'Visible on Website' : 'Hidden on Website'}
+                  </span>
+                  <span className="text-[#555D50] dark:text-[#A4A77E] font-semibold">
+                    View Details →
+                  </span>
+                </div>
               </div>
             );
           })}
@@ -2245,6 +2308,401 @@ export const PricingPage = () => {
         title="Delete Question"
         message={`Are you sure you want to remove question "${deleteQuestionTarget?.question || ''}"?`}
         confirmText="Delete Question"
+      />
+
+      {/* SlideOver: Unified Add / Edit Airflow Mode */}
+      {(() => {
+        const isEditCfg = Boolean(editingConfigId && configEditForm);
+        const cfgForm = isEditCfg ? configEditForm : newConfigForm;
+        const setCfgForm = isEditCfg ? setConfigEditForm : setNewConfigForm;
+        const closeConfigSheet = () => {
+          if (isSavingConfig) return;
+          setIsAddConfigOpen(false);
+          setEditingConfigId(null);
+          setConfigEditForm(null);
+          setNewConfigForm({
+            label: '',
+            desc: '',
+            clearance: '',
+            refrigerantSpec: '',
+            leadTime: '',
+            surcharge: '0',
+            active: true,
+          });
+          setConfigErrors({});
+        };
+
+        return (
+          <SlideOverPanel
+            isOpen={isAddConfigOpen || isEditCfg}
+            onClose={closeConfigSheet}
+            title={isEditCfg ? 'Edit Airflow' : 'New Airflow'}
+            subtitle={
+              isEditCfg
+                ? 'Update airflow orientation, clearance, and surcharge.'
+                : 'Add a new airflow orientation option to the catalog.'
+            }
+            icon={Layers}
+            maxWidth="max-w-lg"
+            footer={
+              <div className="flex items-center justify-end gap-2">
+                <Button variant="secondary" onClick={closeConfigSheet} disabled={isSavingConfig}>
+                  Cancel
+                </Button>
+                <Button type="submit" form="airflow-form" variant="primary" disabled={isSavingConfig}>
+                  {isSavingConfig ? 'Saving...' : isEditCfg ? 'Save Changes' : 'Create Airflow'}
+                </Button>
+              </div>
+            }
+          >
+            <form
+              id="airflow-form"
+              noValidate
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (isSavingConfig) return;
+                const errors = validateConfigForm(cfgForm, isEditCfg ? editingConfigId : null);
+                if (Object.keys(errors).length > 0) {
+                  setConfigErrors(errors);
+                  return;
+                }
+
+                const cleaned = {
+                  label: String(cfgForm.label || '').trim(),
+                  desc: String(cfgForm.desc || '').trim(),
+                  clearance: String(cfgForm.clearance || '').trim(),
+                  refrigerantSpec: String(cfgForm.refrigerantSpec || '').trim(),
+                  leadTime: String(cfgForm.leadTime || '').trim(),
+                  surcharge: Number(cfgForm.surcharge) || 0,
+                  active: cfgForm.active !== false,
+                };
+
+                setIsSavingConfig(true);
+                try {
+                  let updated;
+                  if (isEditCfg) {
+                    updated = configOptions.map((item) =>
+                      item.id === editingConfigId ? { ...item, ...cleaned } : item
+                    );
+                  } else {
+                    const newItem = {
+                      id: `cfg-${Date.now().toString(36)}`,
+                      ...cleaned,
+                    };
+                    updated = [...configOptions, newItem];
+                  }
+                  setConfigOptions(updated);
+                  MockService.saveConfigOptions(updated);
+                  await syncKey(PRICING_KEYS.CONFIG, updated);
+                  addToast(
+                    isEditCfg
+                      ? `${cleaned.label} configuration updated`
+                      : `Added "${cleaned.label}" airflow mode`,
+                    'success'
+                  );
+                  setIsAddConfigOpen(false);
+                  setEditingConfigId(null);
+                  setConfigEditForm(null);
+                  setNewConfigForm({
+                    label: '',
+                    desc: '',
+                    clearance: '',
+                    refrigerantSpec: '',
+                    leadTime: '',
+                    surcharge: '0',
+                    active: true,
+                  });
+                  setConfigErrors({});
+                } finally {
+                  setIsSavingConfig(false);
+                }
+              }}
+              className="space-y-4 text-xs"
+            >
+              <SectionCard title="Airflow Details">
+                <div className="space-y-3">
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block font-semibold text-slate-700 dark:text-slate-200">
+                        Airflow Name <span className="text-red-500">*</span>
+                      </label>
+                      <span className="text-[10px] font-sans text-slate-400 tabular-nums">
+                        {String(cfgForm.label || '').length}/50
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={50}
+                      placeholder="e.g. Upflow / Vertical"
+                      value={cfgForm.label}
+                      onChange={(e) => {
+                        setCfgForm((p) => ({ ...p, label: e.target.value }));
+                        if (configErrors.label) setConfigErrors((p) => ({ ...p, label: undefined }));
+                      }}
+                      className={`w-full px-3 py-2 rounded-xl border ${configErrors.label ? 'border-red-400' : 'border-slate-200 dark:border-[#383E47]'} bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white`}
+                    />
+                    {configErrors.label && (
+                      <p className="text-[11px] text-red-500 mt-1">{configErrors.label}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block font-semibold text-slate-700 dark:text-slate-200">
+                        Description <span className="text-red-500">*</span>
+                      </label>
+                      <span className="text-[10px] font-sans text-slate-400 tabular-nums">
+                        {String(cfgForm.desc || '').length}/250
+                      </span>
+                    </div>
+                    <textarea
+                      rows={3}
+                      maxLength={250}
+                      placeholder="Describe air discharge orientation and typical installation..."
+                      value={cfgForm.desc}
+                      onChange={(e) => {
+                        setCfgForm((p) => ({ ...p, desc: e.target.value }));
+                        if (configErrors.desc) setConfigErrors((p) => ({ ...p, desc: undefined }));
+                      }}
+                      className={`w-full px-3 py-2 rounded-xl border ${configErrors.desc ? 'border-red-400' : 'border-slate-200 dark:border-[#383E47]'} bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white`}
+                    />
+                    {configErrors.desc && (
+                      <p className="text-[11px] text-red-500 mt-1">{configErrors.desc}</p>
+                    )}
+                  </div>
+                </div>
+              </SectionCard>
+
+              <SectionCard title="Technical Specs & Pricing">
+                <div className="space-y-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                      Service Clearance <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      placeholder='e.g. 24" front service clearance'
+                      value={cfgForm.clearance}
+                      onChange={(e) => {
+                        setCfgForm((p) => ({ ...p, clearance: e.target.value }));
+                        if (configErrors.clearance) setConfigErrors((p) => ({ ...p, clearance: undefined }));
+                      }}
+                      className={`w-full px-3 py-2 rounded-xl border ${configErrors.clearance ? 'border-red-400' : 'border-slate-200 dark:border-[#383E47]'} bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white`}
+                    />
+                    {configErrors.clearance && (
+                      <p className="text-[11px] text-red-500 mt-1">{configErrors.clearance}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                      Refrigerant Line Size <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      placeholder='e.g. 3/8" Liquid / 3/4" Suction'
+                      value={cfgForm.refrigerantSpec}
+                      onChange={(e) => {
+                        setCfgForm((p) => ({ ...p, refrigerantSpec: e.target.value }));
+                        if (configErrors.refrigerantSpec) setConfigErrors((p) => ({ ...p, refrigerantSpec: undefined }));
+                      }}
+                      className={`w-full px-3 py-2 rounded-xl border ${configErrors.refrigerantSpec ? 'border-red-400' : 'border-slate-200 dark:border-[#383E47]'} bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white`}
+                    />
+                    {configErrors.refrigerantSpec && (
+                      <p className="text-[11px] text-red-500 mt-1">{configErrors.refrigerantSpec}</p>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                        Lead Time <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={60}
+                        placeholder="e.g. 5–7 business days"
+                        value={cfgForm.leadTime}
+                        onChange={(e) => {
+                          setCfgForm((p) => ({ ...p, leadTime: e.target.value }));
+                          if (configErrors.leadTime) setConfigErrors((p) => ({ ...p, leadTime: undefined }));
+                        }}
+                        className={`w-full px-3 py-2 rounded-xl border ${configErrors.leadTime ? 'border-red-400' : 'border-slate-200 dark:border-[#383E47]'} bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white`}
+                      />
+                      {configErrors.leadTime && (
+                        <p className="text-[11px] text-red-500 mt-1">{configErrors.leadTime}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                        Price Surcharge (%) <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="1"
+                        onKeyDown={(e) => {
+                          if (['e', 'E', '+', '-'].includes(e.key)) e.preventDefault();
+                        }}
+                        value={cfgForm.surcharge}
+                        onChange={(e) => {
+                          setCfgForm((p) => ({ ...p, surcharge: e.target.value }));
+                          if (configErrors.surcharge) setConfigErrors((p) => ({ ...p, surcharge: undefined }));
+                        }}
+                        className={`w-full px-3 py-2 rounded-xl border ${configErrors.surcharge ? 'border-red-400' : 'border-slate-200 dark:border-[#383E47]'} bg-white/80 dark:bg-[#22262C] text-slate-900 dark:text-white font-sans`}
+                      />
+                      {configErrors.surcharge && (
+                        <p className="text-[11px] text-red-500 mt-1">{configErrors.surcharge}</p>
+                      )}
+                    </div>
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 pt-1 cursor-pointer font-sans text-xs text-slate-700 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={cfgForm.active !== false}
+                      onChange={(e) => setCfgForm((p) => ({ ...p, active: e.target.checked }))}
+                      className="rounded accent-[#73784F]"
+                    />
+                    <span>Show on Website</span>
+                  </label>
+                </div>
+              </SectionCard>
+            </form>
+          </SlideOverPanel>
+        );
+      })()}
+
+      {/* SlideOver: Airflow Mode Details */}
+      <SlideOverPanel
+        isOpen={Boolean(selectedConfigDetails)}
+        onClose={() => setSelectedConfigDetails(null)}
+        title="Airflow Details"
+        subtitle={
+          selectedConfigDetails
+            ? `${selectedConfigDetails.label} · ${Number(selectedConfigDetails.surcharge || 0) > 0 ? `+${Number(selectedConfigDetails.surcharge)}%` : '0%'} Surcharge`
+            : ''
+        }
+        icon={Layers}
+        footer={
+          selectedConfigDetails && (
+            <div className="flex items-center justify-between w-full flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => setSelectedConfigDetails(null)}>
+                Close
+              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="danger"
+                  size="sm"
+                  icon={Trash2}
+                  onClick={() => {
+                    if (configOptions.length <= 1) {
+                      addToast('At least one airflow mode must remain in the catalog.', 'error');
+                      return;
+                    }
+                    setDeleteConfigTarget(selectedConfigDetails);
+                  }}
+                >
+                  Delete
+                </Button>
+                <Button
+                  variant="primary"
+                  icon={Edit2}
+                  onClick={() => {
+                    const cfg = selectedConfigDetails;
+                    setSelectedConfigDetails(null);
+                    setIsAddConfigOpen(false);
+                    setEditingConfigId(cfg.id);
+                    setConfigEditForm({
+                      label: cfg.label || '',
+                      desc: cfg.desc || '',
+                      clearance: cfg.clearance || '',
+                      refrigerantSpec: cfg.refrigerantSpec || '',
+                      leadTime: cfg.leadTime || '',
+                      surcharge: String(cfg.surcharge ?? 0),
+                      active: cfg.active !== false,
+                    });
+                    setConfigErrors({});
+                  }}
+                >
+                  Edit Airflow
+                </Button>
+              </div>
+            </div>
+          )
+        }
+      >
+        {selectedConfigDetails && (() => {
+          const isActiveCfg = selectedConfigDetails.active !== false;
+          const surchargeVal = Number(selectedConfigDetails.surcharge || 0);
+          return (
+            <div className="space-y-4">
+              {/* Key Airflow & Surcharge Summary */}
+              <div className="grid grid-cols-2 gap-3">
+                <DetailField label="Airflow Orientation">
+                  <div className="text-lg font-extrabold text-slate-900 dark:text-white font-sans leading-snug">
+                    {selectedConfigDetails.label}
+                  </div>
+                  <span className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium block mt-0.5">
+                    No-Tech Modular Chassis
+                  </span>
+                </DetailField>
+                <DetailField label="Surcharge & Lead-Time">
+                  <div className="text-xl font-extrabold text-slate-900 dark:text-white tabular-nums font-sans">
+                    {surchargeVal > 0 ? `+${surchargeVal}%` : '0%'}
+                  </div>
+                  <span className="text-[10.5px] text-emerald-600 dark:text-emerald-400 font-semibold block mt-0.5">
+                    {selectedConfigDetails.leadTime || 'Standard lead-time'}
+                  </span>
+                </DetailField>
+              </div>
+
+              {/* Engineering Specifications */}
+              <SectionCard title="Engineering Specifications">
+                <div className="space-y-3 text-xs">
+                  <DetailField label="Description" value={selectedConfigDetails.desc || '—'} />
+                  <div className="grid grid-cols-2 gap-3">
+                    <DetailField
+                      label="Clearance Requirement"
+                      value={selectedConfigDetails.clearance || '—'}
+                    />
+                    <DetailField
+                      label="Line Sizing Standard"
+                      value={selectedConfigDetails.refrigerantSpec || '—'}
+                    />
+                  </div>
+                </div>
+              </SectionCard>
+
+              {/* Catalog & Visibility */}
+              <SectionCard title="Catalog & Visibility">
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <DetailField label="Catalog Status">
+                    <StatusPill status={isActiveCfg ? 'Active' : 'Inactive'} size="xs" />
+                  </DetailField>
+                  <DetailField
+                    label="Website Offering"
+                    value={isActiveCfg ? 'Visible on Website' : 'Hidden on Website'}
+                  />
+                </div>
+              </SectionCard>
+            </div>
+          );
+        })()}
+      </SlideOverPanel>
+
+      {/* Confirm Delete Airflow Mode Modal */}
+      <ConfirmModal
+        isOpen={Boolean(deleteConfigTarget)}
+        onClose={() => setDeleteConfigTarget(null)}
+        onConfirm={confirmDeleteConfig}
+        title="Delete Airflow Mode"
+        message={`Are you sure you want to remove "${deleteConfigTarget?.label || ''}" from airflow configurations?`}
+        confirmText="Delete Airflow Mode"
       />
     </div>
   );
